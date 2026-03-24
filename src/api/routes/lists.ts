@@ -1,0 +1,118 @@
+import pool from '../db/connection';
+import { parseBody, createListSchema, updateListSchema } from '../middleware/validate';
+import { sanitiseStrings } from '../middleware/sanitise';
+import type { SessionUser } from '../middleware/auth';
+import type { RowDataPacket } from 'mysql2';
+import { broadcast } from './ws';
+
+const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
+const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
+
+export async function handleGetLists(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) return Response.json([]);
+
+  const [lists] = await query(
+    `SELECT l.*,
+       (SELECT COUNT(*) FROM items i WHERE i.list_id = l.id) as total_items,
+       (SELECT COUNT(*) FROM items i WHERE i.list_id = l.id AND i.is_checked = 1) as checked_items
+     FROM lists l
+     WHERE l.household_id = ? AND l.is_archived = 0
+     ORDER BY l.updated_at DESC`,
+    [user.household_id]
+  );
+
+  const result = await Promise.all(
+    lists.map(async (list) => {
+      const [members] = await query(
+        'SELECT u.id, u.username FROM household_members hm JOIN users u ON u.id = hm.user_id WHERE hm.household_id = ?',
+        [user.household_id]
+      );
+      return {
+        id: list.id,
+        name: list.name,
+        emoji: list.emoji,
+        store: list.store,
+        total_items: list.total_items,
+        checked_items: list.checked_items,
+        created_at: list.created_at,
+        updated_at: list.updated_at,
+        members: members.map((m) => ({ id: m.id, username: m.username })),
+      };
+    })
+  );
+
+  return Response.json(result);
+}
+
+export async function handleCreateList(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) {
+    return Response.json({ error: 'Join a household first' }, { status: 400 });
+  }
+
+  const parsed = await parseBody(req, createListSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+  const id = crypto.randomUUID();
+
+  await exec(
+    'INSERT INTO lists (id, household_id, created_by, name, emoji, store, share_mode) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [id, user.household_id, user.id, data.name, data.emoji, data.store ?? null, data.share_mode]
+  );
+
+  if (data.share_mode === 'selected' && data.member_ids?.length) {
+    for (const memberId of data.member_ids) {
+      await exec('INSERT INTO list_members (list_id, user_id) VALUES (?, ?)', [id, memberId]);
+    }
+  }
+
+  broadcast(user.household_id, { type: 'LIST_UPDATED', payload: { id, name: data.name } });
+
+  return Response.json({ id, name: data.name, emoji: data.emoji }, { status: 201 });
+}
+
+export async function handleUpdateList(req: Request, user: SessionUser, listId: string): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  // Verify list belongs to household
+  const [existing] = await query(
+    'SELECT * FROM lists WHERE id = ? AND household_id = ?',
+    [listId, user.household_id]
+  );
+  if (existing.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const parsed = await parseBody(req, updateListSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+  const updates: string[] = [];
+  const values: any[] = [];
+
+  if (data.name !== undefined) { updates.push('name = ?'); values.push(data.name); }
+  if (data.emoji !== undefined) { updates.push('emoji = ?'); values.push(data.emoji); }
+  if (data.store !== undefined) { updates.push('store = ?'); values.push(data.store); }
+  if (data.is_archived !== undefined) { updates.push('is_archived = ?'); values.push(data.is_archived ? 1 : 0); }
+
+  if (updates.length === 0) return Response.json({ error: 'No fields to update' }, { status: 400 });
+
+  values.push(listId, user.household_id);
+  await exec(
+    `UPDATE lists SET ${updates.join(', ')} WHERE id = ? AND household_id = ?`,
+    values
+  );
+
+  broadcast(user.household_id, { type: 'LIST_UPDATED', payload: { id: listId, ...data } });
+
+  return Response.json({ ok: true });
+}
+
+export async function handleDeleteList(req: Request, user: SessionUser, listId: string): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  await exec(
+    'UPDATE lists SET is_archived = 1 WHERE id = ? AND household_id = ?',
+    [listId, user.household_id]
+  );
+
+  return Response.json({ ok: true });
+}

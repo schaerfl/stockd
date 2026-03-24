@@ -1,0 +1,271 @@
+import { hash, verify } from '@node-rs/argon2';
+import pool from '../db/connection';
+import { parseBody, registerSchema, loginSchema, totpVerifySchema } from '../middleware/validate';
+import { sanitiseStrings } from '../middleware/sanitise';
+import { checkLoginLockout, logLoginAttempt } from '../middleware/rateLimit';
+import { getClientIP } from '../middleware/ddos';
+import { getSessionUser, type SessionUser } from '../middleware/auth';
+import type { RowDataPacket } from 'mysql2';
+
+const ARGON2_OPTIONS = { memoryCost: 65536, timeCost: 3, parallelism: 1 };
+const SESSION_MAX_AGE_DAYS = Number(process.env.SESSION_MAX_AGE_DAYS ?? 30);
+
+function userDTO(user: RowDataPacket) {
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    totp_enabled: user.totp_enabled === 1,
+    created_at: user.created_at,
+  };
+}
+
+function sessionCookie(sessionId: string, maxAgeDays: number): string {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  return `session=${sessionId}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeDays * 86400}${secure}`;
+}
+
+export async function handleRegister(req: Request): Promise<Response> {
+  const parsed = await parseBody(req, registerSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+  const email = data.email.toLowerCase();
+
+  // Check duplicates
+  const [existing] = await pool.execute<RowDataPacket[]>(
+    'SELECT id FROM users WHERE username = ? OR email = ?',
+    [data.username, email]
+  );
+  if (existing.length > 0) {
+    return Response.json({ error: 'Username or email already taken' }, { status: 409 });
+  }
+
+  const id = crypto.randomUUID();
+  const passwordHash = await hash(data.password, ARGON2_OPTIONS);
+
+  await pool.execute(
+    'INSERT INTO users (id, username, email, password_hash) VALUES (?, ?, ?, ?)',
+    [id, data.username, email, passwordHash]
+  );
+
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE id = ?', [id]);
+  return Response.json(userDTO(rows[0]), { status: 201 });
+}
+
+export async function handleLogin(req: Request): Promise<Response> {
+  const parsed = await parseBody(req, loginSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const ip = getClientIP(req);
+  const ua = req.headers.get('user-agent');
+  const email = (parsed.data.email as string).toLowerCase();
+
+  // Find user
+  const [users] = await pool.execute<RowDataPacket[]>(
+    'SELECT * FROM users WHERE email = ?',
+    [email]
+  );
+
+  const user = users[0] ?? null;
+  const userId = user?.id ?? null;
+
+  // Check lockout
+  const lockout = await checkLoginLockout(userId, ip);
+  if (lockout.locked) {
+    await logLoginAttempt(userId, ip, false, lockout.reason!, ua);
+    return Response.json({ error: 'Too many login attempts. Please try again later.' }, {
+      status: 429,
+      headers: { 'Retry-After': String(lockout.retryAfter) },
+    });
+  }
+
+  if (!user) {
+    // Constant-time: hash a dummy password to prevent timing-based user enumeration
+    await hash('dummy-password-for-timing', ARGON2_OPTIONS);
+    await logLoginAttempt(null, ip, false, 'not_found', ua);
+    return Response.json({ error: 'Invalid credentials' }, { status: 401 });
+  }
+
+  if (user.is_locked) {
+    await logLoginAttempt(userId, ip, false, 'account_locked', ua);
+    return Response.json({ error: 'Invalid credentials' }, { status: 401 });
+  }
+
+  // Verify password
+  const valid = await verify(user.password_hash, parsed.data.password);
+  if (!valid) {
+    await logLoginAttempt(userId, ip, false, 'wrong_password', ua);
+    return Response.json({ error: 'Invalid credentials' }, { status: 401 });
+  }
+
+  // Create session
+  const sessionId = crypto.randomUUID();
+  const isPending2fa = user.totp_enabled === 1;
+  const expiresMinutes = isPending2fa ? 5 : SESSION_MAX_AGE_DAYS * 24 * 60;
+
+  await pool.execute(
+    'INSERT INTO sessions (id, user_id, ip_address, user_agent, is_pending_2fa, expires_at) VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))',
+    [sessionId, userId, ip, ua?.substring(0, 512), isPending2fa ? 1 : 0, expiresMinutes]
+  );
+
+  await logLoginAttempt(userId, ip, true, null, ua);
+
+  if (isPending2fa) {
+    return Response.json(
+      { requires2fa: true, tempToken: sessionId },
+      {
+        status: 202,
+        headers: { 'Set-Cookie': sessionCookie(sessionId, 1) },
+      }
+    );
+  }
+
+  return Response.json(userDTO(user), {
+    headers: { 'Set-Cookie': sessionCookie(sessionId, SESSION_MAX_AGE_DAYS) },
+  });
+}
+
+export async function handleLogout(req: Request): Promise<Response> {
+  const cookieHeader = req.headers.get('cookie');
+  if (cookieHeader) {
+    const sessionId = cookieHeader
+      .split(';')
+      .find((c) => c.trim().startsWith('session='))
+      ?.split('=')[1]
+      ?.trim();
+    if (sessionId) {
+      await pool.execute('DELETE FROM sessions WHERE id = ?', [sessionId]);
+    }
+  }
+  return Response.json({ ok: true }, {
+    headers: { 'Set-Cookie': 'session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' },
+  });
+}
+
+export async function handleMe(req: Request, user: SessionUser): Promise<Response> {
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE id = ?', [user.id]);
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const result = userDTO(rows[0]);
+  return Response.json({
+    ...result,
+    household_id: user.household_id,
+    household_role: user.household_role,
+  });
+}
+
+export async function handle2faChallenge(req: Request): Promise<Response> {
+  const cookieHeader = req.headers.get('cookie');
+  const sessionId = cookieHeader
+    ?.split(';')
+    .find((c) => c.trim().startsWith('session='))
+    ?.split('=')[1]
+    ?.trim();
+
+  if (!sessionId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const parsed = await parseBody(req, totpVerifySchema);
+  if ('error' in parsed) return parsed.error;
+
+  // Get pending session
+  const [sessions] = await pool.execute<RowDataPacket[]>(
+    'SELECT s.*, u.totp_secret FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.is_pending_2fa = 1 AND s.expires_at > NOW()',
+    [sessionId]
+  );
+
+  if (sessions.length === 0) {
+    return Response.json({ error: 'Invalid or expired 2FA session' }, { status: 401 });
+  }
+
+  const session = sessions[0];
+
+  // Verify TOTP
+  const { TOTP } = await import('otpauth');
+  const decryptedSecret = decryptTotpSecret(session.totp_secret);
+  const totp = new TOTP({ secret: decryptedSecret, issuer: process.env.TOTP_ISSUER ?? 'Stockd' });
+  const delta = totp.validate({ token: parsed.data.code, window: 1 });
+
+  if (delta === null) {
+    return Response.json({ error: 'Invalid 2FA code' }, { status: 401 });
+  }
+
+  // Promote session
+  await pool.execute(
+    'UPDATE sessions SET is_pending_2fa = 0, expires_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ?',
+    [SESSION_MAX_AGE_DAYS, sessionId]
+  );
+
+  const [users] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE id = ?', [session.user_id]);
+  return Response.json(userDTO(users[0]), {
+    headers: { 'Set-Cookie': sessionCookie(sessionId, SESSION_MAX_AGE_DAYS) },
+  });
+}
+
+// TOTP encryption helpers
+function getEncryptionKey(): Buffer {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error('SESSION_SECRET not set');
+  return Buffer.from(secret, 'hex').subarray(0, 32);
+}
+
+export function encryptTotpSecret(plain: string): string {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = getEncryptionKey();
+  const encoder = new TextEncoder();
+  // Use Node crypto for AES-GCM
+  const { createCipheriv } = require('crypto');
+  const cipher = createCipheriv('aes-256-gcm', key, Buffer.from(iv));
+  const enc = Buffer.concat([cipher.update(encoder.encode(plain)), cipher.final()]);
+  return [Buffer.from(iv).toString('hex'), cipher.getAuthTag().toString('hex'), enc.toString('hex')].join(':');
+}
+
+function decryptTotpSecret(encrypted: string): string {
+  const [ivHex, tagHex, encHex] = encrypted.split(':');
+  const key = getEncryptionKey();
+  const { createDecipheriv } = require('crypto');
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  const dec = Buffer.concat([decipher.update(Buffer.from(encHex, 'hex')), decipher.final()]);
+  return dec.toString('utf8');
+}
+
+export async function handle2faSetup(req: Request, user: SessionUser): Promise<Response> {
+  const { TOTP, Secret } = await import('otpauth');
+  const secret = new Secret();
+  const totp = new TOTP({
+    issuer: process.env.TOTP_ISSUER ?? 'Stockd',
+    label: user.email,
+    secret,
+  });
+
+  const encrypted = encryptTotpSecret(secret.base32);
+  await pool.execute('UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?', [encrypted, user.id]);
+
+  return Response.json({
+    uri: totp.toString(),
+    secret: secret.base32,
+  });
+}
+
+export async function handle2faVerify(req: Request, user: SessionUser): Promise<Response> {
+  const parsed = await parseBody(req, totpVerifySchema);
+  if ('error' in parsed) return parsed.error;
+
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT totp_secret FROM users WHERE id = ?', [user.id]);
+  if (!rows[0]?.totp_secret) {
+    return Response.json({ error: '2FA not set up' }, { status: 400 });
+  }
+
+  const { TOTP } = await import('otpauth');
+  const decryptedSecret = decryptTotpSecret(rows[0].totp_secret);
+  const totp = new TOTP({ secret: decryptedSecret, issuer: process.env.TOTP_ISSUER ?? 'Stockd' });
+  const delta = totp.validate({ token: parsed.data.code, window: 1 });
+
+  if (delta === null) {
+    return Response.json({ error: 'Invalid code' }, { status: 400 });
+  }
+
+  await pool.execute('UPDATE users SET totp_enabled = 1 WHERE id = ?', [user.id]);
+  return Response.json({ ok: true, totp_enabled: true });
+}

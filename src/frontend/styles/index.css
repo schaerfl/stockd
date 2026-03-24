@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  --color-forest-50: #e6f2ec;
+  --color-forest-100: #c6e8d4;
+  --color-forest-200: #9ab0a3;
+  --color-forest-300: #5aba80;
+  --color-forest-400: #4aaa72;
+  --color-forest-500: #2a5240;
+  --color-forest-600: #1c3a2a;
+  --color-forest-700: #0d1f16;
+  --color-forest-800: #0a1510;
+
+  --color-warm-50: #f5f2eb;
+  --color-warm-100: #ede9e0;
+  --color-warm-200: #d4d0c8;
+
+  --color-muted: #8fa99a;
+  --color-muted-dark: #5a8a6e;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-warm-50);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+/* iOS safe areas */
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Prevent iOS zoom on inputs */
+input, textarea, select {
+  font-size: 16px;
+}
+
+/* Disable text selection on UI chrome */
+.no-select {
+  user-select: none;
+  -webkit-user-select: none;
+}
