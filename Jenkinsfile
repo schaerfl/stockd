@@ -84,7 +84,6 @@ pipeline {
         }
 
         stage('Authenticate to ghcr.io') {
-            when { branch 'main' }
             steps {
                 script {
                     echo "🔐 Logging in to ghcr.io..."
@@ -100,7 +99,6 @@ pipeline {
         }
 
         stage('Build Docker Image') {
-            when { branch 'main' }
             steps {
                 script {
                     echo "🐳 Building Docker image: ghcr.io/${DOCKER_IMAGE}"
@@ -124,7 +122,6 @@ pipeline {
         }
 
         stage('Publish Docker Image') {
-            when { branch 'main' }
             steps {
                 script {
                     echo "🚀 Publishing Docker image to ghcr.io..."
@@ -143,7 +140,6 @@ pipeline {
         }
 
         stage('Verify Image') {
-            when { branch 'main' }
             steps {
                 script {
                     echo "✅ Verifying built Docker image..."
