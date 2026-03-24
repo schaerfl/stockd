@@ -64,5 +64,24 @@ export async function bodySizeGuard(req: Request): Promise<Response | null> {
   if (contentLength > MAX_BODY_BYTES) {
     return new Response('Payload Too Large', { status: 413 });
   }
+
+  // Stream-cap for chunked transfers without Content-Length
+  if (!req.headers.get('content-length') && req.body) {
+    const reader = req.body.getReader();
+    let totalBytes = 0;
+    const chunks: Uint8Array[] = [];
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        reader.cancel();
+        return new Response('Payload Too Large', { status: 413 });
+      }
+      chunks.push(value);
+    }
+  }
+
   return null;
 }

@@ -3,6 +3,7 @@ import type { ServerWebSocket } from 'bun';
 interface WSData {
   userId: string;
   householdId: string;
+  ip: string;
 }
 
 const connections = new Map<string, Set<ServerWebSocket<WSData>>>();
@@ -65,5 +66,6 @@ export const wsHandler = {
   },
   close(ws: ServerWebSocket<WSData>) {
     removeConnection(ws.data.householdId, ws);
+    trackWsDisconnect(ws.data.ip);
   },
 };

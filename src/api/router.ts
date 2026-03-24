@@ -1,14 +1,27 @@
 import { getSessionUser, requireAuth } from './middleware/auth';
 import { ddosGuard, bodySizeGuard } from './middleware/ddos';
 import { setSecurityHeaders } from './middleware/securityHeaders';
-import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify } from './routes/auth';
+import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify, handle2faDisable } from './routes/auth';
 import { handleCreateHousehold, handleJoinHousehold, handleGetHousehold, handleRotateInvite } from './routes/households';
 import { handleGetLists, handleCreateList, handleUpdateList, handleDeleteList } from './routes/lists';
 import { handleGetItems, handleAddItem, handleUpdateItem, handleDeleteItem, handleGetHistory, handleGetCategories } from './routes/items';
 import { checkConnection } from './db/connection';
 
 const REQUEST_TIMEOUT_MS = Number(process.env.REQUEST_TIMEOUT_MS ?? 10000);
-const ALLOWED_ORIGIN = process.env.NODE_ENV === 'production' ? '' : '*';
+
+// CORS origin: configurable via CORS_ORIGIN env var. Never '*' in production.
+function getAllowedOrigin(): string {
+  const corsOrigin = process.env.CORS_ORIGIN;
+  if (corsOrigin) return corsOrigin;
+  if (process.env.NODE_ENV === 'production') {
+    // In production without explicit CORS_ORIGIN, restrict to same-origin only
+    return '';
+  }
+  // In development, allow localhost origins
+  return 'https://localhost:5173';
+}
+
+const ALLOWED_ORIGIN = getAllowedOrigin();
 
 function withTimeout(handler: () => Promise<Response>): Promise<Response> {
   return Promise.race([
@@ -19,8 +32,9 @@ function withTimeout(handler: () => Promise<Response>): Promise<Response> {
   ]);
 }
 
-function addHeaders(res: Response): Response {
+function addHeaders(res: Response, req?: Request): Response {
   const headers = new Headers(res.headers);
+  // Use configured origin; in production without CORS_ORIGIN, no CORS headers are set (same-origin only)
   setSecurityHeaders(headers, ALLOWED_ORIGIN);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
@@ -36,18 +50,18 @@ export async function router(req: Request): Promise<Response> {
 
   // CORS preflight
   if (method === 'OPTIONS') {
-    return addHeaders(new Response(null, { status: 204 }));
+    return addHeaders(new Response(null, { status: 204 }), req);
   }
 
   // Health check
   if (path === '/health' && method === 'GET') {
     const dbOk = await checkConnection();
-    return addHeaders(Response.json({ status: 'ok', db: dbOk ? 'connected' : 'disconnected', uptime: process.uptime() }));
+    return addHeaders(Response.json({ status: 'ok', db: dbOk ? 'connected' : 'disconnected', uptime: process.uptime() }), req);
   }
 
   // Static files — serve frontend
   if (!path.startsWith('/api')) {
-    return addHeaders(await serveFrontend(path));
+    return addHeaders(await serveFrontend(path), req);
   }
 
   // Body size guard for non-GET requests
@@ -69,11 +83,11 @@ export async function router(req: Request): Promise<Response> {
     }
   });
 
-  return addHeaders(response);
+  return addHeaders(response, req);
 }
 
 async function routeAPI(req: Request, path: string, method: string): Promise<Response> {
-  // Public routes
+  // Public routes (no auth required)
   if (path === '/api/auth/register' && method === 'POST') return handleRegister(req);
   if (path === '/api/auth/login' && method === 'POST') return handleLogin(req);
   if (path === '/api/auth/2fa/challenge' && method === 'POST') return handle2faChallenge(req);
@@ -88,6 +102,7 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
   if (path === '/api/auth/me' && method === 'GET') return handleMe(req, user!);
   if (path === '/api/auth/2fa/setup' && method === 'POST') return handle2faSetup(req, user!);
   if (path === '/api/auth/2fa/verify' && method === 'POST') return handle2faVerify(req, user!);
+  if (path === '/api/auth/2fa' && method === 'DELETE') return handle2faDisable(req, user!);
 
   // Households
   if (path === '/api/households' && method === 'POST') return handleCreateHousehold(req, user!);

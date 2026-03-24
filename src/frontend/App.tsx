@@ -7,9 +7,12 @@ import NewList from './pages/NewList';
 import AddItem from './pages/AddItem';
 import Family from './pages/Family';
 import SearchPage from './pages/Search';
+import Account from './pages/Account';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Setup from './pages/Setup';
+import TwoFactorChallenge from './pages/TwoFactorChallenge';
+import PageTransition from './components/PageTransition';
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -29,6 +32,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/2fa" element={<TwoFactorChallenge />} />
       <Route path="/*" element={
         <AuthGuard>
           <AppShell />
@@ -48,14 +52,17 @@ function AppShell() {
   }
 
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/lists/:id" element={<ListDetail />} />
-      <Route path="/lists/new" element={<NewList />} />
-      <Route path="/lists/:id/items/new" element={<AddItem />} />
-      <Route path="/family" element={<Family />} />
-      <Route path="/search" element={<SearchPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <PageTransition>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/lists/:id" element={<ListDetail />} />
+        <Route path="/lists/new" element={<NewList />} />
+        <Route path="/lists/:id/items/new" element={<AddItem />} />
+        <Route path="/family" element={<Family />} />
+        <Route path="/search" element={<SearchPage />} />
+        <Route path="/account" element={<Account />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </PageTransition>
   );
 }

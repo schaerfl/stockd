@@ -1,24 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'DM Sans', system-ui, sans-serif;
 
-  --color-forest-50: #e6f2ec;
-  --color-forest-100: #c6e8d4;
-  --color-forest-200: #9ab0a3;
-  --color-forest-300: #5aba80;
-  --color-forest-400: #4aaa72;
-  --color-forest-500: #2a5240;
-  --color-forest-600: #1c3a2a;
-  --color-forest-700: #0d1f16;
-  --color-forest-800: #0a1510;
+  --color-forest-50: #edf5f0;
+  --color-forest-100: #d4e8db;
+  --color-forest-200: #a8d1b5;
+  --color-forest-300: #7cba8f;
+  --color-forest-400: #519a69;
+  --color-forest-500: #3d7a4f;
+  --color-forest-600: #2f5e3d;
+  --color-forest-700: #21432b;
+  --color-forest-800: #14291a;
 
-  --color-warm-50: #f5f2eb;
-  --color-warm-100: #ede9e0;
+  --color-warm-50: #f9f7f4;
+  --color-warm-100: #f0ede8;
   --color-warm-200: #d4d0c8;
 
-  --color-muted: #8fa99a;
-  --color-muted-dark: #5a8a6e;
+  --color-muted: #8a8a8e;
+  --color-muted-dark: #6a6a6e;
 }
 
 * {
@@ -48,8 +48,43 @@ input, textarea, select {
   font-size: 16px;
 }
 
+/* Momentum scrolling on scroll containers */
+.scroll-container {
+  -webkit-overflow-scrolling: touch;
+  overflow-y: auto;
+}
+
 /* Disable text selection on UI chrome */
 .no-select {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* iOS-style slide transitions */
+.page-slide-enter {
+  animation: slideInRight 0.3s ease-out;
+}
+
+.page-slide-exit {
+  animation: slideOutLeft 0.3s ease-in;
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(100%); opacity: 0.9; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+
+@keyframes slideOutLeft {
+  from { transform: translateX(0);     opacity: 1; }
+  to   { transform: translateX(-30%);  opacity: 0.9; }
+}
+
+/* Back navigation */
+.page-slide-back-enter {
+  animation: slideInLeft 0.3s ease-out;
+}
+
+@keyframes slideInLeft {
+  from { transform: translateX(-30%); opacity: 0.9; }
+  to   { transform: translateX(0);    opacity: 1; }
 }

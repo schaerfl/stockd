@@ -1,14 +1,24 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+
+const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 16000, 30000];
 
 export function useWebSocket() {
   const qc = useQueryClient();
   const wsRef = useRef<WebSocket | null>(null);
+  const retriesRef = useRef(0);
+  const mountedRef = useRef(true);
 
-  useEffect(() => {
+  const connect = useCallback(() => {
+    if (!mountedRef.current) return;
+
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${protocol}//${location.host}/api/ws`);
     wsRef.current = ws;
+
+    ws.onopen = () => {
+      retriesRef.current = 0;
+    };
 
     ws.onmessage = (event) => {
       try {
@@ -34,17 +44,30 @@ export function useWebSocket() {
       }
     }, 30_000);
 
-    // Reconnect on close
+    // Reconnect on close with exponential backoff
     ws.onclose = () => {
       clearInterval(ping);
-      setTimeout(() => {
-        // Will reconnect on next render
-      }, 3000);
+      if (!mountedRef.current) return;
+      const delay = RECONNECT_DELAYS[Math.min(retriesRef.current, RECONNECT_DELAYS.length - 1)];
+      retriesRef.current++;
+      setTimeout(connect, delay);
     };
 
-    return () => {
-      clearInterval(ping);
+    ws.onerror = () => {
       ws.close();
     };
+
+    return ping;
   }, [qc]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const ping = connect();
+
+    return () => {
+      mountedRef.current = false;
+      if (ping) clearInterval(ping);
+      wsRef.current?.close();
+    };
+  }, [connect]);
 }

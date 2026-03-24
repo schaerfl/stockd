@@ -25,19 +25,19 @@ export default function Register() {
   return (
     <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-sm">
-        <h1 className="text-3xl font-bold text-forest-600 mb-1">Stockd</h1>
+        <h1 className="text-3xl font-bold text-forest-500 mb-1">Stockd</h1>
         <p className="text-muted text-sm mb-8">Create your account</p>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
           <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)}
-            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-600 focus:border-forest-500 focus:bg-white outline-none" required minLength={3} />
+            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required minLength={3} />
           <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-600 focus:border-forest-500 focus:bg-white outline-none" required />
+            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required />
           <input type="password" placeholder="Password (min 8 chars)" value={password} onChange={(e) => setPassword(e.target.value)}
-            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-600 focus:border-forest-500 focus:bg-white outline-none" required minLength={8} />
+            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required minLength={8} />
           <button type="submit" disabled={register.isPending}
-            className="w-full p-4 rounded-xl bg-forest-600 text-white font-bold text-base mt-2 disabled:opacity-50">
+            className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base mt-2 disabled:opacity-50">
             {register.isPending ? 'Creating...' : 'Create Account'}
           </button>
         </form>

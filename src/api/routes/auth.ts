@@ -1,6 +1,7 @@
 import { hash, verify } from '@node-rs/argon2';
+import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import pool from '../db/connection';
-import { parseBody, registerSchema, loginSchema, totpVerifySchema } from '../middleware/validate';
+import { parseBody, registerSchema, loginSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import { checkLoginLockout, logLoginAttempt } from '../middleware/rateLimit';
 import { getClientIP } from '../middleware/ddos';
@@ -21,8 +22,7 @@ function userDTO(user: RowDataPacket) {
 }
 
 function sessionCookie(sessionId: string, maxAgeDays: number): string {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  return `session=${sessionId}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeDays * 86400}${secure}`;
+  return `session=${sessionId}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=${maxAgeDays * 86400}`;
 }
 
 export async function handleRegister(req: Request): Promise<Response> {
@@ -32,7 +32,6 @@ export async function handleRegister(req: Request): Promise<Response> {
   const data = sanitiseStrings(parsed.data) as typeof parsed.data;
   const email = data.email.toLowerCase();
 
-  // Check duplicates
   const [existing] = await pool.execute<RowDataPacket[]>(
     'SELECT id FROM users WHERE username = ? OR email = ?',
     [data.username, email]
@@ -61,7 +60,6 @@ export async function handleLogin(req: Request): Promise<Response> {
   const ua = req.headers.get('user-agent');
   const email = (parsed.data.email as string).toLowerCase();
 
-  // Find user
   const [users] = await pool.execute<RowDataPacket[]>(
     'SELECT * FROM users WHERE email = ?',
     [email]
@@ -114,10 +112,7 @@ export async function handleLogin(req: Request): Promise<Response> {
   if (isPending2fa) {
     return Response.json(
       { requires2fa: true, tempToken: sessionId },
-      {
-        status: 202,
-        headers: { 'Set-Cookie': sessionCookie(sessionId, 1) },
-      }
+      { status: 202 }
     );
   }
 
@@ -155,23 +150,21 @@ export async function handleMe(req: Request, user: SessionUser): Promise<Respons
   });
 }
 
+/**
+ * POST /api/auth/2fa/challenge
+ * Accepts { tempToken, code } in body — NOT from cookie.
+ * Plan §6.3: tempToken is the pending session ID returned from login.
+ */
 export async function handle2faChallenge(req: Request): Promise<Response> {
-  const cookieHeader = req.headers.get('cookie');
-  const sessionId = cookieHeader
-    ?.split(';')
-    .find((c) => c.trim().startsWith('session='))
-    ?.split('=')[1]
-    ?.trim();
-
-  if (!sessionId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const parsed = await parseBody(req, totpVerifySchema);
+  const parsed = await parseBody(req, totpChallengeSchema);
   if ('error' in parsed) return parsed.error;
 
-  // Get pending session
+  const { tempToken, code } = parsed.data;
+
+  // Get pending session by tempToken
   const [sessions] = await pool.execute<RowDataPacket[]>(
     'SELECT s.*, u.totp_secret FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.is_pending_2fa = 1 AND s.expires_at > NOW()',
-    [sessionId]
+    [tempToken]
   );
 
   if (sessions.length === 0) {
@@ -180,29 +173,77 @@ export async function handle2faChallenge(req: Request): Promise<Response> {
 
   const session = sessions[0];
 
-  // Verify TOTP
+  // Verify TOTP — use timing-safe comparison
   const { TOTP } = await import('otpauth');
   const decryptedSecret = decryptTotpSecret(session.totp_secret);
   const totp = new TOTP({ secret: decryptedSecret, issuer: process.env.TOTP_ISSUER ?? 'Stockd' });
-  const delta = totp.validate({ token: parsed.data.code, window: 1 });
+  const delta = totp.validate({ token: code, window: 1 });
 
   if (delta === null) {
     return Response.json({ error: 'Invalid 2FA code' }, { status: 401 });
   }
 
-  // Promote session
+  // Promote session: clear pending flag, extend expiry
   await pool.execute(
     'UPDATE sessions SET is_pending_2fa = 0, expires_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ?',
-    [SESSION_MAX_AGE_DAYS, sessionId]
+    [SESSION_MAX_AGE_DAYS, tempToken]
   );
 
   const [users] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE id = ?', [session.user_id]);
   return Response.json(userDTO(users[0]), {
-    headers: { 'Set-Cookie': sessionCookie(sessionId, SESSION_MAX_AGE_DAYS) },
+    headers: { 'Set-Cookie': sessionCookie(tempToken, SESSION_MAX_AGE_DAYS) },
   });
 }
 
-// TOTP encryption helpers
+/**
+ * DELETE /api/auth/2fa
+ * Requires current password + valid TOTP code to disable 2FA.
+ * Plan §6.3: "Disable: DELETE /api/auth/2fa — requires current password + valid TOTP code"
+ */
+export async function handle2faDisable(req: Request, user: SessionUser): Promise<Response> {
+  const parsed = await parseBody(req, totpDisableSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const { password, code } = parsed.data;
+
+  // Verify current password
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT password_hash, totp_secret, totp_enabled FROM users WHERE id = ?',
+    [user.id]
+  );
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const dbUser = rows[0];
+  if (!dbUser.totp_enabled) {
+    return Response.json({ error: '2FA is not enabled' }, { status: 400 });
+  }
+
+  const passwordValid = await verify(dbUser.password_hash, password);
+  if (!passwordValid) {
+    return Response.json({ error: 'Invalid password' }, { status: 401 });
+  }
+
+  // Verify TOTP code
+  const { TOTP } = await import('otpauth');
+  const decryptedSecret = decryptTotpSecret(dbUser.totp_secret);
+  const totp = new TOTP({ secret: decryptedSecret, issuer: process.env.TOTP_ISSUER ?? 'Stockd' });
+  const delta = totp.validate({ token: code, window: 1 });
+
+  if (delta === null) {
+    return Response.json({ error: 'Invalid 2FA code' }, { status: 401 });
+  }
+
+  // Disable 2FA
+  await pool.execute(
+    'UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?',
+    [user.id]
+  );
+
+  return Response.json({ ok: true, totp_enabled: false });
+}
+
+// ---- TOTP encryption helpers ----
+
 function getEncryptionKey(): Buffer {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error('SESSION_SECRET not set');
@@ -210,20 +251,16 @@ function getEncryptionKey(): Buffer {
 }
 
 export function encryptTotpSecret(plain: string): string {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = randomBytes(12);
   const key = getEncryptionKey();
-  const encoder = new TextEncoder();
-  // Use Node crypto for AES-GCM
-  const { createCipheriv } = require('crypto');
-  const cipher = createCipheriv('aes-256-gcm', key, Buffer.from(iv));
-  const enc = Buffer.concat([cipher.update(encoder.encode(plain)), cipher.final()]);
-  return [Buffer.from(iv).toString('hex'), cipher.getAuthTag().toString('hex'), enc.toString('hex')].join(':');
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  return [iv.toString('hex'), cipher.getAuthTag().toString('hex'), enc.toString('hex')].join(':');
 }
 
 function decryptTotpSecret(encrypted: string): string {
   const [ivHex, tagHex, encHex] = encrypted.split(':');
   const key = getEncryptionKey();
-  const { createDecipheriv } = require('crypto');
   const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
   decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
   const dec = Buffer.concat([decipher.update(Buffer.from(encHex, 'hex')), decipher.final()]);

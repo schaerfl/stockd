@@ -21,8 +21,17 @@ export const api = {
   login: (data: { email: string; password: string }) =>
     request<{ id?: string; requires2fa?: boolean; tempToken?: string }>('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
 
-  verify2fa: (code: string) =>
-    request('/auth/2fa/challenge', { method: 'POST', body: JSON.stringify({ code }) }),
+  verify2fa: (data: { tempToken: string; code: string }) =>
+    request('/auth/2fa/challenge', { method: 'POST', body: JSON.stringify(data) }),
+
+  setup2fa: () =>
+    request<{ uri: string; secret: string }>('/auth/2fa/setup', { method: 'POST' }),
+
+  confirm2fa: (code: string) =>
+    request('/auth/2fa/verify', { method: 'POST', body: JSON.stringify({ code }) }),
+
+  disable2fa: (data: { password: string; code: string }) =>
+    request('/auth/2fa', { method: 'DELETE', body: JSON.stringify(data) }),
 
   logout: () => request('/auth/logout', { method: 'POST' }),
 

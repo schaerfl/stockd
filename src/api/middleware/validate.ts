@@ -74,3 +74,13 @@ export const joinHouseholdSchema = z.object({
 export const totpVerifySchema = z.object({
   code: z.string().length(6).regex(/^\d+$/),
 });
+
+export const totpChallengeSchema = z.object({
+  tempToken: z.string().uuid(),
+  code: z.string().length(6).regex(/^\d+$/),
+});
+
+export const totpDisableSchema = z.object({
+  password: z.string().min(1),
+  code: z.string().length(6).regex(/^\d+$/),
+});
