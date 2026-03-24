@@ -159,7 +159,7 @@ pipeline {
                             script: "docker inspect ghcr.io/${DOCKER_IMAGE} --format='{{.Size}}'",
                             returnStdout: true
                         ).trim()
-                        def imageSizeMB = (imageInfo.toLong() / 1024 / 1024).round(2)
+                        def imageSizeMB = String.format("%.2f", imageInfo.toLong() / 1024.0 / 1024.0)
                         echo "Image size: ${imageSizeMB} MB"
 
                         // Show image architecture
