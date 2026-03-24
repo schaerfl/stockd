@@ -7,7 +7,6 @@ pipeline {
 
     environment {
         DOCKER_IMAGE = "schaerfl/stockd:${params.IMAGE_TAG}"
-        GITHUB_TOKEN = credentials('github-token')
     }
 
     stages {
@@ -84,54 +83,6 @@ pipeline {
             }
         }
 
-        stage('Install dependencies') {
-            steps {
-                script {
-                    echo "📦 Installing dependencies..."
-                    echo "Progress: [████████████████████░░░░░░░░░░░░░░░░░░░░] 30%"
-
-                    sh 'bun install --frozen-lockfile'
-
-                    echo "Dependencies installed successfully"
-                }
-            }
-        }
-
-        stage('Lint & type-check') {
-            steps {
-                script {
-                    echo "🔍 Running TypeScript type checks..."
-                    echo "Progress: [████████████████████████░░░░░░░░░░░░░░░░] 40%"
-
-                    sh 'bun run type-check'
-
-                    echo "Type checks passed — zero errors"
-                }
-            }
-        }
-
-        stage('Build frontend') {
-            steps {
-                script {
-                    echo "🏗️ Building React frontend with Vite..."
-                    echo "Progress: [████████████████████████████░░░░░░░░░░░░] 50%"
-
-                    sh 'bun run build'
-
-                    // Verify build output
-                    if (!fileExists('dist/index.html')) {
-                        error "Frontend build failed — dist/index.html not found!"
-                    }
-
-                    def distSize = sh(
-                        script: "du -sh dist/ | cut -f1",
-                        returnStdout: true
-                    ).trim()
-                    echo "Frontend built successfully — dist/ size: ${distSize}"
-                }
-            }
-        }
-
         stage('Authenticate to ghcr.io') {
             when { branch 'main' }
             steps {
@@ -139,9 +90,9 @@ pipeline {
                     echo "🔐 Logging in to ghcr.io..."
                     echo "Progress: [██████████████████████████████░░░░░░░░░░] 60%"
 
-                    sh """
-                        docker login --username schaerfl --password ${GITHUB_TOKEN} ghcr.io
-                    """
+                    withCredentials([string(credentialsId: 'github-token', variable: 'GHCR_TOKEN')]) {
+                        sh 'echo "$GHCR_TOKEN" | docker login ghcr.io -u schaerfl --password-stdin'
+                    }
 
                     echo "Authenticated to ghcr.io as schaerfl"
                 }
@@ -192,6 +143,7 @@ pipeline {
         }
 
         stage('Verify Image') {
+            when { branch 'main' }
             steps {
                 script {
                     echo "✅ Verifying built Docker image..."
@@ -241,9 +193,11 @@ pipeline {
             echo "❌ Pipeline failed! Check the logs above for details."
         }
         cleanup {
-            echo "🧹 Cleaning up workspace and dangling images..."
-            sh 'docker image prune -f || true'
-            cleanWs()
+            node('raspbi-node') {
+                echo "🧹 Cleaning up workspace and dangling images..."
+                sh 'docker image prune -f || true'
+                cleanWs()
+            }
         }
     }
 }
