@@ -27,11 +27,16 @@ export async function handleGetLists(req: Request, user: SessionUser): Promise<R
         'SELECT u.id, u.username FROM household_members hm JOIN users u ON u.id = hm.user_id WHERE hm.household_id = ?',
         [user.household_id]
       );
+      const [stores] = await query(
+        'SELECT s.id, s.name FROM list_stores ls JOIN stores s ON s.id = ls.store_id WHERE ls.list_id = ?',
+        [list.id]
+      );
       return {
         id: list.id,
         name: list.name,
         emoji: list.emoji,
         store: list.store,
+        stores: stores.map((s) => ({ id: s.id, name: s.name })),
         total_items: list.total_items,
         checked_items: list.checked_items,
         created_at: list.created_at,
@@ -42,6 +47,29 @@ export async function handleGetLists(req: Request, user: SessionUser): Promise<R
   );
 
   return Response.json(result);
+}
+
+export async function handleGetArchivedLists(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) return Response.json([]);
+
+  const [lists] = await query(
+    `SELECT l.*,
+       (SELECT COUNT(*) FROM items i WHERE i.list_id = l.id) as total_items,
+       (SELECT COUNT(*) FROM items i WHERE i.list_id = l.id AND i.is_checked = 1) as checked_items
+     FROM lists l
+     WHERE l.household_id = ? AND l.is_archived = 1
+     ORDER BY COALESCE(l.archived_at, l.updated_at) DESC`,
+    [user.household_id]
+  );
+
+  return Response.json(lists.map((l) => ({
+    id: l.id,
+    name: l.name,
+    emoji: l.emoji,
+    total_items: l.total_items,
+    checked_items: l.checked_items,
+    archived_at: l.archived_at || l.updated_at,
+  })));
 }
 
 export async function handleCreateList(req: Request, user: SessionUser): Promise<Response> {
@@ -59,6 +87,13 @@ export async function handleCreateList(req: Request, user: SessionUser): Promise
     'INSERT INTO lists (id, household_id, created_by, name, emoji, store, share_mode) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [id, user.household_id, user.id, data.name, data.emoji, data.store ?? null, data.share_mode]
   );
+
+  // Link stores (many-to-many)
+  if (data.store_ids?.length) {
+    for (const storeId of data.store_ids) {
+      await exec('INSERT INTO list_stores (list_id, store_id) VALUES (?, ?)', [id, storeId]);
+    }
+  }
 
   if (data.share_mode === 'selected' && data.member_ids?.length) {
     for (const memberId of data.member_ids) {
@@ -93,13 +128,25 @@ export async function handleUpdateList(req: Request, user: SessionUser, listId: 
   if (data.store !== undefined) { updates.push('store = ?'); values.push(data.store); }
   if (data.is_archived !== undefined) { updates.push('is_archived = ?'); values.push(data.is_archived ? 1 : 0); }
 
-  if (updates.length === 0) return Response.json({ error: 'No fields to update' }, { status: 400 });
+  if (updates.length > 0) {
+    values.push(listId, user.household_id);
+    await exec(
+      `UPDATE lists SET ${updates.join(', ')} WHERE id = ? AND household_id = ?`,
+      values
+    );
+  }
 
-  values.push(listId, user.household_id);
-  await exec(
-    `UPDATE lists SET ${updates.join(', ')} WHERE id = ? AND household_id = ?`,
-    values
-  );
+  // Update store associations if provided
+  if (data.store_ids !== undefined) {
+    await exec('DELETE FROM list_stores WHERE list_id = ?', [listId]);
+    for (const storeId of data.store_ids) {
+      await exec('INSERT INTO list_stores (list_id, store_id) VALUES (?, ?)', [listId, storeId]);
+    }
+  }
+
+  if (updates.length === 0 && data.store_ids === undefined) {
+    return Response.json({ error: 'No fields to update' }, { status: 400 });
+  }
 
   broadcast(user.household_id, { type: 'LIST_UPDATED', payload: { id: listId, ...data } });
 
@@ -110,9 +157,45 @@ export async function handleDeleteList(req: Request, user: SessionUser, listId: 
   if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
 
   await exec(
-    'UPDATE lists SET is_archived = 1 WHERE id = ? AND household_id = ?',
+    'DELETE FROM lists WHERE id = ? AND household_id = ?',
     [listId, user.household_id]
   );
 
+  return Response.json({ ok: true });
+}
+
+/**
+ * POST /api/lists/:id/archive — archive a list (static mode)
+ */
+export async function handleArchiveList(req: Request, user: SessionUser, listId: string): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const [rows] = await query('SELECT id FROM lists WHERE id = ? AND household_id = ?', [listId, user.household_id]);
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  await exec(
+    'UPDATE lists SET is_archived = 1, archived_at = NOW() WHERE id = ?',
+    [listId]
+  );
+
+  broadcast(user.household_id, { type: 'LIST_UPDATED', payload: { id: listId, archived: true } });
+  return Response.json({ ok: true });
+}
+
+/**
+ * POST /api/lists/:id/clear — uncheck all items (rotating mode)
+ */
+export async function handleClearList(req: Request, user: SessionUser, listId: string): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const [rows] = await query('SELECT id FROM lists WHERE id = ? AND household_id = ?', [listId, user.household_id]);
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  await exec(
+    'UPDATE items SET is_checked = 0, checked_by = NULL, checked_at = NULL WHERE list_id = ?',
+    [listId]
+  );
+
+  broadcast(user.household_id, { type: 'LIST_UPDATED', payload: { id: listId, cleared: true } });
   return Response.json({ ok: true });
 }

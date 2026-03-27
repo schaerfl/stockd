@@ -1,88 +1,681 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Search as SearchIcon } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Search as SearchIcon, ChevronLeft, Plus, Check, Trash2, ChevronDown, Pencil } from 'lucide-react';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
+import SwipeToDelete from '../components/SwipeToDelete';
+import { useI18n } from '../i18n/I18nContext';
+
+const CATEGORY_EMOJIS = [
+  '🥦', '🍎', '🍖', '🧈', '🥐', '🧊',
+  '🧃', '🍪', '🧴', '🧹', '🛒', '💊',
+  '🐾', '🍫', '🍺', '🥩', '🐟', '🥛',
+  '🍳', '🌮', '🍣', '👶', '🧀', '🥫',
+];
+
+type ListEntry = { item_id: string; list_id: string; list_name: string; list_emoji: string; is_checked: boolean; quantity: number; unit: string | null };
+
+type SearchItem = {
+  history_id: string | null;
+  name: string;
+  description: string | null;
+  category_id: string | null;
+  category_name: string | null;
+  category_emoji: string | null;
+  store_id?: string | null;
+  price?: number;
+  lists: ListEntry[];
+};
 
 export default function SearchPage() {
+  const qc = useQueryClient();
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<{ id: string; name: string; emoji: string } | null>(null);
+  const [addToListItem, setAddToListItem] = useState<{ name: string; category_id?: string } | null>(null);
+  const [addQty, setAddQty] = useState(1);
+  const [addUnit, setAddUnit] = useState('pcs');
+  const [selectedListId, setSelectedListId] = useState<string | null>(null);
+  const [expandedItem, setExpandedItem] = useState<string | null>(null);
+  const [newItemName, setNewItemName] = useState('');
+  const [newItemDesc, setNewItemDesc] = useState('');
+  const [newItemPrice, setNewItemPrice] = useState(0);
+  const [newItemStoreId, setNewItemStoreId] = useState<string | null>(null);
+  const [showNewItemForm, setShowNewItemForm] = useState(false);
+  const [editingItem, setEditingItem] = useState<SearchItem | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
+  const [editStoreId, setEditStoreId] = useState<string | null>(null);
+  const [editPrice, setEditPrice] = useState(0);
+  const [showNewCat, setShowNewCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatEmoji, setNewCatEmoji] = useState('');
+  const [editingCat, setEditingCat] = useState<{ id: string; name: string; emoji: string } | null>(null);
+  const [editCatName, setEditCatName] = useState('');
+  const [editCatEmoji, setEditCatEmoji] = useState('');
+
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories });
-  const { data: results = [] } = useQuery({
-    queryKey: ['history', query],
-    queryFn: () => api.getHistory(query),
-    enabled: query.length > 0,
-  });
-  const { data: recent = [] } = useQuery({
-    queryKey: ['history'],
-    queryFn: () => api.getHistory(),
+  const { data: lists = [] } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
+  const { data: stores = [] } = useQuery({ queryKey: ['stores'], queryFn: api.getStores });
+
+  const { data: allItems = [] } = useQuery({
+    queryKey: ['searchItems', ''],
+    queryFn: () => api.searchItems({}),
   });
 
+  const { data: searchResults = [] } = useQuery({
+    queryKey: ['searchItems', query],
+    queryFn: () => api.searchItems({ q: query }),
+    enabled: query.length > 0,
+  });
+
+  const { data: categoryItems = [] } = useQuery({
+    queryKey: ['searchItems', 'category', selectedCategory?.id],
+    queryFn: () => api.searchItems({ category_id: selectedCategory!.id }),
+    enabled: !!selectedCategory,
+  });
+
+  const addItemMutation = useMutation({
+    mutationFn: ({ listId, name, category_id, quantity, unit }: { listId: string; name: string; category_id?: string; quantity?: number; unit?: string }) =>
+      api.addItem(listId, { name, category_id, quantity, unit }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['items'] });
+      qc.invalidateQueries({ queryKey: ['lists'] });
+      qc.invalidateQueries({ queryKey: ['searchItems'] });
+      setAddToListItem(null);
+      setAddQty(1);
+      setAddUnit('pcs');
+      setNewItemName('');
+      setNewItemPrice(0);
+      setNewItemStoreId(null);
+      setShowNewItemForm(false);
+    },
+  });
+
+  const saveItemMutation = useMutation({
+    mutationFn: ({ name, description, category_id, store_id, price }: { name: string; description?: string; category_id?: string; store_id?: string; price?: number }) =>
+      api.createHistoryItem({ name, description, category_id, store_id, price }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['searchItems'] });
+      setNewItemName('');
+      setNewItemDesc('');
+      setNewItemPrice(0);
+      setNewItemStoreId(null);
+      setShowNewItemForm(false);
+    },
+  });
+
+  const editItemMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: { name?: string; description?: string | null; category_id?: string | null; store_id?: string | null; price?: number } }) =>
+      api.updateHistoryItem(id, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['searchItems'] });
+      setEditingItem(null);
+    },
+  });
+
+  const createCatMutation = useMutation({
+    mutationFn: () => api.createCategory({ name: newCatName, emoji: newCatEmoji }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['categories'] });
+      setShowNewCat(false);
+      setNewCatName('');
+      setNewCatEmoji('');
+    },
+  });
+
+  const updateCatMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: { name?: string; emoji?: string } }) =>
+      api.updateCategory(id, data),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ['categories'] });
+      // Update selectedCategory if we're editing the currently viewed one
+      if (selectedCategory && selectedCategory.id === vars.id) {
+        setSelectedCategory({ ...selectedCategory, name: vars.data.name ?? selectedCategory.name, emoji: vars.data.emoji ?? selectedCategory.emoji });
+      }
+      setEditingCat(null);
+    },
+  });
+
+  const deleteItemMutation = useMutation({
+    mutationFn: ({ listId, itemId }: { listId: string; itemId: string }) =>
+      api.deleteItem(listId, itemId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['items'] });
+      qc.invalidateQueries({ queryKey: ['lists'] });
+      qc.invalidateQueries({ queryKey: ['searchItems'] });
+    },
+  });
+
+  const deleteHistoryMutation = useMutation({
+    mutationFn: (id: string) => api.deleteHistoryItem(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['searchItems'] });
+      setEditingItem(null);
+    },
+  });
+
+  function openEditModal(item: SearchItem) {
+    setEditingItem(item);
+    setEditName(item.name);
+    setEditDesc(item.description || '');
+    setEditCategoryId(item.category_id);
+    setEditStoreId(item.store_id || null);
+    setEditPrice(item.price || 0);
+  }
+
+  function openAddModal(item: { name: string; category_id?: string }) {
+    setAddToListItem(item);
+    setSelectedListId(lists.length === 1 ? lists[0].id : null);
+  }
+
+  function AddToListModal() {
+    if (!addToListItem) return null;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }}>
+        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <h3 className="text-lg font-bold text-forest-500 mb-1">{t('search.addToListTitle')}</h3>
+          <p className="text-sm text-muted mb-2">"{addToListItem.name}"</p>
+
+          {/* Qty & Unit */}
+          <div className="grid grid-cols-2 gap-2 mb-3">
+            <div>
+              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.qty')}</label>
+              <input type="number" value={addQty} onChange={(e) => setAddQty(Math.max(1, Number(e.target.value)))} min={1}
+                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+            </div>
+            <div>
+              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.unit')}</label>
+              <select value={addUnit} onChange={(e) => setAddUnit(e.target.value)}
+                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
+                {['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'].map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {/* List picker */}
+          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('search.selectList')}</label>
+          <div className="space-y-1.5 max-h-48 overflow-y-auto mb-3">
+            {lists.map((list) => (
+              <button key={list.id}
+                onClick={() => setSelectedListId(list.id)}
+                className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all
+                  ${selectedListId === list.id
+                    ? 'bg-forest-500/10 border-1.5 border-forest-500'
+                    : 'bg-warm-50 border-1.5 border-transparent'}`}>
+                <span className="text-lg">{list.emoji}</span>
+                <span className="flex-1 text-[15px] font-medium text-forest-500">{list.name}</span>
+                {selectedListId === list.id && <Check size={16} className="text-forest-500" />}
+              </button>
+            ))}
+          </div>
+          {lists.length === 0 && (
+            <p className="text-sm text-muted py-4 text-center">{t('search.noLists')}</p>
+          )}
+
+          {/* Confirm button */}
+          <button
+            onClick={() => {
+              if (selectedListId && addToListItem) {
+                addItemMutation.mutate({
+                  listId: selectedListId,
+                  name: addToListItem.name,
+                  category_id: addToListItem.category_id,
+                  quantity: addQty,
+                  unit: addUnit,
+                });
+              }
+            }}
+            disabled={!selectedListId || addItemMutation.isPending}
+            className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50 mb-2">
+            {addItemMutation.isPending ? t('search.adding') : t('search.confirm')}
+          </button>
+          <button onClick={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }}
+            className="w-full text-center text-muted text-sm">
+            {t('search.cancel')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  function EditCategoryModal() {
+    if (!editingCat) return null;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setEditingCat(null)}>
+        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.editCategoryTitle')}</h3>
+
+          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('search.emoji')}</label>
+          <div className="flex gap-1.5 flex-wrap mb-2.5">
+            {CATEGORY_EMOJIS.map((e) => (
+              <button key={e} onClick={() => setEditCatEmoji(e)}
+                className={`w-9 h-9 rounded-lg text-base flex items-center justify-center border-1.5 transition-all
+                  ${editCatEmoji === e ? 'bg-forest-500 border-forest-500' : 'bg-warm-50 border-transparent'}`}>
+                {e}
+              </button>
+            ))}
+          </div>
+
+          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('search.name')}</label>
+          <input type="text" value={editCatName} onChange={(e) => setEditCatName(e.target.value)}
+            className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none mb-3" />
+
+          <button
+            onClick={() => {
+              if (editingCat && editCatName.trim() && editCatEmoji.trim()) {
+                updateCatMutation.mutate({ id: editingCat.id, data: { name: editCatName.trim(), emoji: editCatEmoji.trim() } });
+              }
+            }}
+            disabled={!editCatName.trim() || !editCatEmoji.trim() || updateCatMutation.isPending}
+            className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50 mb-2">
+            {updateCatMutation.isPending ? t('search.saving') : t('search.saveChanges')}
+          </button>
+          <button onClick={() => setEditingCat(null)}
+            className="w-full text-center text-muted text-sm">
+            {t('search.cancel')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  function EditItemModal() {
+    if (!editingItem || !editingItem.history_id) return null;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setEditingItem(null)}>
+        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.editItemTitle')}</h3>
+
+          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('search.name')}</label>
+          <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
+            className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none mb-2.5" />
+
+          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('search.description')}</label>
+          <input type="text" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder={t('search.descriptionPlaceholder')}
+            className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 placeholder:text-muted/50 focus:border-forest-500 focus:bg-white outline-none mb-2.5" />
+
+          <div className="grid grid-cols-2 gap-2 mb-2.5">
+            <div>
+              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.store')}</label>
+              <select value={editStoreId || ''} onChange={(e) => setEditStoreId(e.target.value || null)}
+                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
+                <option value="">{t('addItem.noStore')}</option>
+                {stores.map((s: { id: string; name: string }) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.price')}</label>
+              <input type="number" value={editPrice || ''} onChange={(e) => setEditPrice(Number(e.target.value))} min={0} step={0.01}
+                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+            </div>
+          </div>
+
+          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('addItem.category')}</label>
+          <div className="flex gap-1.5 flex-wrap mb-3">
+            {categories.map((c) => (
+              <button key={c.id} onClick={() => setEditCategoryId(editCategoryId === c.id ? null : c.id)}
+                className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
+                  ${editCategoryId === c.id ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
+                {c.emoji} {c.name}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={() => {
+              if (editingItem.history_id && editName.trim()) {
+                editItemMutation.mutate({
+                  id: editingItem.history_id,
+                  data: {
+                    name: editName.trim(),
+                    description: editDesc.trim() || null,
+                    category_id: editCategoryId,
+                    store_id: editStoreId,
+                    price: editPrice || 0,
+                  },
+                });
+              }
+            }}
+            disabled={!editName.trim() || editItemMutation.isPending}
+            className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50 mb-2">
+            {editItemMutation.isPending ? t('search.saving') : t('search.saveChanges')}
+          </button>
+          <div className="flex items-center justify-between">
+            <button onClick={() => setEditingItem(null)}
+              className="text-muted text-sm">
+              {t('search.cancel')}
+            </button>
+            {editingItem.history_id && (
+              <button onClick={() => { if (editingItem.history_id) deleteHistoryMutation.mutate(editingItem.history_id); }}
+                disabled={deleteHistoryMutation.isPending}
+                className="text-red-400 text-sm font-semibold">
+                {deleteHistoryMutation.isPending ? t('search.deleting') : t('search.deleteItem')}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function ItemRow({ item }: { item: SearchItem }) {
+    const allChecked = item.lists.length > 0 && item.lists.every((l) => l.is_checked);
+    const isExpanded = expandedItem === item.name;
+    const hasLists = item.lists.length > 0;
+
+    return (
+      <div className="bg-white">
+        <div className="flex items-center gap-3 py-2.5 cursor-pointer"
+          onClick={() => hasLists ? setExpandedItem(isExpanded ? null : item.name) : undefined}>
+          <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0
+            ${allChecked ? 'bg-forest-500' : 'border-2 border-forest-100'}`}>
+            {allChecked && <Check size={11} className="text-white" strokeWidth={3} />}
+          </div>
+          <div className="flex-1 min-w-0">
+            <span className={`text-[15px] font-medium ${allChecked ? 'line-through text-muted' : 'text-forest-500'}`}>
+              {item.name}
+            </span>
+            {item.description && (
+              <div className="text-xs text-muted mt-0.5">{item.description}</div>
+            )}
+            {!isExpanded && hasLists && !item.description && (
+              <div className="flex gap-1.5 mt-0.5 flex-wrap">
+                {item.lists.map((l) => (
+                  <span key={l.item_id} className="text-xs text-muted">
+                    {l.list_emoji} {l.list_name}
+                  </span>
+                ))}
+              </div>
+            )}
+            {!hasLists && !item.description && (
+              <div className="text-xs text-muted mt-0.5">{t('search.notOnAnyList')}</div>
+            )}
+          </div>
+          {item.history_id && (
+            <button onClick={(e) => { e.stopPropagation(); openEditModal(item); }}
+              className="p-1.5 text-muted shrink-0">
+              <Pencil size={13} />
+            </button>
+          )}
+          <button onClick={(e) => { e.stopPropagation(); openAddModal({ name: item.name, category_id: item.category_id ?? undefined }); }}
+            className="text-forest-500 text-[13px] font-bold shrink-0 px-1">
+            {t('search.addButton')}
+          </button>
+          {hasLists && (
+            <ChevronDown size={14} className={`text-muted transition-transform shrink-0 ${isExpanded ? 'rotate-180' : ''}`} />
+          )}
+        </div>
+
+        {isExpanded && hasLists && (
+          <div className="pl-9 pb-2 space-y-1">
+            {item.lists.map((l) => (
+              <div key={l.item_id} className="flex items-center gap-2 py-1.5 px-2.5 rounded-xl bg-warm-50">
+                <span className="text-sm">{l.list_emoji}</span>
+                <span className="flex-1 text-[13px] text-forest-500 font-medium">{l.list_name}</span>
+                {l.quantity > 1 || l.unit ? (
+                  <span className="text-xs text-muted">{l.quantity} {l.unit || 'pcs'}</span>
+                ) : null}
+                <span className={`text-xs font-medium ${l.is_checked ? 'text-forest-500' : 'text-muted'}`}>
+                  {l.is_checked ? '✓' : t('search.pending')}
+                </span>
+                <button
+                  onClick={() => deleteItemMutation.mutate({ listId: l.list_id, itemId: l.item_id })}
+                  disabled={deleteItemMutation.isPending}
+                  className="p-1 text-red-400 active:text-red-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Category detail view
+  if (selectedCategory) {
+    return (
+      <div className="flex flex-col h-dvh bg-warm-50">
+        <div className="bg-forest-500 px-4 pt-3 pb-4">
+          <div className="flex items-center justify-between mb-2">
+            <button onClick={() => { setSelectedCategory(null); setShowNewItemForm(false); setNewItemName(''); }}
+              className="flex items-center gap-1 text-white/80 text-sm font-bold">
+              <ChevronLeft size={14} /> {t('search.items')}
+            </button>
+            <div className="flex gap-2">
+              <button onClick={() => { setEditingCat(selectedCategory); setEditCatName(selectedCategory.name); setEditCatEmoji(selectedCategory.emoji); }}
+                className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
+                <Pencil size={14} className="text-white/70" />
+              </button>
+              <button onClick={() => setShowNewItemForm(true)}
+                className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
+                <Plus size={15} className="text-white" strokeWidth={2.5} />
+              </button>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-3xl">{selectedCategory.emoji}</span>
+            <h1 className="text-xl font-bold text-white">{selectedCategory.name}</h1>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3">
+          {/* New item form */}
+          {showNewItemForm && (
+            <div className="bg-white rounded-2xl border border-forest-500/7 p-3 mt-3 mb-2">
+              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">
+                {t('search.newItemFor', { category: selectedCategory.name })}
+              </label>
+              <input type="text" placeholder={t('search.itemNamePlaceholder')} value={newItemName}
+                onChange={(e) => setNewItemName(e.target.value)}
+                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2"
+                autoFocus />
+              <input type="text" placeholder={t('search.descOptional')} value={newItemDesc}
+                onChange={(e) => setNewItemDesc(e.target.value)}
+                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 placeholder:text-muted/50 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2" />
+              <div className="grid grid-cols-2 gap-2 mb-2">
+                <div>
+                  <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.store')}</label>
+                  <select value={newItemStoreId || ''} onChange={(e) => setNewItemStoreId(e.target.value || null)}
+                    className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
+                    <option value="">{t('addItem.noStore')}</option>
+                    {stores.map((s: { id: string; name: string }) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.price')}</label>
+                  <input type="number" value={newItemPrice || ''} onChange={(e) => setNewItemPrice(Number(e.target.value))} min={0} step={0.01}
+                    className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button onClick={() => {
+                    if (newItemName.trim()) {
+                      saveItemMutation.mutate({ name: newItemName.trim(), description: newItemDesc.trim() || undefined, category_id: selectedCategory.id, store_id: newItemStoreId || undefined, price: newItemPrice || undefined });
+                    }
+                  }}
+                  disabled={!newItemName.trim() || saveItemMutation.isPending}
+                  className="w-full p-2.5 rounded-xl bg-forest-500 text-white text-[13px] font-bold disabled:opacity-50">
+                  {saveItemMutation.isPending ? t('search.saving') : t('search.saveItem')}
+                </button>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => {
+                      if (newItemName.trim()) {
+                        openAddModal({ name: newItemName.trim(), category_id: selectedCategory.id });
+                      }
+                    }}
+                    disabled={!newItemName.trim()}
+                    className="flex-1 p-2.5 rounded-xl bg-transparent border-1.5 border-forest-500 text-forest-500 text-[13px] font-bold disabled:opacity-50">
+                    {t('search.saveAndAddToList')}
+                  </button>
+                  <button onClick={() => { setShowNewItemForm(false); setNewItemName(''); setNewItemDesc(''); setNewItemPrice(0); setNewItemStoreId(null); }}
+                    className="p-2.5 rounded-xl bg-warm-100 text-muted text-[13px] font-semibold">
+                    {t('search.cancel')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {categoryItems.length > 0 ? (
+            <>
+              <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">
+                {t('search.items')} · {categoryItems.length}
+              </p>
+              <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
+                {categoryItems.map((item, i) => (
+                  <div key={item.name}
+                    className={i < categoryItems.length - 1 ? 'border-b border-forest-500/7' : ''}>
+                    {item.history_id ? (
+                      <SwipeToDelete onDelete={() => deleteHistoryMutation.mutate(item.history_id!)}>
+                        <ItemRow item={item} />
+                      </SwipeToDelete>
+                    ) : (
+                      <ItemRow item={item} />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : !showNewItemForm ? (
+            <div className="text-center py-12">
+              <div className="text-4xl mb-3">{selectedCategory.emoji}</div>
+              <p className="text-muted text-sm">{t('search.noItemsInCategory', { category: selectedCategory.name })}</p>
+              <button onClick={() => setShowNewItemForm(true)}
+                className="mt-3 px-5 py-2.5 bg-forest-500 text-white rounded-xl font-bold text-sm">
+                {t('search.addFirstItem')}
+              </button>
+            </div>
+          ) : null}
+        </div>
+        {AddToListModal()}
+        {EditItemModal()}
+        {EditCategoryModal()}
+        <TabBar />
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col min-h-screen bg-warm-50">
+    <div className="flex flex-col h-dvh bg-warm-50">
       {/* Header */}
       <div className="bg-forest-500 px-4 pt-3 pb-4">
-        <h1 className="text-xl font-bold text-white mb-2.5">Search</h1>
+        <div className="flex items-center justify-between mb-2.5">
+          <h1 className="text-xl font-bold text-white">{t('search.title')}</h1>
+          <button onClick={() => setShowNewCat(true)}
+            className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
+            <Plus size={15} className="text-white" strokeWidth={2.5} />
+          </button>
+        </div>
         <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3.5 py-2.5">
           <SearchIcon size={14} className="text-white/40" />
-          <input type="text" placeholder="Items, lists..." value={query} onChange={(e) => setQuery(e.target.value)}
+          <input type="text" placeholder={t('search.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)}
             className="bg-transparent text-[15px] text-white placeholder:text-white/35 outline-none flex-1" />
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3">
-        {/* Search results or recent */}
-        {query.length > 0 && results.length > 0 ? (
+        {query.length > 0 && searchResults.length > 0 ? (
           <>
-            <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">Results</p>
+            <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">
+              {t('search.results')} · {searchResults.length}
+            </p>
             <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-              {results.map((item, i) => (
-                <div key={item.id}
-                  className={`flex items-center gap-3 py-2.5 ${i < results.length - 1 ? 'border-b border-forest-500/7' : ''}`}>
-                  <div className="w-9 h-9 rounded-lg bg-forest-50 flex items-center justify-center text-base">
-                    {item.category_emoji || '🛒'}
-                  </div>
-                  <span className="flex-1 text-[15px] text-forest-500 font-medium">{item.name}</span>
-                  <span className="text-xs text-muted">{item.bought_count}x bought</span>
+              {searchResults.map((item, i) => (
+                <div key={item.name}
+                  className={i < searchResults.length - 1 ? 'border-b border-forest-500/7' : ''}>
+                  {item.history_id ? (
+                    <SwipeToDelete onDelete={() => deleteHistoryMutation.mutate(item.history_id!)}>
+                      <ItemRow item={item} />
+                    </SwipeToDelete>
+                  ) : (
+                    <ItemRow item={item} />
+                  )}
                 </div>
               ))}
             </div>
           </>
+        ) : query.length > 0 ? (
+          <div className="text-center py-12">
+            <p className="text-muted text-sm">{t('search.noResults', { query })}</p>
+          </div>
         ) : (
           <>
-            {/* Recent */}
-            {recent.length > 0 && (
+            {/* New category form */}
+            {showNewCat && (
+              <div className="bg-white rounded-2xl border border-forest-500/7 p-3.5 mt-3 mb-2">
+                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('search.newCategory')}</label>
+                <div className="flex gap-1.5 flex-wrap mb-2.5">
+                  {CATEGORY_EMOJIS.map((e) => (
+                    <button key={e} onClick={() => setNewCatEmoji(e)}
+                      className={`w-9 h-9 rounded-lg text-base flex items-center justify-center border-1.5 transition-all
+                        ${newCatEmoji === e ? 'bg-forest-500 border-forest-500' : 'bg-warm-50 border-transparent'}`}>
+                      {e}
+                    </button>
+                  ))}
+                </div>
+                <input type="text" placeholder={t('search.categoryNamePlaceholder')} value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2" />
+                <div className="flex gap-2">
+                  <button onClick={() => { if (newCatName.trim() && newCatEmoji) createCatMutation.mutate(); }}
+                    disabled={!newCatName.trim() || !newCatEmoji || createCatMutation.isPending}
+                    className="flex-1 p-2.5 rounded-xl bg-forest-500 text-white text-[13px] font-bold disabled:opacity-50">
+                    {createCatMutation.isPending ? t('search.saving') : t('search.create')}
+                  </button>
+                  <button onClick={() => { setShowNewCat(false); setNewCatName(''); setNewCatEmoji(''); }}
+                    className="p-2.5 rounded-xl bg-warm-100 text-muted text-[13px] font-semibold">
+                    {t('search.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Category grid */}
+            {categories.length > 0 && (
               <>
-                <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">Recent</p>
-                <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-                  {recent.slice(0, 3).map((item, i) => (
-                    <div key={item.id}
-                      className={`flex items-center gap-3 py-2.5 ${i < 2 ? 'border-b border-forest-500/7' : ''}`}>
-                      <div className="w-9 h-9 rounded-lg bg-forest-50 flex items-center justify-center text-base">
-                        {item.category_emoji || '🛒'}
-                      </div>
-                      <span className="flex-1 text-[15px] text-forest-500 font-medium">{item.name}</span>
-                      <span className="text-xs text-muted">{item.bought_count} lists</span>
+                <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">{t('search.categories')}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {categories.map((cat) => (
+                    <div key={cat.id} onClick={() => setSelectedCategory(cat)}
+                      className="bg-white rounded-2xl border border-black/10 p-3.5 text-center cursor-pointer active:scale-95 transition-transform shadow-sm">
+                      <div className="text-2xl mb-1">{cat.emoji}</div>
+                      <div className="text-[13px] font-semibold text-forest-500">{cat.name}</div>
                     </div>
                   ))}
                 </div>
               </>
             )}
 
-            {/* Categories */}
-            <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-4 mb-2">Categories</p>
-            <div className="grid grid-cols-2 gap-2">
-              {categories.map((cat) => (
-                <div key={cat.id} onClick={() => setQuery(cat.name)}
-                  className="bg-white rounded-2xl border border-forest-500/7 p-3.5 text-center cursor-pointer active:scale-95 transition-transform">
-                  <div className="text-2xl mb-1">{cat.emoji}</div>
-                  <div className="text-[13px] font-semibold text-forest-500">{cat.name}</div>
+            {/* All Items */}
+            {allItems.length > 0 && (
+              <>
+                <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-4 mb-2">
+                  {t('search.allItems')} · {allItems.length}
+                </p>
+                <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
+                  {allItems.map((item, i) => (
+                    <div key={item.name}
+                      className={i < allItems.length - 1 ? 'border-b border-forest-500/7' : ''}>
+                      {item.history_id ? (
+                        <SwipeToDelete onDelete={() => deleteHistoryMutation.mutate(item.history_id!)}>
+                          <ItemRow item={item} />
+                        </SwipeToDelete>
+                      ) : (
+                        <ItemRow item={item} />
+                      )}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </>
+            )}
           </>
         )}
       </div>
 
+      {AddToListModal()}
+      {EditItemModal()}
       <TabBar />
     </div>
   );

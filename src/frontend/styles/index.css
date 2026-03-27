@@ -35,6 +35,125 @@ html, body {
   overscroll-behavior: none;
 }
 
+/* Dark mode overrides */
+html.dark {
+  --color-forest-50: #1a2e22;
+  --color-forest-100: #1e3a28;
+  --color-forest-200: #2a5238;
+  --color-forest-300: #3d7a4f;
+  --color-forest-400: #5aaa72;
+  --color-forest-500: #7adaa0;
+  --color-forest-600: #9aeab8;
+  --color-forest-700: #c8f5d8;
+  --color-forest-800: #e8faf0;
+
+  --color-warm-50: #121212;
+  --color-warm-100: #1e1e1e;
+  --color-warm-200: #2a2a2a;
+
+  --color-muted: #9a9a9e;
+  --color-muted-dark: #b0b0b4;
+}
+
+html.dark body {
+  color-scheme: dark;
+}
+
+html.dark .bg-white,
+html.dark .focus\:bg-white:focus {
+  background-color: #1e1e1e;
+}
+
+html.dark .text-forest-500 {
+  color: var(--color-forest-500);
+}
+
+html.dark .text-red-500,
+html.dark .text-red-600 {
+  color: #ff6b6b;
+}
+
+html.dark .bg-red-50 {
+  background-color: #2a1a1a;
+}
+
+html.dark .bg-amber-50 {
+  background-color: #2a2410;
+}
+
+html.dark .border-amber-200 {
+  border-color: #5a4a20;
+}
+
+html.dark .text-amber-700 {
+  color: #dab040;
+}
+
+html.dark .border-black\/6 {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .border-black\/10 {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark .shadow-sm {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+html.dark .border-forest-500\/7 {
+  border-color: rgba(122, 218, 160, 0.12);
+}
+
+html.dark .border-forest-500\/15 {
+  border-color: rgba(122, 218, 160, 0.18);
+}
+
+html.dark .border-forest-500\/10 {
+  border-color: rgba(122, 218, 160, 0.12);
+}
+
+html.dark .bg-forest-500 {
+  background-color: #1c3a2a;
+}
+
+html.dark .bg-forest-50 {
+  background-color: var(--color-forest-50);
+}
+
+html.dark .bg-gray-100 {
+  background-color: #2a2a2a;
+}
+
+html.dark .text-gray-500 {
+  color: #9a9a9e;
+}
+
+html.dark .bg-white\/10 {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .bg-white\/15 {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark input, html.dark textarea, html.dark select {
+  color: #e0e0e0;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #6a6a6e;
+}
+
+html.dark .border-transparent {
+  border-color: transparent;
+}
+
+html.dark .focus\:border-forest-500:focus {
+  border-color: var(--color-forest-500);
+}
+
 /* iOS safe areas */
 body {
   padding-top: env(safe-area-inset-top);
@@ -58,6 +177,40 @@ input, textarea, select {
 .no-select {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Toggle switch */
+.toggle-track {
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: #d4d0c8;
+  position: relative;
+  transition: background 0.2s;
+  cursor: pointer;
+}
+.toggle-track.active {
+  background: #3d7a4f;
+}
+html.dark .toggle-track {
+  background: #333;
+}
+html.dark .toggle-track.active {
+  background: #7adaa0;
+}
+.toggle-knob {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: white;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: transform 0.2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+.toggle-track.active .toggle-knob {
+  transform: translateX(18px);
 }
 
 /* iOS-style slide transitions */

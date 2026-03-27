@@ -8,7 +8,7 @@ RUN bun run build
 
 # Stage 2: Production
 FROM oven/bun:1-alpine AS runner
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN apk add --no-cache openssl && addgroup -S appgroup && adduser -S appuser -G appgroup
 WORKDIR /app
 COPY --from=builder /app/dist         ./dist
 COPY --from=builder /app/src/api      ./src/api

@@ -34,6 +34,7 @@ export const createListSchema = z.object({
   name: z.string().min(1).max(100),
   emoji: z.string().max(8).optional().default('🛒'),
   store: z.string().max(100).optional(),
+  store_ids: z.array(z.string().uuid()).optional(),
   share_mode: z.enum(['household', 'selected']).optional().default('household'),
   member_ids: z.array(z.string().uuid()).optional(),
 });
@@ -42,7 +43,12 @@ export const updateListSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   emoji: z.string().max(8).optional(),
   store: z.string().max(100).nullable().optional(),
+  store_ids: z.array(z.string().uuid()).optional(),
   is_archived: z.boolean().optional(),
+});
+
+export const createStoreSchema = z.object({
+  name: z.string().min(1).max(100),
 });
 
 export const addItemSchema = z.object({
@@ -51,6 +57,8 @@ export const addItemSchema = z.object({
   unit: z.string().max(20).optional(),
   category_id: z.string().max(36).optional(),
   note: z.string().max(500).optional(),
+  store_id: z.string().uuid().optional(),
+  price: z.number().min(0).max(99999).optional().default(0),
 });
 
 export const updateItemSchema = z.object({
@@ -59,6 +67,8 @@ export const updateItemSchema = z.object({
   unit: z.string().max(20).nullable().optional(),
   category_id: z.string().max(36).nullable().optional(),
   note: z.string().max(500).nullable().optional(),
+  store_id: z.string().uuid().nullable().optional(),
+  price: z.number().min(0).max(99999).optional(),
   is_checked: z.boolean().optional(),
   sort_order: z.number().int().optional(),
 });
@@ -83,4 +93,41 @@ export const totpChallengeSchema = z.object({
 export const totpDisableSchema = z.object({
   password: z.string().min(1),
   code: z.string().length(6).regex(/^\d+$/),
+});
+
+export const createHistoryItemSchema = z.object({
+  name: z.string().min(1).max(200),
+  description: z.string().max(500).optional(),
+  category_id: z.string().max(36).optional(),
+  quantity: z.number().positive().max(99999).optional().default(1),
+  unit: z.string().max(20).optional(),
+  store_id: z.string().uuid().optional(),
+  price: z.number().min(0).max(99999).optional().default(0),
+});
+
+export const updateHistoryItemSchema = z.object({
+  name: z.string().min(1).max(200).optional(),
+  description: z.string().max(500).nullable().optional(),
+  category_id: z.string().max(36).nullable().optional(),
+  quantity: z.number().min(0).max(99999).optional(),
+  unit: z.string().max(20).nullable().optional(),
+  store_id: z.string().uuid().nullable().optional(),
+  price: z.number().min(0).max(99999).optional(),
+});
+
+export const createCategorySchema = z.object({
+  name: z.string().min(1).max(50),
+  emoji: z.string().min(1).max(8),
+});
+
+export const updateCategorySchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  emoji: z.string().min(1).max(8).optional(),
+});
+
+export const setupCategoriesSchema = z.object({
+  categories: z.array(z.object({
+    id: z.string().max(36),
+    name: z.string().max(100),
+  })).min(0).max(50),
 });

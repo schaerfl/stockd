@@ -1,9 +1,10 @@
 import pool from '../db/connection';
-import { parseBody, addItemSchema, updateItemSchema } from '../middleware/validate';
+import { parseBody, addItemSchema, updateItemSchema, createCategorySchema, updateCategorySchema, setupCategoriesSchema, createHistoryItemSchema, updateHistoryItemSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 import { broadcast } from './ws';
+import { upsertStock, subtractStock } from './stock';
 
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
 const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
@@ -16,11 +17,13 @@ export async function handleGetItems(req: Request, user: SessionUser, listId: st
 
   const [items] = await query(
     `SELECT i.*, c.name as category_name, c.emoji as category_emoji, c.sort_order as category_sort,
-            u_add.username as added_by_name, u_check.username as checked_by_name
+            u_add.username as added_by_name, u_check.username as checked_by_name,
+            s.name as store_name
      FROM items i
      LEFT JOIN categories c ON c.id = i.category_id
      LEFT JOIN users u_add ON u_add.id = i.added_by
      LEFT JOIN users u_check ON u_check.id = i.checked_by
+     LEFT JOIN stores s ON s.id = i.store_id
      WHERE i.list_id = ?
      ORDER BY c.sort_order, i.sort_order, i.created_at`,
     [listId]
@@ -38,7 +41,8 @@ export async function handleGetItems(req: Request, user: SessionUser, listId: st
     }
     grouped[catKey].items.push({
       id: item.id, name: item.name, quantity: Number(item.quantity), unit: item.unit,
-      note: item.note, is_checked: item.is_checked === 1, checked_at: item.checked_at,
+      note: item.note, store_id: item.store_id, store_name: item.store_name, price: Number(item.price),
+      is_checked: item.is_checked === 1, checked_at: item.checked_at,
       checked_by: item.checked_by_name, added_by: item.added_by_name, sort_order: item.sort_order, created_at: item.created_at,
     });
   }
@@ -59,8 +63,16 @@ export async function handleAddItem(req: Request, user: SessionUser, listId: str
   const id = crypto.randomUUID();
 
   await exec(
-    'INSERT INTO items (id, list_id, category_id, added_by, name, quantity, unit, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, listId, data.category_id ?? null, user.id, data.name, data.quantity, data.unit ?? null, data.note ?? null]
+    'INSERT INTO items (id, list_id, category_id, added_by, name, quantity, unit, note, store_id, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, listId, data.category_id ?? null, user.id, data.name, data.quantity, data.unit ?? null, data.note ?? null, data.store_id ?? null, data.price]
+  );
+
+  // Record in item_history so it shows up in Items tab even if removed later
+  await exec(
+    `INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit, store_id, price)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+    [crypto.randomUUID(), user.household_id, user.id, data.name.trim(), data.category_id ?? null, data.quantity, data.unit ?? null, data.store_id ?? null, data.price]
   );
 
   const item = { id, list_id: listId, name: data.name, quantity: data.quantity, unit: data.unit, is_checked: false };
@@ -89,6 +101,8 @@ export async function handleUpdateItem(req: Request, user: SessionUser, listId: 
   if (data.unit !== undefined) { updates.push('unit = ?'); values.push(data.unit); }
   if (data.category_id !== undefined) { updates.push('category_id = ?'); values.push(data.category_id); }
   if (data.note !== undefined) { updates.push('note = ?'); values.push(data.note); }
+  if (data.store_id !== undefined) { updates.push('store_id = ?'); values.push(data.store_id); }
+  if (data.price !== undefined) { updates.push('price = ?'); values.push(data.price); }
   if (data.sort_order !== undefined) { updates.push('sort_order = ?'); values.push(data.sort_order); }
 
   if (data.is_checked !== undefined) {
@@ -96,16 +110,20 @@ export async function handleUpdateItem(req: Request, user: SessionUser, listId: 
     updates.push('checked_by = ?'); values.push(data.is_checked ? user.id : null);
     updates.push('checked_at = ?'); values.push(data.is_checked ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null);
 
+    const item = items[0];
     if (data.is_checked) {
-      const item = items[0];
-      const normalizedName = item.name.toLowerCase().trim();
       await exec(
-        `INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), quantity = VALUES(quantity), unit = VALUES(unit),
-           bought_count = bought_count + 1, last_bought_at = NOW()`,
-        [crypto.randomUUID(), user.household_id, user.id, normalizedName, item.category_id, item.quantity, item.unit]
+        `INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit, store_id, price)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), name = VALUES(name), quantity = VALUES(quantity), unit = VALUES(unit),
+           store_id = VALUES(store_id), price = VALUES(price), bought_count = bought_count + 1, last_bought_at = NOW()`,
+        [crypto.randomUUID(), user.household_id, user.id, item.name.trim(), item.category_id, item.quantity, item.unit, item.store_id ?? null, Number(item.price) || 0]
       );
+      // Add to household stock
+      await upsertStock(user.household_id!, item.name, Number(item.quantity), item.unit, item.category_id);
+    } else {
+      // Subtract from household stock
+      await subtractStock(user.household_id!, item.name, Number(item.quantity));
     }
   }
 
@@ -125,6 +143,22 @@ export async function handleUpdateItem(req: Request, user: SessionUser, listId: 
 
 export async function handleDeleteItem(req: Request, user: SessionUser, listId: string, itemId: string): Promise<Response> {
   if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const [itemRows] = await query(
+    'SELECT i.name, i.category_id, i.quantity, i.unit, i.store_id, i.price FROM items i JOIN lists l ON l.id = i.list_id WHERE i.id = ? AND i.list_id = ? AND l.household_id = ?',
+    [itemId, listId, user.household_id]
+  );
+
+  // Ensure item exists in history before deleting from list
+  if (itemRows.length > 0) {
+    const item = itemRows[0];
+    await exec(
+      `INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit, store_id, price)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+      [crypto.randomUUID(), user.household_id, user.id, item.name.trim(), item.category_id ?? null, item.quantity ?? 1, item.unit ?? null, item.store_id ?? null, Number(item.price) || 0]
+    );
+  }
 
   await exec(
     'DELETE i FROM items i JOIN lists l ON l.id = i.list_id WHERE i.id = ? AND i.list_id = ? AND l.household_id = ?',
@@ -156,12 +190,239 @@ export async function handleGetHistory(req: Request, user: SessionUser): Promise
   })));
 }
 
-export async function handleGetCategories(req: Request, user: SessionUser): Promise<Response> {
-  const params: any[] = [];
-  let sql = 'SELECT * FROM categories WHERE household_id IS NULL';
-  if (user.household_id) { sql += ' OR household_id = ?'; params.push(user.household_id); }
-  sql += ' ORDER BY sort_order';
+export async function handleSearchItems(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) return Response.json([]);
+
+  const url = new URL(req.url);
+  const q = url.searchParams.get('q') || '';
+  const categoryId = url.searchParams.get('category_id') || '';
+
+  let sql = `SELECT i.id, i.name, i.quantity, i.unit, i.is_checked, i.list_id,
+                    l.name as list_name, l.emoji as list_emoji,
+                    c.name as category_name, c.emoji as category_emoji, c.id as category_id
+             FROM items i
+             JOIN lists l ON l.id = i.list_id
+             LEFT JOIN categories c ON c.id = i.category_id
+             WHERE l.household_id = ? AND l.is_archived = 0`;
+  const params: any[] = [user.household_id];
+
+  if (q) { sql += ' AND i.name LIKE ?'; params.push(`%${q}%`); }
+  if (categoryId) { sql += ' AND i.category_id = ?'; params.push(categoryId); }
+  sql += ' ORDER BY i.name, i.created_at DESC LIMIT 200';
 
   const [rows] = await query(sql, params);
+
+  // Group by normalized name
+  const grouped: Record<string, {
+    history_id: string | null; name: string; description: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null;
+    quantity: number; unit: string | null; store_id: string | null; price: number;
+    lists: { item_id: string; list_id: string; list_name: string; list_emoji: string; is_checked: boolean; quantity: number; unit: string | null }[];
+  }> = {};
+
+  for (const r of rows) {
+    const key = r.name.toLowerCase().trim();
+    if (!grouped[key]) {
+      grouped[key] = {
+        history_id: null, name: r.name, description: null, category_id: r.category_id, category_name: r.category_name, category_emoji: r.category_emoji,
+        quantity: 1, unit: null, store_id: null, price: 0,
+        lists: [],
+      };
+    }
+    grouped[key].lists.push({
+      item_id: r.id, list_id: r.list_id, list_name: r.list_name, list_emoji: r.list_emoji,
+      is_checked: r.is_checked === 1, quantity: Number(r.quantity), unit: r.unit,
+    });
+  }
+
+  // Fetch history_ids for items that are on lists
+  const allKeys = Object.keys(grouped);
+  if (allKeys.length > 0) {
+    const [histIds] = await query(
+      `SELECT id, name, description, quantity, unit, store_id, price FROM item_history WHERE household_id = ? AND LOWER(TRIM(name)) IN (${allKeys.map(() => '?').join(',')})`,
+      [user.household_id, ...allKeys]
+    );
+    for (const h of histIds) {
+      const k = h.name.toLowerCase().trim();
+      if (grouped[k]) {
+        grouped[k].history_id = h.id;
+        grouped[k].description = h.description ?? null;
+        grouped[k].quantity = Number(h.quantity) || 1;
+        grouped[k].unit = h.unit ?? null;
+        grouped[k].store_id = h.store_id ?? null;
+        grouped[k].price = Number(h.price) || 0;
+      }
+    }
+  }
+
+  // Also include items from history that are NOT currently on any active list
+  const existingKeys = Object.keys(grouped);
+  let historySql = `SELECT ih.id as history_id, ih.name, ih.description, ih.category_id, ih.quantity, ih.unit, ih.store_id, ih.price, c.name as category_name, c.emoji as category_emoji
+                    FROM item_history ih
+                    LEFT JOIN categories c ON c.id = ih.category_id
+                    WHERE ih.household_id = ?`;
+  const historyParams: any[] = [user.household_id];
+
+  if (existingKeys.length > 0) {
+    historySql += ` AND LOWER(TRIM(ih.name)) NOT IN (${existingKeys.map(() => '?').join(',')})`;
+    historyParams.push(...existingKeys);
+  }
+  if (q) { historySql += ' AND ih.name LIKE ?'; historyParams.push(`%${q}%`); }
+  if (categoryId) { historySql += ' AND ih.category_id = ?'; historyParams.push(categoryId); }
+  historySql += ' ORDER BY ih.bought_count DESC LIMIT 50';
+
+  const [historyRows] = await query(historySql, historyParams);
+
+  for (const r of historyRows) {
+    const key = r.name.toLowerCase().trim();
+    if (!grouped[key]) {
+      grouped[key] = {
+        history_id: r.history_id, name: r.name, description: r.description ?? null, category_id: r.category_id, category_name: r.category_name, category_emoji: r.category_emoji,
+        quantity: Number(r.quantity) || 1, unit: r.unit ?? null, store_id: r.store_id ?? null, price: Number(r.price) || 0,
+        lists: [],
+      };
+    }
+  }
+
+  return Response.json(Object.values(grouped));
+}
+
+export async function handleCreateHistoryItem(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const parsed = await parseBody(req, createHistoryItemSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+
+  const id = crypto.randomUUID();
+  await exec(
+    `INSERT INTO item_history (id, household_id, user_id, name, description, category_id, quantity, unit, store_id, price)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), category_id = VALUES(category_id), quantity = VALUES(quantity), unit = VALUES(unit), store_id = VALUES(store_id), price = VALUES(price)`,
+    [id, user.household_id, user.id, data.name.trim(), data.description ?? null, data.category_id ?? null, data.quantity, data.unit ?? null, data.store_id ?? null, data.price]
+  );
+
+  return Response.json({ id, name: data.name, category_id: data.category_id ?? null }, { status: 201 });
+}
+
+export async function handleUpdateHistoryItem(req: Request, user: SessionUser, itemId: string): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const [rows] = await query('SELECT * FROM item_history WHERE id = ? AND household_id = ?', [itemId, user.household_id]);
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const parsed = await parseBody(req, updateHistoryItemSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+  const updates: string[] = [];
+  const values: any[] = [];
+
+  if (data.name !== undefined) { updates.push('name = ?'); values.push(data.name.trim()); }
+  if (data.description !== undefined) { updates.push('description = ?'); values.push(data.description); }
+  if (data.category_id !== undefined) { updates.push('category_id = ?'); values.push(data.category_id); }
+  if (data.quantity !== undefined) { updates.push('quantity = ?'); values.push(data.quantity); }
+  if (data.unit !== undefined) { updates.push('unit = ?'); values.push(data.unit); }
+  if (data.store_id !== undefined) { updates.push('store_id = ?'); values.push(data.store_id); }
+  if (data.price !== undefined) { updates.push('price = ?'); values.push(data.price); }
+
+  if (updates.length === 0) return Response.json({ error: 'No fields to update' }, { status: 400 });
+
+  values.push(itemId);
+  await exec(`UPDATE item_history SET ${updates.join(', ')} WHERE id = ?`, values);
+
+  return Response.json({ ok: true });
+}
+
+export async function handleDeleteHistoryItem(req: Request, user: SessionUser, itemId: string): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  await exec('DELETE FROM item_history WHERE id = ? AND household_id = ?', [itemId, user.household_id]);
+  return Response.json({ ok: true });
+}
+
+export async function handleGetCategories(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) return Response.json([], { status: 200 });
+
+  const [rows] = await query(
+    'SELECT * FROM categories WHERE household_id = ? ORDER BY sort_order',
+    [user.household_id]
+  );
   return Response.json(rows.map((r) => ({ id: r.id, name: r.name, emoji: r.emoji, sort_order: r.sort_order })));
+}
+
+export async function handleCreateCategory(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const parsed = await parseBody(req, createCategorySchema);
+  if ('error' in parsed) return parsed.error;
+  const { name, emoji } = sanitiseStrings(parsed.data) as { name: string; emoji: string };
+
+  const id = crypto.randomUUID();
+  const [existing] = await query(
+    'SELECT MAX(sort_order) as max_sort FROM categories WHERE household_id = ?',
+    [user.household_id]
+  );
+  const sortOrder = (existing[0]?.max_sort ?? 99) + 1;
+
+  await exec(
+    'INSERT INTO categories (id, name, emoji, household_id, sort_order) VALUES (?, ?, ?, ?, ?)',
+    [id, name, emoji, user.household_id, sortOrder]
+  );
+
+  return Response.json({ id, name, emoji, sort_order: sortOrder }, { status: 201 });
+}
+
+export async function handleGetDefaultCategories(req: Request, user: SessionUser): Promise<Response> {
+  const [rows] = await query(
+    'SELECT id, name, emoji, sort_order FROM categories WHERE household_id IS NULL ORDER BY sort_order',
+    []
+  );
+  return Response.json(rows.map((r) => ({ id: r.id, name: r.name, emoji: r.emoji, sort_order: r.sort_order })));
+}
+
+export async function handleSetupCategories(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const parsed = await parseBody(req, setupCategoriesSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const { categories: cats } = parsed.data;
+
+  // Clone selected global categories into the user's household with translated names
+  for (const cat of cats) {
+    await exec(
+      `INSERT INTO categories (id, household_id, name, emoji, sort_order)
+       SELECT UUID(), ?, ?, emoji, sort_order
+       FROM categories WHERE household_id IS NULL AND id = ?
+       AND NOT EXISTS (SELECT 1 FROM categories c2 WHERE c2.household_id = ? AND c2.name = ?)`,
+      [user.household_id, cat.name, cat.id, user.household_id, cat.name]
+    );
+  }
+
+  return Response.json({ ok: true }, { status: 201 });
+}
+
+export async function handleUpdateCategory(req: Request, user: SessionUser, categoryId: string): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const [rows] = await query('SELECT * FROM categories WHERE id = ? AND household_id = ?', [categoryId, user.household_id]);
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const parsed = await parseBody(req, updateCategorySchema);
+  if ('error' in parsed) return parsed.error;
+
+  const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+  const updates: string[] = [];
+  const values: any[] = [];
+
+  if (data.name !== undefined) { updates.push('name = ?'); values.push(data.name); }
+  if (data.emoji !== undefined) { updates.push('emoji = ?'); values.push(data.emoji); }
+
+  if (updates.length === 0) return Response.json({ error: 'No fields to update' }, { status: 400 });
+
+  values.push(categoryId, user.household_id);
+  await exec(`UPDATE categories SET ${updates.join(', ')} WHERE id = ? AND household_id = ?`, values);
+
+  return Response.json({ ok: true });
 }

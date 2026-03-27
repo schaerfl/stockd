@@ -1,5 +1,5 @@
 import { hash, verify } from '@node-rs/argon2';
-import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import pool from '../db/connection';
 import { parseBody, registerSchema, loginSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
@@ -242,12 +242,50 @@ export async function handle2faDisable(req: Request, user: SessionUser): Promise
   return Response.json({ ok: true, totp_enabled: false });
 }
 
+export async function handleDeleteAccount(req: Request, user: SessionUser): Promise<Response> {
+  const parsed = await parseBody(req, loginSchema);
+  if ('error' in parsed) return parsed.error;
+
+  // Verify password
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT password_hash FROM users WHERE id = ?',
+    [user.id]
+  );
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const valid = await verify(rows[0].password_hash, parsed.data.password);
+  if (!valid) {
+    return Response.json({ error: 'Invalid password' }, { status: 401 });
+  }
+
+  // Remove from household if member
+  if (user.household_id) {
+    await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
+  }
+
+  // Delete sessions
+  await pool.execute('DELETE FROM sessions WHERE user_id = ?', [user.id]);
+
+  // Delete user (cascades will handle related data)
+  await pool.execute('DELETE FROM users WHERE id = ?', [user.id]);
+
+  return Response.json({ ok: true }, {
+    headers: { 'Set-Cookie': 'session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' },
+  });
+}
+
 // ---- TOTP encryption helpers ----
 
 function getEncryptionKey(): Buffer {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error('SESSION_SECRET not set');
-  return Buffer.from(secret, 'hex').subarray(0, 32);
+  // If the secret is valid hex and long enough, use it directly
+  const hexBuf = Buffer.from(secret, 'hex');
+  if (hexBuf.length >= 32) {
+    return hexBuf.subarray(0, 32);
+  }
+  // Otherwise, derive a 32-byte key via SHA-256
+  return createHash('sha256').update(secret).digest();
 }
 
 export function encryptTotpSecret(plain: string): string {

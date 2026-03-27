@@ -1,6 +1,6 @@
 const WINDOW_MS = 60_000;
-const MAX_RPS = Number(process.env.RATE_LIMIT_RPS ?? 60);
-const BLOCK_SECS = Number(process.env.RATE_LIMIT_BLOCK_SECS ?? 300);
+const MAX_RPS = Number(process.env.RATE_LIMIT_RPS ?? 200);
+const BLOCK_SECS = Number(process.env.RATE_LIMIT_BLOCK_SECS ?? 30);
 
 const connectionCounts = new Map<string, { count: number; windowStart: number }>();
 const blocked = new Map<string, number>();

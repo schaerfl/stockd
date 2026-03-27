@@ -96,6 +96,8 @@ export async function handleGetHousehold(req: Request, user: SessionUser): Promi
   const result: Record<string, unknown> = {
     id: hh.id,
     name: hh.name,
+    list_mode: hh.list_mode,
+    archive_days: hh.archive_days,
     created_at: hh.created_at,
     members: members.map((m) => ({
       id: m.id,
@@ -126,4 +128,170 @@ export async function handleRotateInvite(req: Request, user: SessionUser): Promi
   );
 
   return Response.json({ invite_code: newCode });
+}
+
+export async function handleCreateInviteLink(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) {
+    return Response.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  // Get current invite code
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT invite_code FROM households WHERE id = ?',
+    [user.household_id]
+  );
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const linkId = crypto.randomUUID();
+  const inviteCode = rows[0].invite_code;
+
+  // Delete any existing links for this household, then create a new one (24h TTL)
+  await pool.execute('DELETE FROM invite_links WHERE household_id = ?', [user.household_id]);
+  await pool.execute(
+    'INSERT INTO invite_links (id, household_id, invite_code, created_by, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
+    [linkId, user.household_id, inviteCode, user.id]
+  );
+
+  return Response.json({ link_id: linkId }, { status: 201 });
+}
+
+export async function handleUpdateHouseholdSettings(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id || user.household_role !== 'admin') {
+    return Response.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const updates: string[] = [];
+  const values: any[] = [];
+
+  if (body.list_mode !== undefined && (body.list_mode === 'static' || body.list_mode === 'rotating')) {
+    updates.push('list_mode = ?');
+    values.push(body.list_mode);
+  }
+  if (body.archive_days !== undefined) {
+    const days = Math.max(1, Math.min(365, Number(body.archive_days)));
+    updates.push('archive_days = ?');
+    values.push(days);
+  }
+  if (body.name !== undefined && typeof body.name === 'string' && body.name.trim().length > 0) {
+    updates.push('name = ?');
+    values.push(body.name.trim());
+  }
+
+  if (updates.length === 0) return Response.json({ error: 'No fields to update' }, { status: 400 });
+
+  values.push(user.household_id);
+  await pool.execute(`UPDATE households SET ${updates.join(', ')} WHERE id = ?`, values);
+
+  return Response.json({ ok: true });
+}
+
+export async function handleLeaveHousehold(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) {
+    return Response.json({ error: 'Not in a household' }, { status: 400 });
+  }
+
+  // Check if user is the only admin
+  if (user.household_role === 'admin') {
+    const [admins] = await pool.execute<RowDataPacket[]>(
+      'SELECT user_id FROM household_members WHERE household_id = ? AND role = ?',
+      [user.household_id, 'admin']
+    );
+    if (admins.length <= 1) {
+      // Check if there are other members who could be promoted
+      const [members] = await pool.execute<RowDataPacket[]>(
+        'SELECT user_id FROM household_members WHERE household_id = ? AND role != ?',
+        [user.household_id, 'admin']
+      );
+      if (members.length > 0) {
+        return Response.json({ error: 'You are the only admin. Promote another member before leaving.' }, { status: 400 });
+      }
+      // Last member — household will be empty, delete it
+      await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
+      await pool.execute('DELETE FROM households WHERE id = ?', [user.household_id]);
+      return Response.json({ ok: true });
+    }
+  }
+
+  await pool.execute(
+    'DELETE FROM household_members WHERE household_id = ? AND user_id = ?',
+    [user.household_id, user.id]
+  );
+
+  return Response.json({ ok: true });
+}
+
+export async function handleKickMember(req: Request, user: SessionUser, targetUserId: string): Promise<Response> {
+  if (!user.household_id || user.household_role !== 'admin') {
+    return Response.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  if (targetUserId === user.id) {
+    return Response.json({ error: 'Cannot kick yourself' }, { status: 400 });
+  }
+
+  // Verify target is in same household
+  const [members] = await pool.execute<RowDataPacket[]>(
+    'SELECT role FROM household_members WHERE household_id = ? AND user_id = ?',
+    [user.household_id, targetUserId]
+  );
+  if (members.length === 0) {
+    return Response.json({ error: 'User not in household' }, { status: 404 });
+  }
+
+  await pool.execute(
+    'DELETE FROM household_members WHERE household_id = ? AND user_id = ?',
+    [user.household_id, targetUserId]
+  );
+
+  return Response.json({ ok: true });
+}
+
+export async function handleUpdateMemberRole(req: Request, user: SessionUser, targetUserId: string): Promise<Response> {
+  if (!user.household_id || user.household_role !== 'admin') {
+    return Response.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  if (targetUserId === user.id) {
+    return Response.json({ error: 'Cannot change your own role' }, { status: 400 });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const role = body?.role;
+  if (role !== 'admin' && role !== 'member') {
+    return Response.json({ error: 'Invalid role' }, { status: 400 });
+  }
+
+  // Verify target is in same household
+  const [members] = await pool.execute<RowDataPacket[]>(
+    'SELECT role FROM household_members WHERE household_id = ? AND user_id = ?',
+    [user.household_id, targetUserId]
+  );
+  if (members.length === 0) {
+    return Response.json({ error: 'User not in household' }, { status: 404 });
+  }
+
+  await pool.execute(
+    'UPDATE household_members SET role = ? WHERE household_id = ? AND user_id = ?',
+    [role, user.household_id, targetUserId]
+  );
+
+  return Response.json({ ok: true });
+}
+
+export async function handleResolveInviteLink(req: Request, linkId: string): Promise<Response> {
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT il.invite_code, il.expires_at, h.name as household_name FROM invite_links il JOIN households h ON h.id = il.household_id WHERE il.id = ? AND il.expires_at > NOW()',
+    [linkId]
+  );
+
+  if (rows.length === 0) {
+    return Response.json({ error: 'Invite link expired or invalid' }, { status: 404 });
+  }
+
+  return Response.json({
+    invite_code: rows[0].invite_code,
+    household_name: rows[0].household_name,
+    expires_at: rows[0].expires_at,
+  });
 }

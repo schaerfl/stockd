@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import { api } from '../lib/api';
 import { useQueryClient } from '@tanstack/react-query';
+import { useI18n } from '../i18n/I18nContext';
 
 export default function TwoFactorChallenge() {
+  const { t } = useI18n();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -35,8 +37,8 @@ export default function TwoFactorChallenge() {
   return (
     <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-sm">
-        <h1 className="text-3xl font-bold text-forest-500 mb-1">Two-Factor Auth</h1>
-        <p className="text-muted text-sm mb-8">Enter the 6-digit code from your authenticator app</p>
+        <h1 className="text-3xl font-bold text-forest-500 mb-1">{t('twoFactor.title')}</h1>
+        <p className="text-muted text-sm mb-8">{t('twoFactor.instructions')}</p>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
@@ -45,7 +47,7 @@ export default function TwoFactorChallenge() {
             inputMode="numeric"
             pattern="\d{6}"
             maxLength={6}
-            placeholder="000000"
+            placeholder={t('twoFactor.placeholder')}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center text-2xl font-semibold tracking-[0.3em] focus:border-forest-500 focus:bg-white outline-none"
@@ -57,7 +59,7 @@ export default function TwoFactorChallenge() {
             disabled={loading || code.length !== 6}
             className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base mt-2 disabled:opacity-50"
           >
-            {loading ? 'Verifying...' : 'Verify'}
+            {loading ? t('twoFactor.verifying') : t('twoFactor.verify')}
           </button>
         </form>
 
@@ -65,7 +67,7 @@ export default function TwoFactorChallenge() {
           onClick={() => navigate('/login', { replace: true })}
           className="w-full text-center text-muted text-sm mt-6"
         >
-          Back to login
+          {t('twoFactor.backToLogin')}
         </button>
       </div>
     </div>

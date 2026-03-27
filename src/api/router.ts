@@ -1,10 +1,13 @@
 import { getSessionUser, requireAuth } from './middleware/auth';
 import { ddosGuard, bodySizeGuard } from './middleware/ddos';
 import { setSecurityHeaders } from './middleware/securityHeaders';
-import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify, handle2faDisable } from './routes/auth';
-import { handleCreateHousehold, handleJoinHousehold, handleGetHousehold, handleRotateInvite } from './routes/households';
-import { handleGetLists, handleCreateList, handleUpdateList, handleDeleteList } from './routes/lists';
-import { handleGetItems, handleAddItem, handleUpdateItem, handleDeleteItem, handleGetHistory, handleGetCategories } from './routes/items';
+import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify, handle2faDisable, handleDeleteAccount } from './routes/auth';
+import { handleCreateHousehold, handleJoinHousehold, handleGetHousehold, handleRotateInvite, handleCreateInviteLink, handleResolveInviteLink, handleLeaveHousehold, handleKickMember, handleUpdateMemberRole, handleUpdateHouseholdSettings } from './routes/households';
+import { handleGetLists, handleGetArchivedLists, handleCreateList, handleUpdateList, handleDeleteList, handleArchiveList, handleClearList } from './routes/lists';
+import { handleGetItems, handleAddItem, handleUpdateItem, handleDeleteItem, handleGetHistory, handleSearchItems, handleGetCategories, handleCreateCategory, handleUpdateCategory, handleGetDefaultCategories, handleSetupCategories, handleCreateHistoryItem, handleUpdateHistoryItem, handleDeleteHistoryItem } from './routes/items';
+import { handleGetStores, handleCreateStore, handleDeleteStore } from './routes/stores';
+import { handleGetStock, handleAddStock, handleUpdateStock, handleDeleteStock } from './routes/stock';
+import { handleGetTemplates, handleCreateTemplate, handleUpdateTemplate, handleDeleteTemplate, handleCreateListFromTemplate } from './routes/templates';
 import { checkConnection } from './db/connection';
 
 const REQUEST_TIMEOUT_MS = Number(process.env.REQUEST_TIMEOUT_MS ?? 10000);
@@ -92,6 +95,10 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
   if (path === '/api/auth/login' && method === 'POST') return handleLogin(req);
   if (path === '/api/auth/2fa/challenge' && method === 'POST') return handle2faChallenge(req);
 
+  // Public invite link resolution
+  const inviteLinkMatch = path.match(/^\/api\/invite\/([a-f0-9-]{36})$/);
+  if (inviteLinkMatch && method === 'GET') return handleResolveInviteLink(req, inviteLinkMatch[1]);
+
   // Auth-required routes
   const user = await getSessionUser(req);
   const authErr = requireAuth(user);
@@ -103,20 +110,79 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
   if (path === '/api/auth/2fa/setup' && method === 'POST') return handle2faSetup(req, user!);
   if (path === '/api/auth/2fa/verify' && method === 'POST') return handle2faVerify(req, user!);
   if (path === '/api/auth/2fa' && method === 'DELETE') return handle2faDisable(req, user!);
+  if (path === '/api/auth/account' && method === 'DELETE') return handleDeleteAccount(req, user!);
 
   // Households
   if (path === '/api/households' && method === 'POST') return handleCreateHousehold(req, user!);
   if (path === '/api/households/join' && method === 'POST') return handleJoinHousehold(req, user!);
   if (path === '/api/households/me' && method === 'GET') return handleGetHousehold(req, user!);
   if (path === '/api/households/invite/rotate' && method === 'POST') return handleRotateInvite(req, user!);
+  if (path === '/api/households/invite/link' && method === 'POST') return handleCreateInviteLink(req, user!);
+  if (path === '/api/households/leave' && method === 'POST') return handleLeaveHousehold(req, user!);
+  if (path === '/api/households/me' && method === 'PATCH') return handleUpdateHouseholdSettings(req, user!);
+
+  // Parameterized household member routes
+  const memberMatch = path.match(/^\/api\/households\/members\/([a-f0-9-]{36})$/);
+  if (memberMatch && method === 'DELETE') return handleKickMember(req, user!, memberMatch[1]);
+  if (memberMatch && method === 'PATCH') return handleUpdateMemberRole(req, user!, memberMatch[1]);
 
   // Lists
   if (path === '/api/lists' && method === 'GET') return handleGetLists(req, user!);
+  if (path === '/api/lists/archived' && method === 'GET') return handleGetArchivedLists(req, user!);
   if (path === '/api/lists' && method === 'POST') return handleCreateList(req, user!);
 
   // Categories & History
   if (path === '/api/categories' && method === 'GET') return handleGetCategories(req, user!);
+  if (path === '/api/categories' && method === 'POST') return handleCreateCategory(req, user!);
+  if (path === '/api/categories/defaults' && method === 'GET') return handleGetDefaultCategories(req, user!);
+  if (path === '/api/categories/setup' && method === 'POST') return handleSetupCategories(req, user!);
   if (path === '/api/households/me/history' && method === 'GET') return handleGetHistory(req, user!);
+  if (path === '/api/search/items' && method === 'GET') return handleSearchItems(req, user!);
+  if (path === '/api/items/history' && method === 'POST') return handleCreateHistoryItem(req, user!);
+
+  // Parameterized category routes
+  const categoryMatch = path.match(/^\/api\/categories\/([a-f0-9-]{36})$/);
+  if (categoryMatch && method === 'PATCH') return handleUpdateCategory(req, user!, categoryMatch[1]);
+
+  // Parameterized history item routes
+  const historyItemMatch = path.match(/^\/api\/items\/history\/([a-f0-9-]{36})$/);
+  if (historyItemMatch && method === 'PATCH') return handleUpdateHistoryItem(req, user!, historyItemMatch[1]);
+  if (historyItemMatch && method === 'DELETE') return handleDeleteHistoryItem(req, user!, historyItemMatch[1]);
+
+  // Stock
+  if (path === '/api/stock' && method === 'GET') return handleGetStock(req, user!);
+  if (path === '/api/stock' && method === 'POST') return handleAddStock(req, user!);
+
+  // Parameterized stock routes
+  const stockMatch = path.match(/^\/api\/stock\/([a-f0-9-]{36})$/);
+  if (stockMatch && method === 'PATCH') return handleUpdateStock(req, user!, stockMatch[1]);
+  if (stockMatch && method === 'DELETE') return handleDeleteStock(req, user!, stockMatch[1]);
+
+  // Stores
+  if (path === '/api/stores' && method === 'GET') return handleGetStores(req, user!);
+  if (path === '/api/stores' && method === 'POST') return handleCreateStore(req, user!);
+
+  // Parameterized store routes
+  const storeMatch = path.match(/^\/api\/stores\/([a-f0-9-]{36})$/);
+  if (storeMatch && method === 'DELETE') return handleDeleteStore(req, user!, storeMatch[1]);
+
+  // Templates
+  if (path === '/api/templates' && method === 'GET') return handleGetTemplates(req, user!);
+  if (path === '/api/templates' && method === 'POST') return handleCreateTemplate(req, user!);
+
+  const templateMatch = path.match(/^\/api\/templates\/([a-f0-9-]{36})$/);
+  if (templateMatch && method === 'PATCH') return handleUpdateTemplate(req, user!, templateMatch[1]);
+  if (templateMatch && method === 'DELETE') return handleDeleteTemplate(req, user!, templateMatch[1]);
+
+  const templateListMatch = path.match(/^\/api\/templates\/([a-f0-9-]{36})\/create-list$/);
+  if (templateListMatch && method === 'POST') return handleCreateListFromTemplate(req, user!, templateListMatch[1]);
+
+  // List archive/clear routes
+  const listArchiveMatch = path.match(/^\/api\/lists\/([a-f0-9-]{36})\/archive$/);
+  if (listArchiveMatch && method === 'POST') return handleArchiveList(req, user!, listArchiveMatch[1]);
+
+  const listClearMatch = path.match(/^\/api\/lists\/([a-f0-9-]{36})\/clear$/);
+  if (listClearMatch && method === 'POST') return handleClearList(req, user!, listClearMatch[1]);
 
   // Parameterized list routes
   const listMatch = path.match(/^\/api\/lists\/([a-f0-9-]{36})$/);

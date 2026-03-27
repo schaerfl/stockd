@@ -18,7 +18,6 @@ function loadTLS(): { cert: string | Buffer; key: string | Buffer } {
     }
   }
 
-  // Self-signed fallback — works for both local dev and Docker without a real cert
   console.warn('[TLS] TLS_CERT_PATH / TLS_KEY_PATH not set — generating self-signed cert.');
   console.warn('[TLS] For production: mount a real cert and set TLS_CERT_PATH + TLS_KEY_PATH.');
   return generateSelfSignedCert();

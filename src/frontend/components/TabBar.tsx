@@ -1,16 +1,19 @@
 import { useNavigate, useLocation } from 'react-router';
-import { List, Search, Users, User } from 'lucide-react';
-
-const tabs = [
-  { path: '/', icon: List, label: 'Lists' },
-  { path: '/search', icon: Search, label: 'Search' },
-  { path: '/family', icon: Users, label: 'Family' },
-  { path: '/account', icon: User, label: 'Account' },
-];
+import { List, Package, Users, User, Warehouse } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
 export default function TabBar() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t } = useI18n();
+
+  const tabs = [
+    { path: '/', icon: List, label: t('tabBar.lists') },
+    { path: '/search', icon: Package, label: t('tabBar.items') },
+    { path: '/stock', icon: Warehouse, label: t('tabBar.stock') },
+    { path: '/family', icon: Users, label: t('tabBar.family') },
+    { path: '/account', icon: User, label: t('tabBar.account') },
+  ];
 
   function isActive(path: string) {
     if (path === '/') return location.pathname === '/' || location.pathname.startsWith('/lists');

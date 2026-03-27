@@ -33,9 +33,12 @@ export const api = {
   disable2fa: (data: { password: string; code: string }) =>
     request('/auth/2fa', { method: 'DELETE', body: JSON.stringify(data) }),
 
+  deleteAccount: (data: { email: string; password: string }) =>
+    request('/auth/account', { method: 'DELETE', body: JSON.stringify(data) }),
+
   logout: () => request('/auth/logout', { method: 'POST' }),
 
-  me: () => request<{ id: string; username: string; email: string; household_id: string | null; household_role: string | null }>('/auth/me'),
+  me: () => request<{ id: string; username: string; email: string; totp_enabled: boolean; household_id: string | null; household_role: string | null }>('/auth/me'),
 
   // Households
   createHousehold: (name: string) =>
@@ -45,16 +48,54 @@ export const api = {
     request('/households/join', { method: 'POST', body: JSON.stringify({ invite_code }) }),
 
   getHousehold: () =>
-    request<{ id: string; name: string; invite_code?: string; members: { id: string; username: string; role: string }[] }>('/households/me'),
+    request<{ id: string; name: string; list_mode: string; archive_days: number; invite_code?: string; members: { id: string; username: string; role: string; joined_at: string }[] }>('/households/me'),
 
   rotateInvite: () =>
     request<{ invite_code: string }>('/households/invite/rotate', { method: 'POST' }),
 
+  createInviteLink: () =>
+    request<{ link_id: string }>('/households/invite/link', { method: 'POST' }),
+
+  leaveHousehold: () =>
+    request('/households/leave', { method: 'POST' }),
+
+  kickMember: (userId: string) =>
+    request(`/households/members/${userId}`, { method: 'DELETE' }),
+
+  updateMemberRole: (userId: string, role: 'admin' | 'member') =>
+    request(`/households/members/${userId}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+
+  resolveInviteLink: (linkId: string) =>
+    request<{ invite_code: string; household_name: string; expires_at: string }>(`/invite/${linkId}`),
+
+  // Stock
+  getStock: () =>
+    request<Array<{ id: string; name: string; quantity: number; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
+
+  addStock: (data: { name: string; quantity?: number; unit?: string; category_id?: string }) =>
+    request<{ id: string; name: string; quantity: number }>('/stock', { method: 'POST', body: JSON.stringify(data) }),
+
+  updateStock: (id: string, data: { quantity?: number; unit?: string; category_id?: string | null }) =>
+    request(`/stock/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+  deleteStock: (id: string) =>
+    request(`/stock/${id}`, { method: 'DELETE' }),
+
+  // Stores
+  getStores: () =>
+    request<Array<{ id: string; name: string }>>('/stores'),
+
+  createStore: (data: { name: string }) =>
+    request<{ id: string; name: string }>('/stores', { method: 'POST', body: JSON.stringify(data) }),
+
+  deleteStore: (id: string) =>
+    request(`/stores/${id}`, { method: 'DELETE' }),
+
   // Lists
   getLists: () =>
-    request<Array<{ id: string; name: string; emoji: string; store: string | null; total_items: number; checked_items: number; members: { id: string; username: string }[] }>>('/lists'),
+    request<Array<{ id: string; name: string; emoji: string; store: string | null; stores: { id: string; name: string }[]; total_items: number; checked_items: number; members: { id: string; username: string }[] }>>('/lists'),
 
-  createList: (data: { name: string; emoji?: string; store?: string }) =>
+  createList: (data: { name: string; emoji?: string; store?: string; store_ids?: string[] }) =>
     request('/lists', { method: 'POST', body: JSON.stringify(data) }),
 
   updateList: (id: string, data: Record<string, unknown>) =>
@@ -65,9 +106,9 @@ export const api = {
 
   // Items
   getItems: (listId: string) =>
-    request<Array<{ category: { id: string; name: string; emoji: string }; items: Array<{ id: string; name: string; quantity: number; unit: string | null; is_checked: boolean; note: string | null; added_by: string; checked_by: string | null }> }>>(`/lists/${listId}/items`),
+    request<Array<{ category: { id: string; name: string; emoji: string }; items: Array<{ id: string; name: string; quantity: number; unit: string | null; is_checked: boolean; note: string | null; store_id: string | null; store_name: string | null; price: number; added_by: string; checked_by: string | null }> }>>(`/lists/${listId}/items`),
 
-  addItem: (listId: string, data: { name: string; quantity?: number; unit?: string; category_id?: string; note?: string }) =>
+  addItem: (listId: string, data: { name: string; quantity?: number; unit?: string; category_id?: string; note?: string; store_id?: string; price?: number }) =>
     request(`/lists/${listId}/items`, { method: 'POST', body: JSON.stringify(data) }),
 
   updateItem: (listId: string, itemId: string, data: Record<string, unknown>) =>
@@ -80,6 +121,71 @@ export const api = {
   getCategories: () =>
     request<Array<{ id: string; name: string; emoji: string }>>('/categories'),
 
+  createCategory: (data: { name: string; emoji: string }) =>
+    request<{ id: string; name: string; emoji: string }>('/categories', { method: 'POST', body: JSON.stringify(data) }),
+
+  updateCategory: (id: string, data: { name?: string; emoji?: string }) =>
+    request(`/categories/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+  getDefaultCategories: () =>
+    request<Array<{ id: string; name: string; emoji: string; sort_order: number }>>('/categories/defaults'),
+
+  setupCategories: (categories: Array<{ id: string; name: string }>) =>
+    request('/categories/setup', { method: 'POST', body: JSON.stringify({ categories }) }),
+
   getHistory: (q?: string) =>
     request<Array<{ id: string; name: string; category_emoji: string; bought_count: number }>>(`/households/me/history${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+
+  createHistoryItem: (data: { name: string; description?: string; category_id?: string; quantity?: number; unit?: string; store_id?: string; price?: number }) =>
+    request<{ id: string; name: string; category_id: string | null }>('/items/history', { method: 'POST', body: JSON.stringify(data) }),
+
+  updateHistoryItem: (id: string, data: { name?: string; description?: string | null; category_id?: string | null; quantity?: number; unit?: string | null; store_id?: string | null; price?: number }) =>
+    request(`/items/history/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+  deleteHistoryItem: (id: string) =>
+    request(`/items/history/${id}`, { method: 'DELETE' }),
+
+  searchItems: (params: { q?: string; category_id?: string }) => {
+    const sp = new URLSearchParams();
+    if (params.q) sp.set('q', params.q);
+    if (params.category_id) sp.set('category_id', params.category_id);
+    return request<Array<{
+      history_id: string | null; name: string; description: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null;
+      lists: Array<{ item_id: string; list_id: string; list_name: string; list_emoji: string; is_checked: boolean; quantity: number; unit: string | null }>;
+    }>>(`/search/items?${sp}`);
+  },
+
+  getArchivedLists: () =>
+    request<Array<{ id: string; name: string; emoji: string; total_items: number; checked_items: number; archived_at: string }>>('/lists/archived'),
+
+  // List archive/clear
+  archiveList: (listId: string) =>
+    request(`/lists/${listId}/archive`, { method: 'POST' }),
+
+  clearList: (listId: string) =>
+    request(`/lists/${listId}/clear`, { method: 'POST' }),
+
+  // Household settings
+  updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string }) =>
+    request('/households/me', { method: 'PATCH', body: JSON.stringify(data) }),
+
+  // Templates
+  getTemplates: () =>
+    request<Array<{
+      id: string; name: string; emoji: string; item_count: number;
+      items: Array<{ id: string; name: string; quantity: number; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null }>;
+      created_at: string;
+    }>>('/templates'),
+
+  createTemplate: (data: { name: string; emoji?: string; items?: Array<{ name: string; quantity?: number; unit?: string; category_id?: string }> }) =>
+    request<{ id: string; name: string; emoji: string }>('/templates', { method: 'POST', body: JSON.stringify(data) }),
+
+  updateTemplate: (id: string, data: { name?: string; emoji?: string; items?: Array<{ name: string; quantity?: number; unit?: string; category_id?: string }> }) =>
+    request(`/templates/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+  deleteTemplate: (id: string) =>
+    request(`/templates/${id}`, { method: 'DELETE' }),
+
+  createListFromTemplate: (templateId: string, data?: { name?: string; emoji?: string }) =>
+    request<{ id: string; name: string; emoji: string; items_added: number }>(`/templates/${templateId}/create-list`, { method: 'POST', body: JSON.stringify(data ?? {}) }),
 };
