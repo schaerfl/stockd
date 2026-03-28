@@ -438,7 +438,7 @@ export default function SearchPage() {
   if (selectedCategory) {
     return (
       <div className="flex flex-col h-dvh bg-warm-50">
-        <div className="bg-forest-500 px-4 pt-3 pb-4">
+      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
           <div className="flex items-center justify-between mb-2">
             <button onClick={() => { setSelectedCategory(null); setShowNewItemForm(false); setNewItemName(''); }}
               className="flex items-center gap-1 text-white/80 text-sm font-bold">
@@ -560,7 +560,7 @@ export default function SearchPage() {
   return (
     <div className="flex flex-col h-dvh bg-warm-50">
       {/* Header */}
-      <div className="bg-forest-500 px-4 pt-3 pb-4">
+      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center justify-between mb-2.5">
           <h1 className="text-xl font-bold text-white">{t('search.title')}</h1>
           <button onClick={() => setShowNewCat(true)}

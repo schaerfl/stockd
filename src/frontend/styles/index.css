@@ -154,10 +154,8 @@ html.dark .focus\:border-forest-500:focus {
   border-color: var(--color-forest-500);
 }
 
-/* iOS safe areas */
+/* iOS safe areas — only left/right for landscape; top is handled per-header, bottom by TabBar */
 body {
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
@@ -239,5 +237,25 @@ html.dark .toggle-track.active {
 
 @keyframes slideInLeft {
   from { transform: translateX(-30%); opacity: 0.9; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+
+/* Tab navigation — slide right (tab index increases) */
+.tab-slide-right {
+  animation: tabSlideRight 0.28s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+@keyframes tabSlideRight {
+  from { transform: translateX(30%); opacity: 0.85; }
+  to   { transform: translateX(0);   opacity: 1; }
+}
+
+/* Tab navigation — slide left (tab index decreases) */
+.tab-slide-left {
+  animation: tabSlideLeft 0.28s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+@keyframes tabSlideLeft {
+  from { transform: translateX(-30%); opacity: 0.85; }
   to   { transform: translateX(0);    opacity: 1; }
 }

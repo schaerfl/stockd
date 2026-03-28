@@ -129,7 +129,7 @@ export default function ListDetail() {
   return (
     <div className="flex flex-col h-dvh bg-warm-50">
       {/* Header */}
-      <div className="bg-forest-500 px-4 pt-3 pb-3.5">
+      <div className="bg-forest-500 px-4 pb-3.5" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center justify-between mb-2.5">
           <button onClick={() => navigate('/')} className="flex items-center gap-1 text-white/80 text-sm font-bold">
             <ChevronLeft size={14} /> {t('listDetail.back')}

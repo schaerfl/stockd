@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
@@ -36,11 +36,13 @@ export default function CategorySetup() {
     return key ? t(key) : cat.name;
   }
 
-  // Select all by default on first load
-  if (defaults.length > 0 && !initialized) {
-    setSelected(new Set(defaults.map((c) => c.id)));
-    setInitialized(true);
-  }
+  // Select all by default once data loads (useEffect avoids setState-during-render)
+  useEffect(() => {
+    if (defaults.length > 0 && !initialized) {
+      setSelected(new Set(defaults.map((c) => c.id)));
+      setInitialized(true);
+    }
+  }, [defaults, initialized]);
 
   const setupMutation = useMutation({
     mutationFn: (cats: Array<{ id: string; name: string }>) => api.setupCategories(cats),
@@ -102,7 +104,7 @@ export default function CategorySetup() {
         )}
       </div>
 
-      <div className="px-3.5 pb-6 pt-2 space-y-2.5">
+      <div className="px-3.5 pt-2 space-y-2.5" style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}>
         <button
           onClick={() => setupMutation.mutate(defaults.filter((c) => selected.has(c.id)).map((c) => ({ id: c.id, name: translatedName(c) })))}
           disabled={setupMutation.isPending}

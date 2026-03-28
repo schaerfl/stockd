@@ -104,7 +104,7 @@ export default function Account() {
   return (
     <div className="flex flex-col h-dvh bg-warm-50">
       {/* Header */}
-      <div className="bg-forest-500 px-4 pt-3 pb-4">
+      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <h1 className="text-xl font-bold text-white">{t('account.title')}</h1>
       </div>
 

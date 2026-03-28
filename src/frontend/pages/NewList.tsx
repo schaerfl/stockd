@@ -74,7 +74,7 @@ export default function NewList() {
   return (
     <div className="flex flex-col h-dvh bg-warm-50">
       {/* Nav */}
-      <div className="h-11 flex items-center justify-between px-4 bg-forest-500">
+      <div className="flex items-center justify-between px-4 pb-3 bg-forest-500" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <button onClick={() => navigate(-1)} className="text-sm font-semibold text-white/70">{t('newList.cancel')}</button>
         <span className="text-base font-bold text-white">{t('newList.title')}</span>
         <button onClick={() => createMutation.mutate()} disabled={!name || createMutation.isPending}

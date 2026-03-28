@@ -48,7 +48,7 @@ export default function Home() {
   return (
     <div className="flex flex-col h-dvh bg-warm-50">
       {/* Header */}
-      <div className="bg-forest-500 px-4 pt-3 pb-4">
+      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight">{t('home.title')}</h1>

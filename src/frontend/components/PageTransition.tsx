@@ -1,17 +1,22 @@
 import { useRef, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 
-// Track navigation depth to determine slide direction
-const routeDepth: Record<string, number> = {
-  '/': 0,
-  '/search': 0,
-  '/family': 0,
-  '/account': 0,
-};
+// Tab order for direction-aware tab switching animations
+const TAB_PATHS = ['/', '/search', '/stock', '/family', '/account'];
+
+function getTabIndex(path: string): number | null {
+  if (path === '/' || path.startsWith('/lists')) return 0;
+  if (path.startsWith('/search')) return 1;
+  if (path.startsWith('/stock')) return 2;
+  if (path.startsWith('/family')) return 3;
+  if (path.startsWith('/account')) return 4;
+  return null;
+}
 
 function getDepth(path: string): number {
-  if (routeDepth[path] !== undefined) return routeDepth[path];
-  // Deeper routes: /lists/:id = 1, /lists/:id/items/new = 2, /lists/new = 1
+  // Top-level tab routes are depth 0
+  if (getTabIndex(path) !== null && !path.startsWith('/lists/')) return 0;
+  // /lists itself is depth 0, /lists/:id is depth 1
   const segments = path.split('/').filter(Boolean);
   return segments.length;
 }
@@ -29,15 +34,21 @@ export default function PageTransition({ children }: { children: React.ReactNode
       const prevDepth = getDepth(prevPath);
       const newDepth = getDepth(newPath);
 
+      let cls = '';
       if (newDepth > prevDepth) {
-        setAnimClass('page-slide-enter');
+        cls = 'page-slide-enter';
       } else if (newDepth < prevDepth) {
-        setAnimClass('page-slide-back-enter');
+        cls = 'page-slide-back-enter';
       } else {
-        // Same depth (tab switches) — no animation
-        setAnimClass('');
+        // Same depth = tab switch — determine direction from tab order
+        const prevTab = getTabIndex(prevPath);
+        const newTab = getTabIndex(newPath);
+        if (prevTab !== null && newTab !== null) {
+          cls = newTab > prevTab ? 'tab-slide-right' : 'tab-slide-left';
+        }
       }
 
+      setAnimClass(cls);
       prevPathRef.current = newPath;
 
       // Clear animation class after it completes
