@@ -21,7 +21,7 @@ export default function Receipt() {
 
   return (
     <div className="flex flex-col min-h-screen bg-warm-50">
-      <div className="bg-forest-500 px-4 pt-3 pb-4">
+      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center gap-2 mb-1">
           <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-white/80 text-sm font-bold">
             <ChevronLeft size={14} /> {t('receipt.back')}
