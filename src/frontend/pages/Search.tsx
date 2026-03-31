@@ -4,6 +4,7 @@ import { Search as SearchIcon, ChevronLeft, Plus, Check, Trash2, ChevronDown, Pe
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import ViewTransition from '../components/ViewTransition';
 import { useI18n } from '../i18n/I18nContext';
 
 const CATEGORY_EMOJIS = [
@@ -173,8 +174,8 @@ export default function SearchPage() {
   function AddToListModal() {
     if (!addToListItem) return null;
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }}>
-        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }}>
+        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
           <h3 className="text-lg font-bold text-forest-500 mb-1">{t('search.addToListTitle')}</h3>
           <p className="text-sm text-muted mb-2">"{addToListItem.name}"</p>
 
@@ -243,8 +244,8 @@ export default function SearchPage() {
   function EditCategoryModal() {
     if (!editingCat) return null;
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setEditingCat(null)}>
-        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setEditingCat(null)}>
+        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
           <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.editCategoryTitle')}</h3>
 
           <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('search.emoji')}</label>
@@ -284,8 +285,8 @@ export default function SearchPage() {
   function EditItemModal() {
     if (!editingItem || !editingItem.history_id) return null;
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setEditingItem(null)}>
-        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setEditingItem(null)}>
+        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
           <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.editItemTitle')}</h3>
 
           <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('search.name')}</label>
@@ -437,6 +438,7 @@ export default function SearchPage() {
   // Category detail view
   if (selectedCategory) {
     return (
+      <ViewTransition viewKey={selectedCategory.id}>
       <div className="flex flex-col h-dvh bg-warm-50">
       <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
           <div className="flex items-center justify-between mb-2">
@@ -554,10 +556,12 @@ export default function SearchPage() {
         {EditCategoryModal()}
         <TabBar />
       </div>
+      </ViewTransition>
     );
   }
 
   return (
+    <ViewTransition viewKey="root">
     <div className="flex flex-col h-dvh bg-warm-50">
       {/* Header */}
       <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
@@ -636,7 +640,7 @@ export default function SearchPage() {
             {categories.length > 0 && (
               <>
                 <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">{t('search.categories')}</p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 stagger-in">
                   {categories.map((cat) => (
                     <div key={cat.id} onClick={() => setSelectedCategory(cat)}
                       className="bg-white rounded-2xl border border-black/10 p-3.5 text-center cursor-pointer active:scale-95 transition-transform shadow-sm">
@@ -678,5 +682,6 @@ export default function SearchPage() {
       {EditItemModal()}
       <TabBar />
     </div>
+    </ViewTransition>
   );
 }

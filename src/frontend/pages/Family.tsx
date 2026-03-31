@@ -249,8 +249,8 @@ export default function Family() {
 
       {/* Leave confirmation */}
       {showLeaveConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setShowLeaveConfirm(false)}>
-          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setShowLeaveConfirm(false)}>
+          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-forest-500 mb-1">{t('family.leaveTitle')}</h3>
             <p className="text-sm text-muted mb-4">{t('family.leaveMessage')}</p>
             <div className="flex gap-2">
@@ -269,8 +269,8 @@ export default function Family() {
 
       {/* Kick confirmation */}
       {kickTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setKickTarget(null)}>
-          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setKickTarget(null)}>
+          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-forest-500 mb-1">{t('family.kickTitle')}</h3>
             <p className="text-sm text-muted mb-4">{t('family.kickMessage', { name: kickTarget.username })}</p>
             <div className="flex gap-2">

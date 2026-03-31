@@ -294,9 +294,9 @@ export default function ListDetail() {
 
       {/* Completion popup — multi-step */}
       {showCompletionPopup && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40"
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 modal-backdrop"
           onClick={() => { setShowCompletionPopup(false); setCompletionStep('main'); setReceiptPreview(null); setTemplateSaved(false); setTemplateName(''); }}>
-          <div className="bg-white rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-sm sm:mx-6" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-sm sm:mx-6 modal-sheet" onClick={(e) => e.stopPropagation()}>
 
             {/* Step: Main */}
             {completionStep === 'main' && (
@@ -413,8 +413,8 @@ export default function ListDetail() {
 
       {/* Delete confirmation */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setShowDeleteConfirm(false)}>
-          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setShowDeleteConfirm(false)}>
+          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-forest-500 mb-1">{t('listDetail.deleteTitle')}</h3>
             <p className="text-sm text-muted mb-4">{t('listDetail.deleteMessage', { name: list?.name ?? '' })}</p>
             <div className="flex gap-2">

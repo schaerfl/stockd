@@ -235,8 +235,8 @@ export default function TemplateDetail() {
 
       {/* Add item modal */}
       {showAddItem && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={() => setShowAddItem(false)}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[75dvh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => setShowAddItem(false)}>
+          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[75dvh] flex flex-col modal-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-bold text-forest-500">{t('templates.addItem')}</h3>
               <button onClick={() => setShowAddItem(false)}>

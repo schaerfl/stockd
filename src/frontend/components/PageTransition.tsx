@@ -1,7 +1,6 @@
 import { useRef, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 
-// Tab order for direction-aware tab switching animations
 const TAB_PATHS = ['/', '/search', '/stock', '/family', '/account'];
 
 function getTabIndex(path: string): number | null {
@@ -14,9 +13,7 @@ function getTabIndex(path: string): number | null {
 }
 
 function getDepth(path: string): number {
-  // Top-level tab routes are depth 0
   if (getTabIndex(path) !== null && !path.startsWith('/lists/')) return 0;
-  // /lists itself is depth 0, /lists/:id is depth 1
   const segments = path.split('/').filter(Boolean);
   return segments.length;
 }
@@ -24,38 +21,59 @@ function getDepth(path: string): number {
 export default function PageTransition({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const prevPathRef = useRef(location.pathname);
-  const [animClass, setAnimClass] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const prevPath = prevPathRef.current;
     const newPath = location.pathname;
+    const el = containerRef.current;
 
-    if (prevPath !== newPath) {
-      const prevDepth = getDepth(prevPath);
-      const newDepth = getDepth(newPath);
-
-      let cls = '';
-      if (newDepth > prevDepth) {
-        cls = 'page-slide-enter';
-      } else if (newDepth < prevDepth) {
-        cls = 'page-slide-back-enter';
-      } else {
-        // Same depth = tab switch — determine direction from tab order
-        const prevTab = getTabIndex(prevPath);
-        const newTab = getTabIndex(newPath);
-        if (prevTab !== null && newTab !== null) {
-          cls = newTab > prevTab ? 'tab-slide-right' : 'tab-slide-left';
-        }
-      }
-
-      setAnimClass(cls);
+    if (prevPath === newPath || !el) {
       prevPathRef.current = newPath;
-
-      // Clear animation class after it completes
-      const timer = setTimeout(() => setAnimClass(''), 300);
-      return () => clearTimeout(timer);
+      return;
     }
+
+    const prevDepth = getDepth(prevPath);
+    const newDepth = getDepth(newPath);
+
+    let fromX = '0%';
+    let fromOpacity = 1;
+
+    if (newDepth > prevDepth) {
+      // Push: new page slides in from the right
+      fromX = '16%';
+      fromOpacity = 0;
+    } else if (newDepth < prevDepth) {
+      // Pop: page slides in from the left
+      fromX = '-10%';
+      fromOpacity = 0.6;
+    } else {
+      // Tab switch
+      const prevTab = getTabIndex(prevPath);
+      const newTab = getTabIndex(newPath);
+      if (prevTab !== null && newTab !== null && prevTab !== newTab) {
+        fromX = newTab > prevTab ? '8%' : '-8%';
+        fromOpacity = 0;
+      }
+    }
+
+    // Cancel any running animation
+    el.getAnimations().forEach((a) => a.cancel());
+
+    el.animate(
+      [
+        { transform: `translateX(${fromX})`, opacity: fromOpacity },
+        { transform: 'translateX(0)', opacity: 1 },
+      ],
+      {
+        duration: 280,
+        easing: 'cubic-bezier(0.32, 0.72, 0, 1)', // iOS-like spring approximation
+        fill: 'none',
+      }
+    );
+
+    prevPathRef.current = newPath;
   }, [location.pathname]);
 
-  return <div className={animClass}>{children}</div>;
+  return <div ref={containerRef}>{children}</div>;
 }

@@ -213,8 +213,8 @@ export default function Account() {
 
         {/* 2FA Setup Modal */}
         {showSetup2fa && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => { setShowSetup2fa(false); setVerifyCode(''); setSetupError(''); }}>
-            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setShowSetup2fa(false); setVerifyCode(''); setSetupError(''); }}>
+            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold text-forest-500 mb-1">{t('account.setup2fa')}</h3>
               <p className="text-sm text-muted mb-3">
                 {t('account.scanQr')}
@@ -267,8 +267,8 @@ export default function Account() {
 
         {/* Disable 2FA Modal */}
         {showDisable2fa && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => { setShowDisable2fa(false); setDisablePassword(''); setDisableCode(''); setDisableError(''); }}>
-            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setShowDisable2fa(false); setDisablePassword(''); setDisableCode(''); setDisableError(''); }}>
+            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold text-red-500 mb-1">{t('account.disable2faTitle')}</h3>
               <p className="text-sm text-muted mb-3">{t('account.disable2faDesc')}</p>
 
@@ -339,8 +339,8 @@ export default function Account() {
 
         {/* Delete Account Modal */}
         {showDeleteAccount && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => { setShowDeleteAccount(false); setDeletePassword(''); setDeleteError(''); }}>
-            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setShowDeleteAccount(false); setDeletePassword(''); setDeleteError(''); }}>
+            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold text-red-500 mb-1">{t('account.deleteAccountTitle')}</h3>
               <p className="text-sm text-muted mb-3">{t('account.deleteAccountMessage')}</p>
               {deleteError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{deleteError}</div>}

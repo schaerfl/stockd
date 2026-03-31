@@ -108,8 +108,8 @@ export default function Templates() {
 
       {/* Create template modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={() => setShowCreate(false)}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => setShowCreate(false)}>
+          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold text-forest-500">{t('templates.createTitle')}</h3>
               <button onClick={() => setShowCreate(false)}>

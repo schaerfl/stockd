@@ -190,8 +190,8 @@ export default function Stock() {
 
       {/* Add stock modal */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}>
+          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[80vh] flex flex-col modal-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-bold text-forest-500">{t('stock.addTitle')}</h3>
               <button onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}>
