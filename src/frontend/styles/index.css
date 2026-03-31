@@ -213,13 +213,19 @@ html.dark .toggle-track.active {
 
 /* Page transitions are handled by Web Animations API in PageTransition.tsx */
 
-/* Modal animations — any fixed overlay with bg-black/40 gets these */
+/* Modal backdrop fade */
 .modal-backdrop {
-  animation: modalFadeIn 0.25s ease-out both;
+  animation: modalFadeIn 0.2s ease-out both;
 }
 
+/* Center modal — subtle scale + fade */
 .modal-panel {
-  animation: modalSlideIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: modalPanelIn 0.2s ease-out both;
+}
+
+/* Bottom sheet — slide up */
+.modal-sheet {
+  animation: modalSheetIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 @keyframes modalFadeIn {
@@ -227,14 +233,9 @@ html.dark .toggle-track.active {
   to   { opacity: 1; }
 }
 
-@keyframes modalSlideIn {
-  from { transform: translateY(20px) scale(0.96); opacity: 0; }
-  to   { transform: translateY(0) scale(1); opacity: 1; }
-}
-
-/* Bottom sheet variant */
-.modal-sheet {
-  animation: modalSheetIn 0.35s cubic-bezier(0.32, 0.72, 0, 1) both;
+@keyframes modalPanelIn {
+  from { transform: scale(0.97); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
 }
 
 @keyframes modalSheetIn {
@@ -242,21 +243,18 @@ html.dark .toggle-track.active {
   to   { transform: translateY(0); }
 }
 
-/* Staggered list item entrance */
+/* Staggered list item entrance — subtle fade only */
 .stagger-in > * {
-  animation: staggerFadeIn 0.35s cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: staggerFade 0.25s ease-out both;
 }
 .stagger-in > *:nth-child(1)  { animation-delay: 0ms; }
-.stagger-in > *:nth-child(2)  { animation-delay: 30ms; }
-.stagger-in > *:nth-child(3)  { animation-delay: 60ms; }
-.stagger-in > *:nth-child(4)  { animation-delay: 90ms; }
-.stagger-in > *:nth-child(5)  { animation-delay: 120ms; }
-.stagger-in > *:nth-child(6)  { animation-delay: 150ms; }
-.stagger-in > *:nth-child(7)  { animation-delay: 180ms; }
-.stagger-in > *:nth-child(8)  { animation-delay: 210ms; }
-.stagger-in > *:nth-child(n+9) { animation-delay: 240ms; }
+.stagger-in > *:nth-child(2)  { animation-delay: 25ms; }
+.stagger-in > *:nth-child(3)  { animation-delay: 50ms; }
+.stagger-in > *:nth-child(4)  { animation-delay: 75ms; }
+.stagger-in > *:nth-child(5)  { animation-delay: 100ms; }
+.stagger-in > *:nth-child(n+6) { animation-delay: 120ms; }
 
-@keyframes staggerFadeIn {
-  from { transform: translateY(8px); opacity: 0; }
-  to   { transform: translateY(0); opacity: 1; }
+@keyframes staggerFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }

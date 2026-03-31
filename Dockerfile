@@ -15,5 +15,5 @@ COPY --from=builder /app/src/api      ./src/api
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
 USER appuser
-EXPOSE 443
+EXPOSE 80 443
 CMD ["bun", "run", "src/api/server.ts"]

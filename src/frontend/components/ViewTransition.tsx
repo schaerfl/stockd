@@ -1,19 +1,13 @@
-import { useRef, useEffect, useState, type ReactNode } from 'react';
+import { useRef, useEffect, type ReactNode } from 'react';
 
 interface ViewTransitionProps {
   viewKey: string;
   children: ReactNode;
 }
 
-/**
- * Animates between child views when `viewKey` changes.
- * - Forward (entering a detail): slide in from right + fade
- * - Backward (returning to grid): slide in from left + fade
- */
 export default function ViewTransition({ viewKey, children }: ViewTransitionProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const prevKeyRef = useRef(viewKey);
-  const [direction, setDirection] = useState<'forward' | 'back' | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -22,24 +16,15 @@ export default function ViewTransition({ viewKey, children }: ViewTransitionProp
 
     if (!el || prev === viewKey) return;
 
-    // Going into a detail = forward, going back to root = back
-    const isForward = viewKey !== 'root';
-    const dir = isForward ? 'forward' : 'back';
-
     el.getAnimations().forEach((a) => a.cancel());
 
-    const fromX = dir === 'forward' ? '12%' : '-8%';
-
+    const goingIn = viewKey !== 'root';
     el.animate(
       [
-        { transform: `translateX(${fromX})`, opacity: 0 },
-        { transform: 'translateX(0)', opacity: 1 },
+        { opacity: 0, transform: `translateY(${goingIn ? '6px' : '-4px'})` },
+        { opacity: 1, transform: 'translateY(0)' },
       ],
-      {
-        duration: 280,
-        easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
-        fill: 'none',
-      }
+      { duration: 200, easing: 'ease-out', fill: 'none' }
     );
   }, [viewKey]);
 
