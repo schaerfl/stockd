@@ -40,21 +40,21 @@ export default function PageTransition({ children }: { children: React.ReactNode
       const goingDeeper = newDepth > prevDepth;
       el.animate(
         [
-          { opacity: 0, transform: `translateY(${goingDeeper ? '6px' : '-4px'})` },
+          { opacity: 0.3, transform: `translateY(${goingDeeper ? '4px' : '-3px'})` },
           { opacity: 1, transform: 'translateY(0)' },
         ],
-        { duration: 200, easing: 'ease-out', fill: 'none' }
+        { duration: 180, easing: 'ease-out', fill: 'none' }
       );
     } else {
-      // Tab switch — quick crossfade only, no movement
+      // Tab switch — gentle crossfade, high starting opacity to avoid flash
       el.animate(
-        [{ opacity: 0 }, { opacity: 1 }],
-        { duration: 150, easing: 'ease-out', fill: 'none' }
+        [{ opacity: 0.65 }, { opacity: 1 }],
+        { duration: 120, easing: 'ease-out', fill: 'none' }
       );
     }
 
     prevPathRef.current = newPath;
   }, [location.pathname]);
 
-  return <div ref={containerRef}>{children}</div>;
+  return <div ref={containerRef} className="bg-warm-50 min-h-dvh">{children}</div>;
 }
