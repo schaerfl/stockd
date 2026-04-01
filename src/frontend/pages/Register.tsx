@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -10,6 +11,7 @@ export default function Register() {
   const [error, setError] = useState('');
   const { register, login } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const { t } = useI18n();
 
   async function handleSubmit(e: React.FormEvent) {
@@ -18,6 +20,7 @@ export default function Register() {
     try {
       await register.mutateAsync({ username, email, password });
       await login.mutateAsync({ email, password });
+      await qc.invalidateQueries({ queryKey: ['auth'] });
       navigate('/');
     } catch (err: any) {
       setError(err.error || 'Registration failed');

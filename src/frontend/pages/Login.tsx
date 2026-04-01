@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -9,6 +10,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const { login } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const { t } = useI18n();
 
   async function handleSubmit(e: React.FormEvent) {
@@ -20,6 +22,7 @@ export default function Login() {
         navigate('/2fa', { state: { tempToken: result.tempToken }, replace: true });
         return;
       }
+      await qc.invalidateQueries({ queryKey: ['auth'] });
       navigate('/');
     } catch (err: any) {
       setError(err.error || 'Login failed');
