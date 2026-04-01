@@ -72,7 +72,7 @@ function AppShell() {
     enabled: !!user?.household_id,
   });
 
-  if (categoriesLoading) {
+  if (categoriesLoading || !categories) {
     return (
       <div className="flex items-center justify-center h-screen bg-warm-50">
         <div className="text-forest-500 font-bold text-xl">Stockd</div>
@@ -81,7 +81,7 @@ function AppShell() {
   }
 
   // If no categories, show category setup wizard
-  if (categories && categories.length === 0) {
+  if (categories.length === 0) {
     return <CategorySetup />;
   }
 
