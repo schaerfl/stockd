@@ -14,9 +14,11 @@ export default function Setup() {
   const createMutation = useMutation({
     mutationFn: () => api.createHousehold(name),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['auth'] });
-      // Prefetch categories so AppShell has data immediately — no loading flash
+      // Fetch categories BEFORE invalidating auth — auth invalidation triggers a
+      // re-render where AppShell enables the categories query. If data is already
+      // in cache at that point, there's no loading flash.
       await qc.fetchQuery({ queryKey: ['categories'], queryFn: api.getCategories });
+      await qc.invalidateQueries({ queryKey: ['auth'] });
     },
     onError: (err: any) => setError(err.error || 'Failed'),
   });
@@ -24,8 +26,8 @@ export default function Setup() {
   const joinMutation = useMutation({
     mutationFn: () => api.joinHousehold(code),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['auth'] });
       await qc.fetchQuery({ queryKey: ['categories'], queryFn: api.getCategories });
+      await qc.invalidateQueries({ queryKey: ['auth'] });
     },
     onError: (err: any) => setError(err.error || 'Failed'),
   });
