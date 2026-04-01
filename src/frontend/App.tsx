@@ -73,14 +73,19 @@ function AppShell() {
   });
 
   if (categoriesLoading || !categories) {
+    // Match CategorySetup's visual structure so the transition is seamless
     return (
-      <div className="flex items-center justify-center h-screen bg-warm-50">
-        <div className="text-forest-500 font-bold text-xl">Stockd</div>
+      <div className="flex flex-col h-dvh bg-warm-50">
+        <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+          <h1 className="text-xl font-bold text-white">Stockd</h1>
+        </div>
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-muted text-sm">Loading…</div>
+        </div>
       </div>
     );
   }
 
-  // If no categories, show category setup wizard
   if (categories.length === 0) {
     return <CategorySetup />;
   }

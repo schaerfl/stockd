@@ -24,6 +24,7 @@ export default function CategorySetup() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [initialized, setInitialized] = useState(false);
+  const [error, setError] = useState('');
 
   const { data: defaults = [], isLoading } = useQuery({
     queryKey: ['categories', 'defaults'],
@@ -50,6 +51,7 @@ export default function CategorySetup() {
       await qc.invalidateQueries({ queryKey: ['categories'] });
       navigate('/', { replace: true });
     },
+    onError: (err: any) => setError(err.error || 'Failed to save categories'),
   });
 
   function toggleCategory(id: string) {
@@ -78,6 +80,7 @@ export default function CategorySetup() {
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-3 pb-3">
         {isLoading && <div className="text-center text-muted py-8">{t('common.loading')}</div>}
+        {error && <div className="text-red-500 text-sm bg-red-50 p-3 rounded-xl mb-3">{error}</div>}
 
         {defaults.length > 0 && (
           <>

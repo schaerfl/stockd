@@ -258,31 +258,62 @@ export async function handleDeleteAccount(req: Request, user: SessionUser): Prom
     return Response.json({ error: 'Invalid password' }, { status: 401 });
   }
 
-  if (user.household_id) {
-    // Check if other members remain in the household
-    const [members] = await pool.execute<RowDataPacket[]>(
-      'SELECT user_id FROM household_members WHERE household_id = ? AND user_id != ?',
-      [user.household_id, user.id]
+  try {
+    if (user.household_id) {
+      const [members] = await pool.execute<RowDataPacket[]>(
+        'SELECT user_id FROM household_members WHERE household_id = ? AND user_id != ?',
+        [user.household_id, user.id]
+      );
+
+      if (members.length === 0) {
+        // Sole member — delete entire household (cascades to lists, items, categories, stock, templates)
+        await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
+        await pool.execute('DELETE FROM households WHERE id = ?', [user.household_id]);
+      } else {
+        // Other members remain — reassign ownership within this household
+        const newOwner = members[0].user_id;
+        await pool.execute('UPDATE households SET created_by = ? WHERE created_by = ? AND id = ?', [newOwner, user.id, user.household_id]);
+        await pool.execute('UPDATE lists SET created_by = ? WHERE created_by = ? AND household_id = ?', [newOwner, user.id, user.household_id]);
+        await pool.execute('UPDATE templates SET created_by = ? WHERE created_by = ? AND household_id = ?', [newOwner, user.id, user.household_id]);
+        await pool.execute(
+          `UPDATE items SET added_by = ? WHERE added_by = ? AND list_id IN (SELECT id FROM lists WHERE household_id = ?)`,
+          [newOwner, user.id, user.household_id]
+        );
+        await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
+      }
+    }
+
+    // Clean up any remaining FK references from other households the user may have been in
+    // Use a subquery to find a replacement user per household for items/lists/templates
+    await pool.execute(
+      `UPDATE items i JOIN lists l ON i.list_id = l.id
+       SET i.added_by = (SELECT hm.user_id FROM household_members hm WHERE hm.household_id = l.household_id LIMIT 1)
+       WHERE i.added_by = ?`,
+      [user.id]
+    );
+    await pool.execute(
+      `UPDATE lists SET created_by = (SELECT hm.user_id FROM household_members hm WHERE hm.household_id = lists.household_id LIMIT 1)
+       WHERE created_by = ?`,
+      [user.id]
+    );
+    await pool.execute(
+      `UPDATE templates SET created_by = (SELECT hm.user_id FROM household_members hm WHERE hm.household_id = templates.household_id LIMIT 1)
+       WHERE created_by = ?`,
+      [user.id]
+    );
+    await pool.execute(
+      `UPDATE households SET created_by = (SELECT hm.user_id FROM household_members hm WHERE hm.household_id = households.id LIMIT 1)
+       WHERE created_by = ?`,
+      [user.id]
     );
 
-    if (members.length === 0) {
-      // Sole member — delete entire household (cascades to lists, items, categories, stock, templates)
-      await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
-      await pool.execute('DELETE FROM households WHERE id = ?', [user.household_id]);
-    } else {
-      // Other members remain — reassign created_by references, then remove user
-      const newOwner = members[0].user_id;
-      await pool.execute('UPDATE households SET created_by = ? WHERE created_by = ?', [newOwner, user.id]);
-      await pool.execute('UPDATE lists SET created_by = ? WHERE created_by = ?', [newOwner, user.id]);
-      await pool.execute('UPDATE templates SET created_by = ? WHERE created_by = ?', [newOwner, user.id]);
-      await pool.execute('UPDATE items SET added_by = ? WHERE added_by = ?', [newOwner, user.id]);
-      await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
-    }
+    // Delete sessions + user
+    await pool.execute('DELETE FROM sessions WHERE user_id = ?', [user.id]);
+    await pool.execute('DELETE FROM users WHERE id = ?', [user.id]);
+  } catch (err) {
+    console.error('[deleteAccount] Failed:', err);
+    return Response.json({ error: 'Failed to delete account' }, { status: 500 });
   }
-
-  // Delete sessions + user
-  await pool.execute('DELETE FROM sessions WHERE user_id = ?', [user.id]);
-  await pool.execute('DELETE FROM users WHERE id = ?', [user.id]);
 
   return Response.json({ ok: true }, {
     headers: { 'Set-Cookie': 'session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' },
