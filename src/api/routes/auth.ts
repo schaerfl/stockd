@@ -270,44 +270,13 @@ export async function handleDeleteAccount(req: Request, user: SessionUser): Prom
         await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
         await pool.execute('DELETE FROM households WHERE id = ?', [user.household_id]);
       } else {
-        // Other members remain — reassign ownership within this household
-        const newOwner = members[0].user_id;
-        await pool.execute('UPDATE households SET created_by = ? WHERE created_by = ? AND id = ?', [newOwner, user.id, user.household_id]);
-        await pool.execute('UPDATE lists SET created_by = ? WHERE created_by = ? AND household_id = ?', [newOwner, user.id, user.household_id]);
-        await pool.execute('UPDATE templates SET created_by = ? WHERE created_by = ? AND household_id = ?', [newOwner, user.id, user.household_id]);
-        await pool.execute(
-          `UPDATE items SET added_by = ? WHERE added_by = ? AND list_id IN (SELECT id FROM lists WHERE household_id = ?)`,
-          [newOwner, user.id, user.household_id]
-        );
         await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
       }
     }
 
-    // Clean up any remaining FK references from other households the user may have been in
-    // Use a subquery to find a replacement user per household for items/lists/templates
-    await pool.execute(
-      `UPDATE items i JOIN lists l ON i.list_id = l.id
-       SET i.added_by = (SELECT hm.user_id FROM household_members hm WHERE hm.household_id = l.household_id LIMIT 1)
-       WHERE i.added_by = ?`,
-      [user.id]
-    );
-    await pool.execute(
-      `UPDATE lists SET created_by = (SELECT hm.user_id FROM household_members hm WHERE hm.household_id = lists.household_id LIMIT 1)
-       WHERE created_by = ?`,
-      [user.id]
-    );
-    await pool.execute(
-      `UPDATE templates SET created_by = (SELECT hm.user_id FROM household_members hm WHERE hm.household_id = templates.household_id LIMIT 1)
-       WHERE created_by = ?`,
-      [user.id]
-    );
-    await pool.execute(
-      `UPDATE households SET created_by = (SELECT hm.user_id FROM household_members hm WHERE hm.household_id = households.id LIMIT 1)
-       WHERE created_by = ?`,
-      [user.id]
-    );
-
-    // Delete sessions + user
+    // Delete sessions, then user.
+    // Migration 013 changed items.added_by, lists.created_by, households.created_by,
+    // templates.created_by to ON DELETE SET NULL — MySQL handles FK cleanup automatically.
     await pool.execute('DELETE FROM sessions WHERE user_id = ?', [user.id]);
     await pool.execute('DELETE FROM users WHERE id = ?', [user.id]);
   } catch (err) {
