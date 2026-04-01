@@ -46,10 +46,13 @@ export default function PageTransition({ children }: { children: React.ReactNode
         { duration: 180, easing: 'ease-out', fill: 'none' }
       );
     } else {
-      // Tab switch — gentle crossfade, high starting opacity to avoid flash
+      // Tab switch — scale only, no opacity change to avoid dark flash
       el.animate(
-        [{ opacity: 0.65 }, { opacity: 1 }],
-        { duration: 120, easing: 'ease-out', fill: 'none' }
+        [
+          { transform: 'scale(0.985)' },
+          { transform: 'scale(1)' },
+        ],
+        { duration: 150, easing: 'ease-out', fill: 'none' }
       );
     }
 

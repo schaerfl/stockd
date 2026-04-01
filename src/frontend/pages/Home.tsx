@@ -162,14 +162,12 @@ export default function Home() {
         )}
         {templates.length === 0 && (
           <button onClick={() => navigate('/templates')}
-            className="mt-4 w-full bg-white rounded-2xl border border-forest-500/7 p-3.5 flex items-center gap-3">
+            className="mt-4 w-full bg-white rounded-2xl border border-forest-500/7 p-3.5 flex flex-col items-center gap-1.5 text-center">
             <div className="w-9 h-9 rounded-lg bg-forest-50 flex items-center justify-center">
               <FileText size={16} className="text-forest-500" />
             </div>
-            <div className="flex-1">
-              <span className="text-[15px] font-semibold text-forest-500">{t('home.templatesTitle')}</span>
-              <p className="text-xs text-muted">{t('home.templatesHint')}</p>
-            </div>
+            <span className="text-[15px] font-semibold text-forest-500">{t('home.templatesTitle')}</span>
+            <p className="text-xs text-muted">{t('home.templatesHint')}</p>
           </button>
         )}
 
