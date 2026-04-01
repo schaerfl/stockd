@@ -33,8 +33,8 @@ export const api = {
   disable2fa: (data: { password: string; code: string }) =>
     request('/auth/2fa', { method: 'DELETE', body: JSON.stringify(data) }),
 
-  deleteAccount: (data: { email: string; password: string }) =>
-    request('/auth/account', { method: 'DELETE', body: JSON.stringify(data) }),
+  deleteAccount: (password: string) =>
+    request('/auth/account', { method: 'DELETE', body: JSON.stringify({ password }) }),
 
   logout: () => request('/auth/logout', { method: 'POST' }),
 

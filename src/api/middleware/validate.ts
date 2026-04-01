@@ -125,6 +125,10 @@ export const updateCategorySchema = z.object({
   emoji: z.string().min(1).max(8).optional(),
 });
 
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1),
+});
+
 export const setupCategoriesSchema = z.object({
   categories: z.array(z.object({
     id: z.string().max(36),

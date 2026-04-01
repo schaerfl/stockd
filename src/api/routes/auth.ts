@@ -1,7 +1,7 @@
 import { hash, verify } from '@node-rs/argon2';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import pool from '../db/connection';
-import { parseBody, registerSchema, loginSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema } from '../middleware/validate';
+import { parseBody, registerSchema, loginSchema, deleteAccountSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import { checkLoginLockout, logLoginAttempt } from '../middleware/rateLimit';
 import { getClientIP } from '../middleware/ddos';
@@ -243,7 +243,7 @@ export async function handle2faDisable(req: Request, user: SessionUser): Promise
 }
 
 export async function handleDeleteAccount(req: Request, user: SessionUser): Promise<Response> {
-  const parsed = await parseBody(req, loginSchema);
+  const parsed = await parseBody(req, deleteAccountSchema);
   if ('error' in parsed) return parsed.error;
 
   // Verify password
@@ -258,15 +258,30 @@ export async function handleDeleteAccount(req: Request, user: SessionUser): Prom
     return Response.json({ error: 'Invalid password' }, { status: 401 });
   }
 
-  // Remove from household if member
   if (user.household_id) {
-    await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
+    // Check if other members remain in the household
+    const [members] = await pool.execute<RowDataPacket[]>(
+      'SELECT user_id FROM household_members WHERE household_id = ? AND user_id != ?',
+      [user.household_id, user.id]
+    );
+
+    if (members.length === 0) {
+      // Sole member — delete entire household (cascades to lists, items, categories, stock, templates)
+      await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
+      await pool.execute('DELETE FROM households WHERE id = ?', [user.household_id]);
+    } else {
+      // Other members remain — reassign created_by references, then remove user
+      const newOwner = members[0].user_id;
+      await pool.execute('UPDATE households SET created_by = ? WHERE created_by = ?', [newOwner, user.id]);
+      await pool.execute('UPDATE lists SET created_by = ? WHERE created_by = ?', [newOwner, user.id]);
+      await pool.execute('UPDATE templates SET created_by = ? WHERE created_by = ?', [newOwner, user.id]);
+      await pool.execute('UPDATE items SET added_by = ? WHERE added_by = ?', [newOwner, user.id]);
+      await pool.execute('DELETE FROM household_members WHERE user_id = ?', [user.id]);
+    }
   }
 
-  // Delete sessions
+  // Delete sessions + user
   await pool.execute('DELETE FROM sessions WHERE user_id = ?', [user.id]);
-
-  // Delete user (cascades will handle related data)
   await pool.execute('DELETE FROM users WHERE id = ?', [user.id]);
 
   return Response.json({ ok: true }, {

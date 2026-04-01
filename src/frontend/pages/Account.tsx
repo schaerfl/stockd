@@ -32,7 +32,7 @@ export default function Account() {
   const [deleteError, setDeleteError] = useState('');
 
   const deleteAccountMutation = useMutation({
-    mutationFn: () => api.deleteAccount({ email: user?.email ?? '', password: deletePassword }),
+    mutationFn: () => api.deleteAccount(deletePassword),
     onSuccess: () => { window.location.href = '/login'; },
     onError: (err: any) => { setDeleteError(err.error || 'Failed to delete account'); },
   });
