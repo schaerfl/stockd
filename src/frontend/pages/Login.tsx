@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -39,8 +40,7 @@ export default function Login() {
           {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
           <input type="email" placeholder={t('login.email')} value={email} onChange={(e) => setEmail(e.target.value)}
             className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required />
-          <input type="password" placeholder={t('login.password')} value={password} onChange={(e) => setPassword(e.target.value)}
-            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required />
+          <PasswordInput placeholder={t('login.password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
           <button type="submit" disabled={login.isPending}
             className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base mt-2 disabled:opacity-50">
             {login.isPending ? t('login.signingIn') : t('login.signIn')}

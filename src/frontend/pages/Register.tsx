@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Register() {
   const [username, setUsername] = useState('');
@@ -39,8 +40,7 @@ export default function Register() {
             className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required minLength={3} />
           <input type="email" placeholder={t('register.email')} value={email} onChange={(e) => setEmail(e.target.value)}
             className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required />
-          <input type="password" placeholder={t('register.password')} value={password} onChange={(e) => setPassword(e.target.value)}
-            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required minLength={8} />
+          <PasswordInput placeholder={t('register.password')} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
           <button type="submit" disabled={register.isPending}
             className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base mt-2 disabled:opacity-50">
             {register.isPending ? t('register.creating') : t('register.createAccount')}

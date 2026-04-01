@@ -1,7 +1,7 @@
 import { hash, verify } from '@node-rs/argon2';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import pool from '../db/connection';
-import { parseBody, registerSchema, loginSchema, deleteAccountSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema } from '../middleware/validate';
+import { parseBody, registerSchema, loginSchema, deleteAccountSchema, updateProfileSchema, changePasswordSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import { checkLoginLockout, logLoginAttempt } from '../middleware/rateLimit';
 import { getClientIP } from '../middleware/ddos';
@@ -16,6 +16,7 @@ function userDTO(user: RowDataPacket) {
     id: user.id,
     username: user.username,
     email: user.email,
+    avatar_url: user.avatar_path ? `/api/avatars/${user.id}` : null,
     totp_enabled: user.totp_enabled === 1,
     created_at: user.created_at,
   };
@@ -33,11 +34,11 @@ export async function handleRegister(req: Request): Promise<Response> {
   const email = data.email.toLowerCase();
 
   const [existing] = await pool.execute<RowDataPacket[]>(
-    'SELECT id FROM users WHERE username = ? OR email = ?',
-    [data.username, email]
+    'SELECT id FROM users WHERE email = ?',
+    [email]
   );
   if (existing.length > 0) {
-    return Response.json({ error: 'Username or email already taken' }, { status: 409 });
+    return Response.json({ error: 'Email already taken' }, { status: 409 });
   }
 
   const id = crypto.randomUUID();
@@ -286,6 +287,96 @@ export async function handleDeleteAccount(req: Request, user: SessionUser): Prom
 
   return Response.json({ ok: true }, {
     headers: { 'Set-Cookie': 'session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' },
+  });
+}
+
+export async function handleUpdateProfile(req: Request, user: SessionUser): Promise<Response> {
+  const parsed = await parseBody(req, updateProfileSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+
+  if (data.email) {
+    const email = data.email.toLowerCase();
+    const [existing] = await pool.execute<RowDataPacket[]>(
+      'SELECT id FROM users WHERE email = ? AND id != ?',
+      [email, user.id]
+    );
+    if (existing.length > 0) {
+      return Response.json({ error: 'Email already taken' }, { status: 409 });
+    }
+    await pool.execute('UPDATE users SET email = ? WHERE id = ?', [email, user.id]);
+  }
+
+  if (data.username) {
+    await pool.execute('UPDATE users SET username = ? WHERE id = ?', [data.username, user.id]);
+  }
+
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE id = ?', [user.id]);
+  return Response.json(userDTO(rows[0]));
+}
+
+export async function handleChangePassword(req: Request, user: SessionUser): Promise<Response> {
+  const parsed = await parseBody(req, changePasswordSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT password_hash FROM users WHERE id = ?',
+    [user.id]
+  );
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const valid = await verify(rows[0].password_hash, parsed.data.current_password);
+  if (!valid) {
+    return Response.json({ error: 'Current password is incorrect' }, { status: 401 });
+  }
+
+  const newHash = await hash(parsed.data.new_password, ARGON2_OPTIONS);
+  await pool.execute('UPDATE users SET password_hash = ? WHERE id = ?', [newHash, user.id]);
+
+  return Response.json({ ok: true });
+}
+
+const AVATAR_DIR = import.meta.dir + '/../../uploads/avatars';
+
+export async function handleUploadAvatar(req: Request, user: SessionUser): Promise<Response> {
+  const contentType = req.headers.get('content-type') || '';
+  if (!contentType.startsWith('image/')) {
+    return Response.json({ error: 'Must be an image' }, { status: 400 });
+  }
+
+  const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+  const maxSize = 2 * 1024 * 1024; // 2MB
+  const body = await req.arrayBuffer();
+  if (body.byteLength > maxSize) {
+    return Response.json({ error: 'Image too large (max 2MB)' }, { status: 413 });
+  }
+
+  const filename = `${user.id}.${ext}`;
+  const filepath = `${AVATAR_DIR}/${filename}`;
+
+  await Bun.write(filepath, body);
+  await pool.execute('UPDATE users SET avatar_path = ? WHERE id = ?', [filename, user.id]);
+
+  return Response.json({ avatar_url: `/api/avatars/${user.id}` });
+}
+
+export async function handleGetAvatar(req: Request, userId: string): Promise<Response> {
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT avatar_path FROM users WHERE id = ?',
+    [userId]
+  );
+  if (!rows[0]?.avatar_path) {
+    return new Response('Not found', { status: 404 });
+  }
+
+  const file = Bun.file(`${AVATAR_DIR}/${rows[0].avatar_path}`);
+  if (!(await file.exists())) {
+    return new Response('Not found', { status: 404 });
+  }
+
+  return new Response(file, {
+    headers: { 'Cache-Control': 'public, max-age=3600' },
   });
 }
 

@@ -1,7 +1,7 @@
 import { getSessionUser, requireAuth } from './middleware/auth';
 import { ddosGuard, bodySizeGuard } from './middleware/ddos';
 import { setSecurityHeaders } from './middleware/securityHeaders';
-import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify, handle2faDisable, handleDeleteAccount } from './routes/auth';
+import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify, handle2faDisable, handleDeleteAccount, handleUpdateProfile, handleChangePassword, handleUploadAvatar, handleGetAvatar } from './routes/auth';
 import { handleCreateHousehold, handleJoinHousehold, handleGetHousehold, handleRotateInvite, handleCreateInviteLink, handleResolveInviteLink, handleLeaveHousehold, handleKickMember, handleUpdateMemberRole, handleUpdateHouseholdSettings } from './routes/households';
 import { handleGetLists, handleGetArchivedLists, handleCreateList, handleUpdateList, handleDeleteList, handleArchiveList, handleClearList } from './routes/lists';
 import { handleGetItems, handleAddItem, handleUpdateItem, handleDeleteItem, handleGetHistory, handleSearchItems, handleGetCategories, handleCreateCategory, handleUpdateCategory, handleGetDefaultCategories, handleSetupCategories, handleCreateHistoryItem, handleUpdateHistoryItem, handleDeleteHistoryItem } from './routes/items';
@@ -67,8 +67,8 @@ export async function router(req: Request): Promise<Response> {
     return addHeaders(await serveFrontend(path), req);
   }
 
-  // Body size guard for non-GET requests
-  if (method !== 'GET') {
+  // Body size guard for non-GET requests (skip for avatar uploads which can be up to 2MB)
+  if (method !== 'GET' && path !== '/api/auth/avatar') {
     const sizeBlocked = await bodySizeGuard(req);
     if (sizeBlocked) return sizeBlocked;
   }
@@ -111,6 +111,13 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
   if (path === '/api/auth/2fa/verify' && method === 'POST') return handle2faVerify(req, user!);
   if (path === '/api/auth/2fa' && method === 'DELETE') return handle2faDisable(req, user!);
   if (path === '/api/auth/account' && method === 'DELETE') return handleDeleteAccount(req, user!);
+  if (path === '/api/auth/profile' && method === 'PATCH') return handleUpdateProfile(req, user!);
+  if (path === '/api/auth/password' && method === 'POST') return handleChangePassword(req, user!);
+  if (path === '/api/auth/avatar' && method === 'POST') return handleUploadAvatar(req, user!);
+
+  // Avatar serving (public within auth)
+  const avatarMatch = path.match(/^\/api\/avatars\/([a-f0-9-]{36})$/);
+  if (avatarMatch && method === 'GET') return handleGetAvatar(req, avatarMatch[1]);
 
   // Households
   if (path === '/api/households' && method === 'POST') return handleCreateHousehold(req, user!);

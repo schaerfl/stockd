@@ -6,7 +6,18 @@ const COLORS = [
   { bg: '#d4f0ff', fg: '#1a4a6a' },
 ];
 
-export default function Avatar({ name, size = 24 }: { name: string; size?: number }) {
+export default function Avatar({ name, size = 24, src }: { name: string; size?: number; src?: string | null }) {
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt={name}
+        className="rounded-full object-cover shrink-0"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+
   const idx = name.charCodeAt(0) % COLORS.length;
   const { bg, fg } = COLORS[idx];
   const initial = name.charAt(0).toUpperCase();

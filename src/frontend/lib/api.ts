@@ -36,9 +36,30 @@ export const api = {
   deleteAccount: (password: string) =>
     request('/auth/account', { method: 'DELETE', body: JSON.stringify({ password }) }),
 
+  updateProfile: (data: { username?: string; email?: string }) =>
+    request('/auth/profile', { method: 'PATCH', body: JSON.stringify(data) }),
+
+  changePassword: (data: { current_password: string; new_password: string }) =>
+    request('/auth/password', { method: 'POST', body: JSON.stringify(data) }),
+
+  uploadAvatar: (file: File) => {
+    return fetch('/api/auth/avatar', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    }).then(async (res) => {
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: res.statusText }));
+        throw { status: res.status, ...body };
+      }
+      return res.json() as Promise<{ avatar_url: string }>;
+    });
+  },
+
   logout: () => request('/auth/logout', { method: 'POST' }),
 
-  me: () => request<{ id: string; username: string; email: string; totp_enabled: boolean; household_id: string | null; household_role: string | null }>('/auth/me'),
+  me: () => request<{ id: string; username: string; email: string; avatar_url: string | null; totp_enabled: boolean; household_id: string | null; household_role: string | null }>('/auth/me'),
 
   // Households
   createHousehold: (name: string) =>

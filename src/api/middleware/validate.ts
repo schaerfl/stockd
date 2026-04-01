@@ -20,7 +20,7 @@ export async function parseBody<T>(req: Request, schema: ZodSchema<T>): Promise<
 
 // Common schemas
 export const registerSchema = z.object({
-  username: z.string().min(3).max(32).regex(/^[a-zA-Z0-9_-]+$/),
+  username: z.string().min(3).max(32).regex(/^[a-zA-Z0-9_\- ]+$/),
   email: z.string().email().max(255),
   password: z.string().min(8).max(128),
 });
@@ -127,6 +127,16 @@ export const updateCategorySchema = z.object({
 
 export const deleteAccountSchema = z.object({
   password: z.string().min(1),
+});
+
+export const updateProfileSchema = z.object({
+  username: z.string().min(3).max(32).regex(/^[a-zA-Z0-9_\- ]+$/).optional(),
+  email: z.string().email().max(255).optional(),
+});
+
+export const changePasswordSchema = z.object({
+  current_password: z.string().min(1),
+  new_password: z.string().min(8).max(128),
 });
 
 export const setupCategoriesSchema = z.object({
