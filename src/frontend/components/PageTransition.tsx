@@ -45,16 +45,8 @@ export default function PageTransition({ children }: { children: React.ReactNode
         ],
         { duration: 180, easing: 'ease-out', fill: 'none' }
       );
-    } else {
-      // Tab switch — scale only, no opacity change to avoid dark flash
-      el.animate(
-        [
-          { transform: 'scale(0.985)' },
-          { transform: 'scale(1)' },
-        ],
-        { duration: 150, easing: 'ease-out', fill: 'none' }
-      );
     }
+    // Tab switches: instant swap, no animation
 
     prevPathRef.current = newPath;
   }, [location.pathname]);
