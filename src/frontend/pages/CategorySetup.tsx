@@ -48,7 +48,8 @@ export default function CategorySetup() {
   const setupMutation = useMutation({
     mutationFn: (cats: Array<{ id: string; name: string }>) => api.setupCategories(cats),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['categories'] });
+      // Fetch updated categories so AppShell transitions instantly without loading flash
+      await qc.fetchQuery({ queryKey: ['categories'], queryFn: api.getCategories, staleTime: 0 });
       navigate('/', { replace: true });
     },
     onError: (err: any) => setError(err.error || 'Failed to save categories'),

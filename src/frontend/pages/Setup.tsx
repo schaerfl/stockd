@@ -15,7 +15,8 @@ export default function Setup() {
     mutationFn: () => api.createHousehold(name),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['auth'] });
-      await qc.invalidateQueries({ queryKey: ['categories'] });
+      // Prefetch categories so AppShell has data immediately — no loading flash
+      await qc.fetchQuery({ queryKey: ['categories'], queryFn: api.getCategories });
     },
     onError: (err: any) => setError(err.error || 'Failed'),
   });
@@ -24,7 +25,7 @@ export default function Setup() {
     mutationFn: () => api.joinHousehold(code),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['auth'] });
-      await qc.invalidateQueries({ queryKey: ['categories'] });
+      await qc.fetchQuery({ queryKey: ['categories'], queryFn: api.getCategories });
     },
     onError: (err: any) => setError(err.error || 'Failed'),
   });
