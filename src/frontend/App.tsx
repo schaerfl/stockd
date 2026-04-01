@@ -21,8 +21,6 @@ import TwoFactorChallenge from './pages/TwoFactorChallenge';
 import InviteLanding from './pages/InviteLanding';
 import PageTransition from './components/PageTransition';
 import { useDarkMode } from './hooks/useDarkMode';
-import { useQuery } from '@tanstack/react-query';
-import { api } from './lib/api';
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -62,39 +60,16 @@ function AppShell() {
   useWebSocket();
   const { user } = useAuth();
 
-  // If no household, show setup
+  // No household yet — show setup (not a route, this is a gate)
   if (user && !user.household_id) {
     return <Setup />;
   }
 
-  // Check if household has categories set up
-  const { data: categories, isLoading: categoriesLoading } = useQuery({
-    queryKey: ['categories'],
-    queryFn: api.getCategories,
-    enabled: !!user?.household_id,
-  });
-
-  if (categoriesLoading || !categories) {
-    // Match CategorySetup's visual structure so the transition is seamless
-    return (
-      <div className="flex flex-col h-dvh bg-warm-50">
-        <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-          <h1 className="text-xl font-bold text-white">Stockd</h1>
-        </div>
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-muted text-sm">Loading…</div>
-        </div>
-      </div>
-    );
-  }
-
-  if (categories.length === 0) {
-    return <CategorySetup />;
-  }
-
+  // Everything else is route-based — no conditional loading screens
   return (
     <PageTransition>
       <Routes>
+        <Route path="/setup/categories" element={<CategorySetup />} />
         <Route path="/" element={<Home />} />
         <Route path="/lists/:id" element={<ListDetail />} />
         <Route path="/lists/:id/edit" element={<EditList />} />
@@ -107,7 +82,6 @@ function AppShell() {
         <Route path="/templates/:id" element={<TemplateDetail />} />
         <Route path="/receipt" element={<Receipt />} />
         <Route path="/account" element={<Account />} />
-        <Route path="/setup/categories" element={<CategorySetup />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </PageTransition>

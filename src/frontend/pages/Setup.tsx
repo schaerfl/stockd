@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useI18n } from '../i18n/I18nContext';
 
 export default function Setup() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [mode, setMode] = useState<'choice' | 'create' | 'join'>('choice');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -14,10 +16,9 @@ export default function Setup() {
   const createMutation = useMutation({
     mutationFn: () => api.createHousehold(name),
     onSuccess: async () => {
-      // Fetch categories BEFORE invalidating auth — auth invalidation triggers a
-      // re-render where AppShell enables the categories query. If data is already
-      // in cache at that point, there's no loading flash.
-      await qc.fetchQuery({ queryKey: ['categories'], queryFn: api.getCategories });
+      // Navigate first so the URL is ready, then update auth.
+      // When AppShell re-renders with household_id, Routes match /setup/categories.
+      navigate('/setup/categories');
       await qc.invalidateQueries({ queryKey: ['auth'] });
     },
     onError: (err: any) => setError(err.error || 'Failed'),
@@ -26,7 +27,7 @@ export default function Setup() {
   const joinMutation = useMutation({
     mutationFn: () => api.joinHousehold(code),
     onSuccess: async () => {
-      await qc.fetchQuery({ queryKey: ['categories'], queryFn: api.getCategories });
+      navigate('/setup/categories');
       await qc.invalidateQueries({ queryKey: ['auth'] });
     },
     onError: (err: any) => setError(err.error || 'Failed'),
