@@ -139,6 +139,15 @@ export const changePasswordSchema = z.object({
   new_password: z.string().min(8).max(128),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().email(),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().uuid(),
+  new_password: z.string().min(8).max(128),
+});
+
 export const setupCategoriesSchema = z.object({
   categories: z.array(z.object({
     id: z.string().max(36),

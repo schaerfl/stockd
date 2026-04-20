@@ -35,7 +35,7 @@ export default function TwoFactorChallenge() {
   }
 
   return (
-    <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
+    <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-sm">
         <h1 className="text-3xl font-bold text-forest-500 mb-1">{t('twoFactor.title')}</h1>
         <p className="text-muted text-sm mb-8">{t('twoFactor.instructions')}</p>

@@ -30,12 +30,24 @@ export default function PageTransition({ children }: { children: React.ReactNode
       return;
     }
 
+    const prevTab = getTabIndex(prevPath);
+    const newTab = getTabIndex(newPath);
     const prevDepth = getDepth(prevPath);
     const newDepth = getDepth(newPath);
 
     el.getAnimations().forEach((a) => a.cancel());
 
-    if (newDepth !== prevDepth) {
+    if (prevTab !== null && newTab !== null && prevTab !== newTab) {
+      // Tab switch — horizontal slide
+      const goingRight = newTab > prevTab;
+      el.animate(
+        [
+          { opacity: 0.4, transform: `translateX(${goingRight ? '30px' : '-30px'})` },
+          { opacity: 1, transform: 'translateX(0)' },
+        ],
+        { duration: 200, easing: 'ease-out', fill: 'none' }
+      );
+    } else if (newDepth !== prevDepth) {
       // Push / pop — subtle fade + tiny shift
       const goingDeeper = newDepth > prevDepth;
       el.animate(
@@ -46,10 +58,9 @@ export default function PageTransition({ children }: { children: React.ReactNode
         { duration: 180, easing: 'ease-out', fill: 'none' }
       );
     }
-    // Tab switches: instant swap, no animation
 
     prevPathRef.current = newPath;
   }, [location.pathname]);
 
-  return <div ref={containerRef} className="bg-warm-50 min-h-dvh">{children}</div>;
+  return <div ref={containerRef} className="bg-warm-50 h-dvh overflow-hidden">{children}</div>;
 }

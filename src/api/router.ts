@@ -1,7 +1,7 @@
 import { getSessionUser, requireAuth } from './middleware/auth';
 import { ddosGuard, bodySizeGuard } from './middleware/ddos';
 import { setSecurityHeaders } from './middleware/securityHeaders';
-import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify, handle2faDisable, handleDeleteAccount, handleUpdateProfile, handleChangePassword, handleUploadAvatar, handleGetAvatar } from './routes/auth';
+import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify, handle2faDisable, handleDeleteAccount, handleUpdateProfile, handleChangePassword, handleUploadAvatar, handleGetAvatar, handleForgotPassword, handleResetPassword } from './routes/auth';
 import { handleCreateHousehold, handleJoinHousehold, handleGetHousehold, handleRotateInvite, handleCreateInviteLink, handleResolveInviteLink, handleLeaveHousehold, handleKickMember, handleUpdateMemberRole, handleUpdateHouseholdSettings } from './routes/households';
 import { handleGetLists, handleGetArchivedLists, handleCreateList, handleUpdateList, handleDeleteList, handleArchiveList, handleClearList } from './routes/lists';
 import { handleGetItems, handleAddItem, handleUpdateItem, handleDeleteItem, handleGetHistory, handleSearchItems, handleGetCategories, handleCreateCategory, handleUpdateCategory, handleGetDefaultCategories, handleSetupCategories, handleCreateHistoryItem, handleUpdateHistoryItem, handleDeleteHistoryItem } from './routes/items';
@@ -67,7 +67,7 @@ export async function router(req: Request): Promise<Response> {
     return addHeaders(await serveFrontend(path), req);
   }
 
-  // Body size guard for non-GET requests (skip for avatar uploads which can be up to 2MB)
+  // Body size guard for non-GET requests (skip for avatar uploads which can be up to 5MB)
   if (method !== 'GET' && path !== '/api/auth/avatar') {
     const sizeBlocked = await bodySizeGuard(req);
     if (sizeBlocked) return sizeBlocked;
@@ -94,6 +94,8 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
   if (path === '/api/auth/register' && method === 'POST') return handleRegister(req);
   if (path === '/api/auth/login' && method === 'POST') return handleLogin(req);
   if (path === '/api/auth/2fa/challenge' && method === 'POST') return handle2faChallenge(req);
+  if (path === '/api/auth/forgot-password' && method === 'POST') return handleForgotPassword(req);
+  if (path === '/api/auth/reset-password' && method === 'POST') return handleResetPassword(req);
 
   // Public invite link resolution
   const inviteLinkMatch = path.match(/^\/api\/invite\/([a-f0-9-]{36})$/);

@@ -57,6 +57,12 @@ export const api = {
     });
   },
 
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean; message: string }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+
+  resetPassword: (data: { token: string; new_password: string }) =>
+    request('/auth/reset-password', { method: 'POST', body: JSON.stringify(data) }),
+
   logout: () => request('/auth/logout', { method: 'POST' }),
 
   me: () => request<{ id: string; username: string; email: string; avatar_url: string | null; totp_enabled: boolean; household_id: string | null; household_role: string | null }>('/auth/me'),

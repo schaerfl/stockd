@@ -1,7 +1,8 @@
 import { hash, verify } from '@node-rs/argon2';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import pool from '../db/connection';
-import { parseBody, registerSchema, loginSchema, deleteAccountSchema, updateProfileSchema, changePasswordSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema } from '../middleware/validate';
+import { parseBody, registerSchema, loginSchema, deleteAccountSchema, updateProfileSchema, changePasswordSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema, forgotPasswordSchema, resetPasswordSchema } from '../middleware/validate';
+import { sendPasswordResetEmail } from '../lib/email';
 import { sanitiseStrings } from '../middleware/sanitise';
 import { checkLoginLockout, logLoginAttempt } from '../middleware/rateLimit';
 import { getClientIP } from '../middleware/ddos';
@@ -346,10 +347,10 @@ export async function handleUploadAvatar(req: Request, user: SessionUser): Promi
   }
 
   const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
-  const maxSize = 2 * 1024 * 1024; // 2MB
+  const maxSize = 5 * 1024 * 1024; // 5MB
   const body = await req.arrayBuffer();
   if (body.byteLength > maxSize) {
-    return Response.json({ error: 'Image too large (max 2MB)' }, { status: 413 });
+    return Response.json({ error: 'Image too large (max 5MB)' }, { status: 413 });
   }
 
   const filename = `${user.id}.${ext}`;
@@ -378,6 +379,84 @@ export async function handleGetAvatar(req: Request, userId: string): Promise<Res
   return new Response(file, {
     headers: { 'Cache-Control': 'public, max-age=3600' },
   });
+}
+
+export async function handleForgotPassword(req: Request): Promise<Response> {
+  const parsed = await parseBody(req, forgotPasswordSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const email = parsed.data.email.toLowerCase();
+
+  // Always return success to prevent email enumeration
+  const [users] = await pool.execute<RowDataPacket[]>(
+    'SELECT id FROM users WHERE email = ?',
+    [email]
+  );
+
+  if (users.length > 0) {
+    const userId = users[0].id;
+
+    // Invalidate any existing unused reset tokens for this user
+    await pool.execute(
+      'UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+      [userId]
+    );
+
+    // Generate token and store hash
+    const token = crypto.randomUUID();
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const id = crypto.randomUUID();
+
+    await pool.execute(
+      'INSERT INTO password_resets (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))',
+      [id, userId, tokenHash]
+    );
+
+    const origin = process.env.CORS_ORIGIN || `https://${req.headers.get('host') || 'localhost'}`;
+    const resetUrl = `${origin}/reset-password?token=${token}`;
+
+    try {
+      await sendPasswordResetEmail(email, resetUrl);
+    } catch (err) {
+      console.error('[forgotPassword] Email send failed:', err);
+    }
+  } else {
+    // Constant-time: still do some work to prevent timing-based enumeration
+    createHash('sha256').update(crypto.randomUUID()).digest('hex');
+  }
+
+  return Response.json({ ok: true, message: 'If an account exists with that email, a reset link has been sent.' });
+}
+
+export async function handleResetPassword(req: Request): Promise<Response> {
+  const parsed = await parseBody(req, resetPasswordSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const { token, new_password } = parsed.data;
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+
+  const [resets] = await pool.execute<RowDataPacket[]>(
+    'SELECT id, user_id FROM password_resets WHERE token_hash = ? AND expires_at > NOW() AND used_at IS NULL',
+    [tokenHash]
+  );
+
+  if (resets.length === 0) {
+    return Response.json({ error: 'Invalid or expired reset link' }, { status: 400 });
+  }
+
+  const { id: resetId, user_id: userId } = resets[0];
+
+  // Mark token as used
+  await pool.execute('UPDATE password_resets SET used_at = NOW() WHERE id = ?', [resetId]);
+
+  // Update password
+  const newHash = await hash(new_password, ARGON2_OPTIONS);
+  await pool.execute('UPDATE users SET password_hash = ? WHERE id = ?', [newHash, userId]);
+
+  // Invalidate all sessions for this user (force re-login)
+  await pool.execute('DELETE FROM sessions WHERE user_id = ?', [userId]);
+
+  return Response.json({ ok: true });
 }
 
 // ---- TOTP encryption helpers ----

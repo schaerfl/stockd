@@ -31,7 +31,7 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
+    <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-sm">
         <h1 className="text-3xl font-bold text-forest-500 mb-1">{t('login.title')}</h1>
         <p className="text-muted text-sm mb-8">{t('login.subtitle')}</p>
@@ -40,7 +40,12 @@ export default function Login() {
           {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
           <input type="email" placeholder={t('login.email')} value={email} onChange={(e) => setEmail(e.target.value)}
             className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required />
-          <PasswordInput placeholder={t('login.password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <div>
+            <PasswordInput placeholder={t('login.password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <Link to="/forgot-password" className="text-forest-500 text-xs font-semibold mt-1.5 inline-block">
+              {t('login.forgotPassword')}
+            </Link>
+          </div>
           <button type="submit" disabled={login.isPending}
             className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base mt-2 disabled:opacity-50">
             {login.isPending ? t('login.signingIn') : t('login.signIn')}

@@ -45,7 +45,7 @@ export default function Templates() {
   const EMOJIS = ['📋', '🛒', '🍎', '🧹', '🎉', '🏠', '💊', '🐾', '🧳', '🎄', '🍳', '🥗'];
 
   return (
-    <div className="flex flex-col min-h-screen bg-warm-50">
+    <div className="flex flex-col h-dvh bg-warm-50">
       {/* Header */}
       <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center justify-between mb-1">

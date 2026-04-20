@@ -37,7 +37,7 @@ export default function InviteLanding() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-warm-50 flex items-center justify-center">
+      <div className="h-full bg-warm-50 flex items-center justify-center">
         <div className="text-forest-500 font-bold text-xl">{t('invite.loading')}</div>
       </div>
     );
@@ -45,7 +45,7 @@ export default function InviteLanding() {
 
   if (isError || !invite) {
     return (
-      <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
+      <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
         <div className="w-full max-w-sm text-center">
           <div className="text-4xl mb-4">😕</div>
           <h1 className="text-2xl font-bold text-forest-500 mb-2">{t('invite.expiredTitle')}</h1>
@@ -60,7 +60,7 @@ export default function InviteLanding() {
 
   if (joined) {
     return (
-      <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
+      <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
         <div className="text-4xl mb-4">🎉</div>
         <h1 className="text-2xl font-bold text-forest-500 mb-2">{t('invite.welcomeTitle')}</h1>
         <p className="text-muted text-sm">{t('invite.joinedMessage', { name: invite.household_name })}</p>
@@ -69,7 +69,7 @@ export default function InviteLanding() {
   }
 
   return (
-    <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
+    <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-sm text-center">
         <div className="text-4xl mb-3">🏠</div>
         <h1 className="text-2xl font-bold text-forest-500 mb-1">{t('invite.invitedTitle')}</h1>

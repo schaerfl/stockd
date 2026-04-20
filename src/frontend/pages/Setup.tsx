@@ -13,29 +13,28 @@ export default function Setup() {
   const [error, setError] = useState('');
   const qc = useQueryClient();
 
+  async function navigateToCategorySetup() {
+    // Prefetch default categories so they're ready when CategorySetup mounts
+    await qc.prefetchQuery({ queryKey: ['categories', 'defaults'], queryFn: api.getDefaultCategories });
+    navigate('/setup/categories');
+    await qc.invalidateQueries({ queryKey: ['auth'] });
+  }
+
   const createMutation = useMutation({
     mutationFn: () => api.createHousehold(name),
-    onSuccess: async () => {
-      // Navigate first so the URL is ready, then update auth.
-      // When AppShell re-renders with household_id, Routes match /setup/categories.
-      navigate('/setup/categories');
-      await qc.invalidateQueries({ queryKey: ['auth'] });
-    },
+    onSuccess: () => navigateToCategorySetup(),
     onError: (err: any) => setError(err.error || 'Failed'),
   });
 
   const joinMutation = useMutation({
     mutationFn: () => api.joinHousehold(code),
-    onSuccess: async () => {
-      navigate('/setup/categories');
-      await qc.invalidateQueries({ queryKey: ['auth'] });
-    },
+    onSuccess: () => navigateToCategorySetup(),
     onError: (err: any) => setError(err.error || 'Failed'),
   });
 
   if (mode === 'choice') {
     return (
-      <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
+      <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
         <div className="w-full max-w-sm text-center">
           <h1 className="text-3xl font-bold text-forest-500 mb-2">{t('setup.title')}</h1>
           <p className="text-muted text-sm mb-10">{t('setup.subtitle')}</p>
@@ -53,7 +52,7 @@ export default function Setup() {
   }
 
   return (
-    <div className="min-h-screen bg-warm-50 flex flex-col items-center justify-center p-6">
+    <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-sm">
         <button onClick={() => { setMode('choice'); setError(''); }} className="text-forest-500 font-semibold text-sm mb-6">← {t('setup.back')}</button>
         <h2 className="text-2xl font-bold text-forest-500 mb-6">

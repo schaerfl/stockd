@@ -406,8 +406,12 @@ export default function Account() {
               {passwordError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{passwordError}</div>}
               {passwordSuccess && <div className="text-forest-500 text-sm bg-forest-50 p-2.5 rounded-xl mb-3">{t('account.passwordChanged')}</div>}
               <form onSubmit={(e) => { e.preventDefault(); changePasswordMutation.mutate(); }} className="space-y-2.5">
-                <PasswordInput placeholder={t('account.currentPassword')} value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)} required />
+                <div>
+                  <PasswordInput placeholder={t('account.currentPassword')} value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)} required />
+                  <button type="button" onClick={() => { setShowChangePassword(false); navigate('/forgot-password'); }}
+                    className="text-forest-500 text-xs font-semibold mt-1.5">{t('account.forgotPassword')}</button>
+                </div>
                 <PasswordInput placeholder={t('account.newPassword')} value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)} required minLength={8} />
                 <button type="submit" disabled={changePasswordMutation.isPending || !currentPassword || !newPassword}

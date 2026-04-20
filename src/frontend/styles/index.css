@@ -33,6 +33,15 @@ html, body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+  overflow: hidden;
+  height: 100dvh;
+  position: fixed;
+  width: 100%;
+}
+
+#root {
+  height: 100dvh;
+  overflow: hidden;
 }
 
 /* Dark mode overrides */
