@@ -223,7 +223,7 @@ export default function SwipeToDelete({ onDelete, children, label = 'Delete', bg
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseLeave}
         className="relative"
-        style={{ willChange: 'transform' }}
+        style={{ willChange: 'transform', touchAction: 'pan-y' }}
       >
         {children}
       </div>

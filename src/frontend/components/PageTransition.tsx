@@ -38,14 +38,14 @@ export default function PageTransition({ children }: { children: React.ReactNode
     el.getAnimations().forEach((a) => a.cancel());
 
     if (prevTab !== null && newTab !== null && prevTab !== newTab) {
-      // Tab switch — horizontal slide
+      // Tab switch — subtle cross-fade with tiny horizontal hint
       const goingRight = newTab > prevTab;
       el.animate(
         [
-          { opacity: 0, transform: `translateX(${goingRight ? '60px' : '-60px'})` },
+          { opacity: 0, transform: `translateX(${goingRight ? '12px' : '-12px'})` },
           { opacity: 1, transform: 'translateX(0)' },
         ],
-        { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' }
+        { duration: 180, easing: 'ease-out', fill: 'none' }
       );
     } else if (newDepth !== prevDepth) {
       // Push / pop — subtle fade + tiny shift
