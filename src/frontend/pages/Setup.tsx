@@ -14,10 +14,15 @@ export default function Setup() {
   const qc = useQueryClient();
 
   async function navigateToCategorySetup() {
-    // Prefetch default categories so they're ready when CategorySetup mounts
-    await qc.prefetchQuery({ queryKey: ['categories', 'defaults'], queryFn: api.getDefaultCategories });
+    // Refetch auth + prefetch defaults BEFORE navigating, so when CategorySetup
+    // mounts the user already has household_id and the category list is ready.
+    // Otherwise AppShell briefly re-renders <Setup/> and CategorySetup mounts
+    // with empty defaults (user previously needed a manual reload).
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['auth'] }),
+      qc.prefetchQuery({ queryKey: ['categories', 'defaults'], queryFn: api.getDefaultCategories }),
+    ]);
     navigate('/setup/categories');
-    await qc.invalidateQueries({ queryKey: ['auth'] });
   }
 
   const createMutation = useMutation({

@@ -42,10 +42,10 @@ export default function PageTransition({ children }: { children: React.ReactNode
       const goingRight = newTab > prevTab;
       el.animate(
         [
-          { opacity: 0.4, transform: `translateX(${goingRight ? '30px' : '-30px'})` },
+          { opacity: 0, transform: `translateX(${goingRight ? '60px' : '-60px'})` },
           { opacity: 1, transform: 'translateX(0)' },
         ],
-        { duration: 200, easing: 'ease-out', fill: 'none' }
+        { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' }
       );
     } else if (newDepth !== prevDepth) {
       // Push / pop — subtle fade + tiny shift

@@ -1,4 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router';
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from './lib/api';
 import { useAuth } from './hooks/useAuth';
 import { useWebSocket } from './hooks/useWebSocket';
 import Home from './pages/Home';
@@ -63,6 +66,18 @@ export default function App() {
 function AppShell() {
   useWebSocket();
   const { user } = useAuth();
+  const qc = useQueryClient();
+
+  // Warm tab caches so cross-tab navigation has content ready and the slide
+  // animation lands on populated screens (otherwise tabs visited for the first
+  // time appear to "just load" without an animation).
+  useEffect(() => {
+    if (!user?.household_id) return;
+    qc.prefetchQuery({ queryKey: ['categories'], queryFn: api.getCategories });
+    qc.prefetchQuery({ queryKey: ['stores'], queryFn: api.getStores });
+    qc.prefetchQuery({ queryKey: ['searchItems', ''], queryFn: () => api.searchItems({}) });
+    qc.prefetchQuery({ queryKey: ['stock'], queryFn: api.getStock });
+  }, [user?.household_id, qc]);
 
   // No household yet — show setup (not a route, this is a gate)
   if (user && !user.household_id) {

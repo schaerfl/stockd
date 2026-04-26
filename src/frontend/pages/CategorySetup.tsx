@@ -29,6 +29,7 @@ export default function CategorySetup() {
   const { data: defaults = [], isLoading } = useQuery({
     queryKey: ['categories', 'defaults'],
     queryFn: api.getDefaultCategories,
+    refetchOnMount: 'always',
   });
 
   // Get translated name for a category
