@@ -23,8 +23,14 @@ function userDTO(user: RowDataPacket) {
   };
 }
 
+// `Secure` makes browsers refuse to store the cookie over plain HTTP, which
+// breaks dev when the Vite frontend (http://localhost:5173) proxies to the
+// API. Only set Secure in production where the whole stack is HTTPS.
+const COOKIE_SECURE = process.env.NODE_ENV === 'production';
+
 function sessionCookie(sessionId: string, maxAgeDays: number): string {
-  return `session=${sessionId}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=${maxAgeDays * 86400}`;
+  const secure = COOKIE_SECURE ? ' Secure;' : '';
+  return `session=${sessionId}; HttpOnly; SameSite=Lax;${secure} Path=/; Max-Age=${maxAgeDays * 86400}`;
 }
 
 export async function handleRegister(req: Request): Promise<Response> {

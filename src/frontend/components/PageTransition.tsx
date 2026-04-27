@@ -46,5 +46,5 @@ export default function PageTransition({ children }: { children: React.ReactNode
     prevPathRef.current = newPath;
   }, [location.pathname]);
 
-  return <div className="bg-warm-50 h-dvh overflow-hidden">{children}</div>;
+  return <div className="bg-warm-50 h-lvh overflow-hidden">{children}</div>;
 }

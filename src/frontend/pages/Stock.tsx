@@ -110,7 +110,7 @@ export default function Stock() {
   }
 
   return (
-    <div className="flex flex-col h-dvh bg-warm-50">
+    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
       <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center justify-between mb-2.5">
           <h1 className="text-xl font-bold text-white">{t('stock.title')}</h1>

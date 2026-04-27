@@ -46,7 +46,7 @@ export default function Home() {
   });
 
   return (
-    <div className="flex flex-col h-dvh bg-warm-50">
+    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
       {/* Header */}
       <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-start justify-between">
@@ -131,7 +131,7 @@ export default function Home() {
         })}
 
         {!isLoading && lists.length === 0 && (
-          <div className="flex flex-col items-center justify-center flex-1">
+          <div className="flex flex-col items-center py-8">
             <p className="text-muted text-sm">{t('home.noLists')}</p>
             <button onClick={() => navigate('/lists/new')}
               className="mt-3 px-5 py-2.5 bg-forest-500 text-white rounded-xl font-bold text-sm">

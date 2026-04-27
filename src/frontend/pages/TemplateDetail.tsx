@@ -151,7 +151,7 @@ export default function TemplateDetail() {
   const tplEmoji = template?.emoji ?? '📋';
 
   return (
-    <div className="flex flex-col h-dvh bg-warm-50">
+    <div className="flex flex-col h-lvh bg-warm-50">
       <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center justify-between mb-1">
           <button onClick={() => navigate('/templates')} className="flex items-center gap-1 text-white/80 text-sm font-bold">

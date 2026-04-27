@@ -72,7 +72,7 @@ export default function NewList() {
   }
 
   return (
-    <div className="flex flex-col h-dvh bg-warm-50">
+    <div className="flex flex-col h-lvh bg-warm-50">
       {/* Nav */}
       <div className="flex items-center justify-between px-4 pb-3 bg-forest-500" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <button onClick={() => navigate(-1)} className="text-sm font-semibold text-white/70">{t('newList.cancel')}</button>

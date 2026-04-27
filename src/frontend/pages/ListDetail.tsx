@@ -127,7 +127,7 @@ export default function ListDetail() {
   }, [allChecked]);
 
   return (
-    <div className="flex flex-col h-dvh bg-warm-50">
+    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
       {/* Header */}
       <div className="bg-forest-500 px-4 pb-3.5" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center justify-between mb-2.5">

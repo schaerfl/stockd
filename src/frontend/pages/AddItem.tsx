@@ -149,7 +149,7 @@ export default function AddItem() {
   }
 
   return (
-    <div className="flex flex-col h-dvh bg-warm-50">
+    <div className="flex flex-col h-lvh bg-warm-50">
       <div className="flex items-center justify-between px-4 pb-2 bg-forest-500" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <button onClick={() => navigate(`/lists/${listId}`)} className="text-sm font-semibold text-white/70">{t('addItem.done')}</button>
         <span className="text-base font-bold text-white">{t('addItem.title')}</span>

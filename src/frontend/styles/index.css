@@ -34,18 +34,14 @@ html, body {
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
   overflow: hidden;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  /* 100lvh = largest viewport height — guaranteed to be the full screen on
+     iOS, including any area iOS otherwise reserves at the bottom. */
+  height: 100lvh;
   width: 100%;
-  height: 100%;
 }
 
 #root {
-  position: absolute;
-  inset: 0;
+  height: 100lvh;
   overflow: hidden;
 }
 
@@ -191,11 +187,13 @@ input, textarea, select {
   -webkit-user-select: none;
 }
 
-/* Tab bar — frosted glass, sits flush at the bottom of its flex parent.
-   The browser already excludes the home-indicator safe area from 100dvh in
-   PWA standalone mode, so we don't add any safe-area padding here — that was
-   what made the bar look unnaturally lifted off the bottom. */
+/* Tab bar — sits at the bottom of the page flex column (Home/Account/etc).
+   Pages root at h-lvh (full physical screen on iOS), so flex's last child
+   lands at the actual device bottom. We pad the bar's bottom by the safe
+   area so labels stay above the home indicator while the bar's frosted-
+   glass background fills through the safe area. */
 .tab-bar {
+  padding-bottom: env(safe-area-inset-bottom);
   background: rgba(249, 247, 244, 0.92);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);

@@ -31,7 +31,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   if (isLoading) {
     return (
-      <div className="flex flex-col h-dvh bg-warm-50">
+      <div className="flex flex-col h-lvh bg-warm-50">
         <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
           <h1 className="text-xl font-bold text-white">Stockd</h1>
         </div>

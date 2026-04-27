@@ -111,7 +111,7 @@ export default function Family() {
   }
 
   return (
-    <div className="flex flex-col h-dvh bg-warm-50">
+    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
       {/* Header */}
       <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="flex items-start justify-between">
