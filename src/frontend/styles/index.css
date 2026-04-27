@@ -191,6 +191,17 @@ input, textarea, select {
   -webkit-user-select: none;
 }
 
+/* Tab bar — slightly elevated background so it reads distinctly from content */
+.tab-bar {
+  background: rgba(249, 247, 244, 0.92);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+html.dark .tab-bar {
+  background: rgba(24, 24, 24, 0.85);
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
 /* Toggle switch */
 .toggle-track {
   width: 44px;
@@ -225,7 +236,68 @@ html.dark .toggle-track.active {
   transform: translateX(18px);
 }
 
-/* Page transitions are handled by Web Animations API in PageTransition.tsx */
+/* Page transitions — driven by browser View Transitions API. PageTransition.tsx
+   sets data-tx on <html> so the right pair of keyframes plays. The old and
+   new snapshots animate simultaneously, giving a real iOS-style swipe. */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+
+/* Default (no data-tx) — instant fade so router redirects don't slide. */
+:root:not([data-tx]) ::view-transition-old(root),
+:root:not([data-tx]) ::view-transition-new(root) {
+  animation: none;
+}
+
+/* Tab → tab going right (e.g. Lists → Items): old slides out left, new in from right. */
+:root[data-tx="right"] ::view-transition-old(root) { animation-name: tx-slide-out-left; }
+:root[data-tx="right"] ::view-transition-new(root) { animation-name: tx-slide-in-right; }
+
+/* Tab → tab going left. */
+:root[data-tx="left"] ::view-transition-old(root) { animation-name: tx-slide-out-right; }
+:root[data-tx="left"] ::view-transition-new(root) { animation-name: tx-slide-in-left; }
+
+/* Push (deeper) — small forward fade. */
+:root[data-tx="forward"] ::view-transition-old(root) { animation-name: tx-fade-out; }
+:root[data-tx="forward"] ::view-transition-new(root) { animation-name: tx-fade-in-up; }
+
+/* Pop (shallower) — small back fade. */
+:root[data-tx="back"] ::view-transition-old(root) { animation-name: tx-fade-out-down; }
+:root[data-tx="back"] ::view-transition-new(root) { animation-name: tx-fade-in; }
+
+@keyframes tx-slide-out-left {
+  to { transform: translateX(-30%); opacity: 0; }
+}
+@keyframes tx-slide-in-right {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+@keyframes tx-slide-out-right {
+  to { transform: translateX(30%); opacity: 0; }
+}
+@keyframes tx-slide-in-left {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(0); }
+}
+@keyframes tx-fade-out {
+  to { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes tx-fade-in-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes tx-fade-out-down {
+  to { opacity: 0; transform: translateY(4px); }
+}
+@keyframes tx-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
 
 /* Modal backdrop fade */
 .modal-backdrop {

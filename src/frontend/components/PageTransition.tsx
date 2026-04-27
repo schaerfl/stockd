@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
 
 function getTabIndex(path: string): number | null {
@@ -15,52 +15,36 @@ function getDepth(path: string): number {
   return path.split('/').filter(Boolean).length;
 }
 
+// Set a data-tx attribute on <html> so CSS can pick the right view-transition
+// animation. react-router-v7 calls document.startViewTransition() when a Link
+// or navigate() is invoked with viewTransition:true; the actual animation is
+// driven by ::view-transition-old/-new CSS in styles/index.css.
 export default function PageTransition({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const prevPathRef = useRef(location.pathname);
-  const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prevPath = prevPathRef.current;
     const newPath = location.pathname;
-    const el = containerRef.current;
-
-    if (prevPath === newPath || !el) {
-      prevPathRef.current = newPath;
-      return;
-    }
+    if (prevPath === newPath) return;
 
     const prevTab = getTabIndex(prevPath);
     const newTab = getTabIndex(newPath);
     const prevDepth = getDepth(prevPath);
     const newDepth = getDepth(newPath);
 
-    el.getAnimations().forEach((a) => a.cancel());
-
+    let dir: 'left' | 'right' | 'forward' | 'back' | null = null;
     if (prevTab !== null && newTab !== null && prevTab !== newTab) {
-      // Tab switch — subtle cross-fade with tiny horizontal hint
-      const goingRight = newTab > prevTab;
-      el.animate(
-        [
-          { opacity: 0, transform: `translateX(${goingRight ? '12px' : '-12px'})` },
-          { opacity: 1, transform: 'translateX(0)' },
-        ],
-        { duration: 180, easing: 'ease-out', fill: 'none' }
-      );
+      dir = newTab > prevTab ? 'right' : 'left';
     } else if (newDepth !== prevDepth) {
-      // Push / pop — subtle fade + tiny shift
-      const goingDeeper = newDepth > prevDepth;
-      el.animate(
-        [
-          { opacity: 0.3, transform: `translateY(${goingDeeper ? '4px' : '-3px'})` },
-          { opacity: 1, transform: 'translateY(0)' },
-        ],
-        { duration: 180, easing: 'ease-out', fill: 'none' }
-      );
+      dir = newDepth > prevDepth ? 'forward' : 'back';
     }
+
+    if (dir) document.documentElement.setAttribute('data-tx', dir);
+    else document.documentElement.removeAttribute('data-tx');
 
     prevPathRef.current = newPath;
   }, [location.pathname]);
 
-  return <div ref={containerRef} className="bg-warm-50 h-dvh overflow-hidden">{children}</div>;
+  return <div className="bg-warm-50 h-dvh overflow-hidden">{children}</div>;
 }
