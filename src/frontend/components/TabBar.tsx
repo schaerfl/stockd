@@ -21,13 +21,12 @@ export default function TabBar() {
   }
 
   return (
-    <nav className="tab-bar no-select flex items-stretch border-t border-forest-500/10"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+    <nav className="tab-bar no-select flex items-stretch border-t border-forest-500/10">
       {tabs.map((tab) => {
         const active = isActive(tab.path);
         return (
           <button key={tab.path} onClick={() => navigate(tab.path, { viewTransition: true })}
-            className="relative flex flex-col items-center justify-center gap-1 flex-1 pt-2.5 pb-1.5 bg-transparent border-none cursor-pointer">
+            className="relative flex flex-col items-center justify-center gap-1 flex-1 pt-2 pb-1 bg-transparent border-none cursor-pointer">
             <tab.icon size={24} strokeWidth={active ? 2.4 : 1.8}
               className={active ? 'text-forest-500' : 'text-forest-200'} />
             <span className={`text-[10px] tracking-wide leading-none ${active ? 'text-forest-500 font-bold' : 'text-forest-200 font-semibold'}`}>

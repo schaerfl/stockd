@@ -191,7 +191,10 @@ input, textarea, select {
   -webkit-user-select: none;
 }
 
-/* Tab bar — slightly elevated background so it reads distinctly from content */
+/* Tab bar — frosted glass, sits flush at the bottom of its flex parent.
+   The browser already excludes the home-indicator safe area from 100dvh in
+   PWA standalone mode, so we don't add any safe-area padding here — that was
+   what made the bar look unnaturally lifted off the bottom. */
 .tab-bar {
   background: rgba(249, 247, 244, 0.92);
   backdrop-filter: saturate(180%) blur(20px);
