@@ -216,19 +216,41 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
   return Response.json({ error: 'Not found' }, { status: 404 });
 }
 
+// Cache policy:
+//   - Vite emits content-hashed filenames in /assets/ (e.g. index-abc123.js).
+//     These are safe to cache forever — a new build = new filename.
+//   - index.html and manifest.webmanifest reference those hashed assets, so
+//     they MUST NOT be cached — otherwise the PWA keeps pointing at old files.
+//   - iOS home-screen PWAs are particularly aggressive about caching HTML;
+//     `no-store` is the only header that reliably defeats them.
+function cacheHeadersFor(filePath: string): Record<string, string> {
+  if (filePath.startsWith('/assets/')) {
+    return { 'Cache-Control': 'public, max-age=31536000, immutable' };
+  }
+  if (filePath === '/index.html' || filePath.endsWith('.webmanifest') || filePath.endsWith('/sw.js')) {
+    return {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
+  }
+  // Icons, fonts, etc. — short cache with revalidation.
+  return { 'Cache-Control': 'public, max-age=3600, must-revalidate' };
+}
+
 async function serveFrontend(path: string): Promise<Response> {
   const distDir = import.meta.dir + '/../../dist';
-  let filePath = path === '/' ? '/index.html' : path;
+  const filePath = path === '/' ? '/index.html' : path;
 
   const file = Bun.file(distDir + filePath);
   if (await file.exists()) {
-    return new Response(file);
+    return new Response(file, { headers: cacheHeadersFor(filePath) });
   }
 
-  // SPA fallback
+  // SPA fallback — always serve index.html with no-store.
   const index = Bun.file(distDir + '/index.html');
   if (await index.exists()) {
-    return new Response(index);
+    return new Response(index, { headers: cacheHeadersFor('/index.html') });
   }
 
   return new Response('Not found', { status: 404 });
