@@ -1,24 +1,44 @@
 @import "tailwindcss";
 
+/* === Stockd minimal · Apple-flavored design tokens =========================
+   Inspired by iOS 18 grouped-inset surfaces with a quiet sage tint.
+   Re-pointing the existing forest-* / warm-* scales keeps every page in the
+   codebase wired up — pages now read as the new palette automatically. */
 @theme {
-  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
 
-  --color-forest-50: #edf5f0;
-  --color-forest-100: #d4e8db;
-  --color-forest-200: #a8d1b5;
-  --color-forest-300: #7cba8f;
-  --color-forest-400: #519a69;
-  --color-forest-500: #3d7a4f;
-  --color-forest-600: #2f5e3d;
-  --color-forest-700: #21432b;
-  --color-forest-800: #14291a;
+  /* sage tint */
+  --color-forest-50:  #e6efe9;   /* tint-soft / icon backgrounds */
+  --color-forest-100: #d4e3da;
+  --color-forest-200: #a4c0af;   /* inactive tab icon, soft text */
+  --color-forest-300: #7da992;
+  --color-forest-400: #4f8a68;
+  --color-forest-500: #2f6b4a;   /* primary tint */
+  --color-forest-600: #244f37;
+  --color-forest-700: #1a3a28;
+  --color-forest-800: #10241a;
 
-  --color-warm-50: #f9f7f4;
-  --color-warm-100: #f0ede8;
-  --color-warm-200: #d4d0c8;
+  /* iOS-ish neutrals */
+  --color-warm-50:  #f2f2f7;     /* systemGroupedBackground */
+  --color-warm-100: #ffffff;     /* card / list */
+  --color-warm-200: #e5e5ea;
 
-  --color-muted: #8a8a8e;
-  --color-muted-dark: #6a6a6e;
+  --color-muted:      #8a8a8e;
+  --color-muted-dark: #3c3c43;
+
+  /* extra design-system tokens (used by utility classes below) */
+  --color-tint:        #2f6b4a;
+  --color-tint-2:      #3f8c61;
+  --color-tint-soft:   #e6efe9;
+  --color-warn:        #d97757;
+  --color-separator:   rgba(60, 60, 67, 0.12);
+  --color-line:        rgba(60, 60, 67, 0.10);
+  --color-fill:        rgba(120, 120, 128, 0.12);
+  --color-fill-2:      rgba(120, 120, 128, 0.16);
+  --color-label:       #3c3c43;
+  --color-label-2:     rgba(60, 60, 67, 0.60);
+  --color-label-3:     rgba(60, 60, 67, 0.30);
 }
 
 * {
@@ -30,12 +50,14 @@ html, body {
   margin: 0;
   padding: 0;
   background: var(--color-warm-50);
+  color: #1c1c1e;
   font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  letter-spacing: -0.011em;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
   overflow: hidden;
-  /* 100lvh = largest viewport height — guaranteed to be the full screen on
-     iOS, including any area iOS otherwise reserves at the bottom. */
+  /* 100lvh = largest viewport height — guaranteed full screen on iOS. */
   height: 100lvh;
   width: 100%;
 }
@@ -45,202 +67,410 @@ html, body {
   overflow: hidden;
 }
 
-/* Dark mode overrides */
+/* === Dark mode =========================================================== */
 html.dark {
-  --color-forest-50: #1a2e22;
-  --color-forest-100: #1e3a28;
-  --color-forest-200: #2a5238;
-  --color-forest-300: #3d7a4f;
-  --color-forest-400: #5aaa72;
-  --color-forest-500: #7adaa0;
-  --color-forest-600: #9aeab8;
-  --color-forest-700: #c8f5d8;
-  --color-forest-800: #e8faf0;
+  /* sage stays readable on black; brighten slightly */
+  --color-forest-50:  #1f2d26;
+  --color-forest-100: #243a30;
+  --color-forest-200: #4f7a64;
+  --color-forest-300: #5a9676;
+  --color-forest-400: #6cb189;
+  --color-forest-500: #5db585;   /* dark-tint */
+  --color-forest-600: #80c89e;
+  --color-forest-700: #a4dab9;
+  --color-forest-800: #d0eedb;
 
-  --color-warm-50: #121212;
-  --color-warm-100: #1e1e1e;
-  --color-warm-200: #2a2a2a;
+  --color-warm-50:  #000000;     /* iOS dark grouped bg */
+  --color-warm-100: #1c1c1e;     /* card / list surface */
+  --color-warm-200: #2c2c2e;
 
-  --color-muted: #9a9a9e;
-  --color-muted-dark: #b0b0b4;
+  --color-muted:      #98989f;
+  --color-muted-dark: #ebebf0;
+
+  --color-tint:        #5db585;
+  --color-tint-2:      #80c89e;
+  --color-tint-soft:   rgba(93, 181, 133, 0.18);
+  --color-separator:   rgba(255, 255, 255, 0.10);
+  --color-line:        rgba(255, 255, 255, 0.08);
+  --color-fill:        rgba(120, 120, 128, 0.24);
+  --color-fill-2:      rgba(120, 120, 128, 0.32);
+  --color-label:       #ebebf0;
+  --color-label-2:     rgba(235, 235, 245, 0.60);
+  --color-label-3:     rgba(235, 235, 245, 0.30);
 }
+html.dark body { color-scheme: dark; color: #f2f2f7; }
 
-html.dark body {
-  color-scheme: dark;
-}
-
+/* Tailwind-class dark fixups for the classes pages reach for */
 html.dark .bg-white,
-html.dark .focus\:bg-white:focus {
-  background-color: #1e1e1e;
-}
-
-html.dark .text-forest-500 {
-  color: var(--color-forest-500);
-}
-
+html.dark .focus\:bg-white:focus { background-color: var(--color-warm-100); }
+html.dark .bg-gray-100 { background-color: var(--color-warm-200); }
+html.dark .text-gray-500 { color: var(--color-muted); }
 html.dark .text-red-500,
-html.dark .text-red-600 {
-  color: #ff6b6b;
-}
-
-html.dark .bg-red-50 {
-  background-color: #2a1a1a;
-}
-
-html.dark .bg-amber-50 {
-  background-color: #2a2410;
-}
-
-html.dark .border-amber-200 {
-  border-color: #5a4a20;
-}
-
-html.dark .text-amber-700 {
-  color: #dab040;
-}
-
-html.dark .border-black\/6 {
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-html.dark .border-black\/10 {
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-html.dark .shadow-sm {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-html.dark .border-forest-500\/7 {
-  border-color: rgba(122, 218, 160, 0.12);
-}
-
-html.dark .border-forest-500\/15 {
-  border-color: rgba(122, 218, 160, 0.18);
-}
-
-html.dark .border-forest-500\/10 {
-  border-color: rgba(122, 218, 160, 0.12);
-}
-
-html.dark .bg-forest-500 {
-  background-color: #1c3a2a;
-}
-
-html.dark .bg-forest-50 {
-  background-color: var(--color-forest-50);
-}
-
-html.dark .bg-gray-100 {
-  background-color: #2a2a2a;
-}
-
-html.dark .text-gray-500 {
-  color: #9a9a9e;
-}
-
-html.dark .bg-white\/10 {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-html.dark .bg-white\/15 {
-  background-color: rgba(255, 255, 255, 0.12);
-}
-
-html.dark input, html.dark textarea, html.dark select {
-  color: #e0e0e0;
-}
-
+html.dark .text-red-600 { color: #ff6b6b; }
+html.dark .bg-red-50 { background-color: #2a1a1a; }
+html.dark .bg-amber-50 { background-color: #2a2410; }
+html.dark .border-amber-200 { border-color: #5a4a20; }
+html.dark .text-amber-700 { color: #dab040; }
+html.dark .border-black\/6,
+html.dark .border-black\/10 { border-color: var(--color-separator); }
+html.dark .shadow-sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+html.dark .border-forest-500\/7,
+html.dark .border-forest-500\/10,
+html.dark .border-forest-500\/15 { border-color: rgba(255, 255, 255, 0.08); }
+html.dark .bg-forest-50 { background-color: var(--color-forest-50); }
+html.dark .bg-white\/10 { background-color: rgba(255, 255, 255, 0.10); }
+html.dark .bg-white\/15 { background-color: rgba(255, 255, 255, 0.15); }
+html.dark input, html.dark textarea, html.dark select { color: #f2f2f7; }
 html.dark input::placeholder,
-html.dark textarea::placeholder {
-  color: #6a6a6e;
-}
+html.dark textarea::placeholder { color: var(--color-label-3); }
+html.dark .border-transparent { border-color: transparent; }
+html.dark .focus\:border-forest-500:focus { border-color: var(--color-forest-500); }
 
-html.dark .border-transparent {
-  border-color: transparent;
-}
-
-html.dark .focus\:border-forest-500:focus {
-  border-color: var(--color-forest-500);
-}
-
-/* iOS safe areas — only left/right for landscape; top is handled per-header, bottom by TabBar */
+/* iOS safe areas */
 body {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
 
-/* Prevent iOS zoom on inputs */
 input, textarea, select {
   font-size: 16px;
+  letter-spacing: -0.005em;
 }
 
-/* Momentum scrolling on scroll containers */
 .scroll-container {
   -webkit-overflow-scrolling: touch;
   overflow-y: auto;
 }
 
-/* Disable text selection on UI chrome */
 .no-select {
   user-select: none;
   -webkit-user-select: none;
 }
 
-/* Tab bar — sits at the bottom of the page flex column (Home/Account/etc).
-   Pages root at h-lvh (full physical screen on iOS), so flex's last child
-   lands at the actual device bottom. We pad the bar's bottom by the safe
-   area so labels stay above the home indicator while the bar's frosted-
-   glass background fills through the safe area. */
+/* === Tab bar — frosted glass over the new neutral surface ================ */
 .tab-bar {
   padding-bottom: env(safe-area-inset-bottom);
-  background: rgba(249, 247, 244, 0.92);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  background: rgba(248, 248, 250, 0.85);
+  backdrop-filter: saturate(180%) blur(30px);
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
+  border-top: 0.5px solid var(--color-separator);
 }
 html.dark .tab-bar {
-  background: rgba(24, 24, 24, 0.85);
-  border-top-color: rgba(255, 255, 255, 0.08);
+  background: rgba(20, 20, 22, 0.85);
 }
 
-/* Toggle switch */
+/* === iOS-style toggle ==================================================== */
 .toggle-track {
-  width: 44px;
-  height: 26px;
-  border-radius: 13px;
-  background: #d4d0c8;
-  position: relative;
-  transition: background 0.2s;
-  cursor: pointer;
+  width: 44px; height: 26px; border-radius: 13px;
+  background: var(--color-fill-2);
+  position: relative; transition: background .2s; cursor: pointer;
 }
-.toggle-track.active {
-  background: #3d7a4f;
-}
-html.dark .toggle-track {
-  background: #333;
-}
-html.dark .toggle-track.active {
-  background: #7adaa0;
-}
+.toggle-track.active { background: var(--color-tint); }
 .toggle-knob {
-  width: 22px;
-  height: 22px;
-  border-radius: 11px;
-  background: white;
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  transition: transform 0.2s;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  width: 22px; height: 22px; border-radius: 11px; background: #fff;
+  position: absolute; top: 2px; left: 2px;
+  transition: transform .2s;
+  box-shadow: 0 2px 4px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.04);
 }
-.toggle-track.active .toggle-knob {
-  transform: translateX(18px);
+.toggle-track.active .toggle-knob { transform: translateX(18px); }
+
+/* ============================================================================
+   Apple-flavored utility classes — mirror the mockup atoms
+   ========================================================================== */
+
+/* Large title block */
+.lt-block { padding: 4px 18px 10px; }
+.lt-block h1 { font-size: 32px; font-weight: 700; letter-spacing: -.03em; line-height: 1.06; color: inherit; }
+.lt-block .sub { font-size: 14px; color: var(--color-label-2); margin-top: 4px; letter-spacing: -.005em; }
+
+/* Section header above grouped lists */
+.sh {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--color-label-2);
+  margin: 18px 6px 6px;
 }
 
-/* Page transitions — driven by browser View Transitions API. PageTransition.tsx
-   sets data-tx on <html> so the right pair of keyframes plays. The old and
-   new snapshots animate simultaneously, giving a real iOS-style swipe. */
+/* Grouped inset list container */
+.grp {
+  background: var(--color-warm-100);
+  border-radius: 14px;
+  overflow: hidden;
+}
+/* Slightly raised surface in dark — gives card edges a perceptible boundary
+   on top of the pure-black background so input cells don't feel painted-in. */
+html.dark .grp {
+  background: #1f1f22;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+}
 
+/* Row inside a .grp */
+.row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 14px; cursor: pointer;
+  position: relative; transition: background .15s;
+  color: inherit;
+}
+.row:hover { background: rgba(120, 120, 128, .06); }
+.row + .row::before {
+  content: ""; position: absolute;
+  top: 0; left: 50px; right: 0; height: .5px;
+  background: var(--color-separator);
+}
+/* Row icon tile */
+.row .ic, .ic-tile {
+  width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px;
+  background: var(--color-tint-soft);
+  color: var(--color-tint);
+}
+.ic-tile.tint { background: var(--color-tint); color: #fff; }
+.ic-tile.warn { background: rgba(217, 119, 87, .16); color: var(--color-warn); }
+.ic-tile.fill { background: var(--color-fill-2); color: var(--color-label); }
+.row .nm { flex: 1; min-width: 0; }
+.row .nm .t {
+  font-size: 15px; font-weight: 500; letter-spacing: -.005em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: inherit;
+}
+.row .nm .s {
+  font-size: 12px; color: var(--color-label-2); margin-top: 1px;
+  letter-spacing: -.003em;
+}
+.row .ac {
+  font-size: 14px; color: var(--color-label-2);
+  font-feature-settings: "tnum";
+}
+.row .chev {
+  width: 8px; height: 12px; flex-shrink: 0; color: var(--color-label-3);
+  display: inline-flex;
+}
+
+/* Circular checkbox */
+.cbx {
+  width: 22px; height: 22px; border-radius: 50%;
+  flex-shrink: 0;
+  border: 1.5px solid var(--color-label-3);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; background: transparent;
+  transition: all .25s cubic-bezier(.2, 1.4, .4, 1);
+}
+.cbx.on { background: var(--color-tint); border-color: var(--color-tint); }
+.cbx svg {
+  width: 12px; height: 12px; stroke: #fff; stroke-width: 2.6;
+  fill: none; stroke-linecap: round; stroke-linejoin: round;
+  opacity: 0; transform: scale(.4);
+  transition: all .25s cubic-bezier(.2, 1.4, .4, 1);
+}
+.cbx.on svg { opacity: 1; transform: scale(1); }
+.row.dn .nm .t { color: var(--color-label-2); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* Pill chip */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 980px;
+  background: var(--color-fill);
+  font-size: 13px; font-weight: 500; letter-spacing: -.005em;
+  cursor: pointer; transition: all .2s;
+  color: inherit; border: none;
+  font-family: inherit;
+}
+.chip:hover { transform: translateY(-1px); }
+.chip.on { background: var(--color-tint); color: #fff; }
+
+/* Primary CTA */
+.cta {
+  width: 100%; padding: 14px; border-radius: 12px; border: none; cursor: pointer;
+  font-family: var(--font-sans); font-weight: 600; font-size: 15px;
+  letter-spacing: -.005em;
+  background: var(--color-tint); color: #fff;
+  transition: transform .15s, opacity .15s;
+}
+.cta:active { transform: scale(.98); opacity: .9; }
+.cta:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Secondary / grey button */
+.gbtn {
+  width: 100%; padding: 14px; border-radius: 12px; cursor: pointer;
+  font-family: var(--font-sans); font-weight: 500; font-size: 15px;
+  letter-spacing: -.005em;
+  background: var(--color-fill); color: inherit; border: none;
+  transition: background .15s;
+}
+.gbtn:hover { background: var(--color-fill-2); }
+
+/* Field — labelled input cell living inside a .grp */
+.field {
+  background: transparent;
+  padding: 10px 14px;
+  display: flex; flex-direction: column;
+}
+.field label {
+  font-size: 10px; color: var(--color-label-2);
+  letter-spacing: .05em; font-weight: 500; text-transform: uppercase;
+}
+.field input, .field textarea, .field select {
+  border: none; outline: none; background: transparent;
+  font-family: var(--font-sans); font-size: 16px;
+  color: inherit; padding: 3px 0 0;
+  letter-spacing: -.005em; width: 100%;
+}
+.field input::placeholder,
+.field textarea::placeholder { color: var(--color-label-3); }
+
+/* Featured stat card */
+.feat {
+  background: var(--color-warm-100); border-radius: 14px;
+  padding: 14px 16px; position: relative; overflow: hidden;
+}
+.feat .lab {
+  font-size: 11px; font-weight: 500; color: var(--color-label-2);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.feat .big {
+  font-size: 32px; font-weight: 700; letter-spacing: -.03em; line-height: 1;
+  margin-top: 4px; font-feature-settings: "tnum";
+}
+.feat .delta {
+  font-size: 12px; color: var(--color-tint); font-weight: 500; margin-top: 4px;
+}
+
+/* Thin progress bar */
+.pbar {
+  height: 3px; background: var(--color-fill-2);
+  border-radius: 3px; overflow: hidden;
+}
+.pbar i {
+  display: block; height: 100%;
+  background: var(--color-tint); border-radius: 3px;
+  transition: width .3s cubic-bezier(.2,.7,.2,1);
+}
+
+/* Segmented control */
+.seg {
+  display: flex; background: var(--color-fill-2);
+  border-radius: 9px; padding: 2px;
+  font-size: 13px; font-weight: 500; letter-spacing: -.003em;
+}
+.seg button {
+  flex: 1; text-align: center; padding: 6px 10px;
+  background: transparent; border: none; cursor: pointer;
+  color: var(--color-label); border-radius: 7px;
+  font-family: inherit; font-size: inherit; font-weight: inherit;
+  transition: background .2s;
+}
+.seg button.on {
+  background: var(--color-warm-100);
+  color: inherit;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 0 0 .5px rgba(0,0,0,.04);
+}
+html.dark .seg button.on { background: #48484a; box-shadow: none; }
+
+/* Stock grid cell */
+.sgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.scell {
+  background: var(--color-warm-100); border-radius: 14px;
+  padding: 13px 14px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 6px;
+  position: relative;
+  transition: transform .25s cubic-bezier(.2,.7,.2,1);
+  color: inherit;
+}
+.scell:hover { transform: translateY(-2px); }
+.scell .em { font-size: 22px; }
+.scell .nm { font-size: 13px; font-weight: 500; letter-spacing: -.005em; line-height: 1.2; }
+.scell .qty { font-size: 20px; font-weight: 600; font-feature-settings: "tnum"; letter-spacing: -.015em; }
+.scell .qty small { font-size: 11px; font-weight: 500; color: var(--color-label-2); margin-left: 3px; }
+.scell.low::after {
+  content: ""; position: absolute; top: 12px; right: 12px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--color-warn);
+  box-shadow: 0 0 0 0 rgba(217,119,87,.4);
+  animation: stockd-pulse 1.8s ease-out infinite;
+}
+@keyframes stockd-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(217,119,87,.45); }
+  80%, 100% { box-shadow: 0 0 0 8px rgba(217,119,87,0); }
+}
+
+/* Floating action button */
+.fab {
+  width: 52px; height: 52px; border-radius: 50%;
+  background: var(--color-tint); color: #fff; border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 8px 20px -6px rgba(47, 107, 74, 0.42);
+  transition: transform .25s cubic-bezier(.4, 1.4, .4, 1);
+}
+.fab:active { transform: scale(.92); }
+.fab:hover { transform: scale(1.05); }
+
+/* Header round button */
+.hbtn {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--color-fill); border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  color: inherit;
+  transition: transform .25s, background .25s;
+}
+.hbtn:active { transform: scale(.92); }
+.hbtn:hover { background: var(--color-fill-2); }
+
+/* Inline pill search field */
+.search-pill {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; background: var(--color-fill);
+  border-radius: 10px; color: inherit;
+}
+.search-pill input {
+  flex: 1; background: transparent; border: none; outline: none;
+  font-family: var(--font-sans); font-size: 15px; color: inherit;
+  letter-spacing: -.005em;
+}
+.search-pill input::placeholder { color: var(--color-label-2); }
+
+/* Invite-code card */
+.inv {
+  background: var(--color-warm-100); border-radius: 14px;
+  padding: 20px 16px; text-align: center;
+}
+.inv .lbl {
+  font-size: 11px; font-weight: 500; color: var(--color-label-2);
+  letter-spacing: .04em; text-transform: uppercase;
+}
+.inv .code {
+  font-family: var(--font-mono); font-size: 26px; font-weight: 500;
+  letter-spacing: .14em; margin: 8px 0 4px;
+}
+.inv .hint { font-size: 12px; color: var(--color-label-2); }
+
+/* Receipt rows */
+.recp .ritem {
+  display: flex; justify-content: space-between;
+  font-size: 14px; padding: 8px 0;
+  border-bottom: .5px solid var(--color-separator);
+  font-feature-settings: "tnum"; letter-spacing: -.005em;
+}
+.recp .ritem b { font-weight: 500; }
+.recp .total {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-top: 12px; padding-top: 12px;
+  border-top: 1px solid currentColor;
+  font-feature-settings: "tnum";
+}
+.recp .total span { font-size: 12px; color: var(--color-label-2); }
+.recp .total b { font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
+
+/* Wordmark */
+.wordmark {
+  font-size: 48px; font-weight: 700; letter-spacing: -.03em; line-height: 1;
+}
+.wordmark span { color: var(--color-tint); }
+
+/* === Page transitions ==================================================== */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 280ms;
@@ -248,100 +478,51 @@ html.dark .toggle-track.active {
   animation-fill-mode: both;
   mix-blend-mode: normal;
 }
-
-/* Default (no data-tx) — instant fade so router redirects don't slide. */
 :root:not([data-tx]) ::view-transition-old(root),
-:root:not([data-tx]) ::view-transition-new(root) {
-  animation: none;
-}
-
-/* Tab → tab going right (e.g. Lists → Items): old slides out left, new in from right. */
+:root:not([data-tx]) ::view-transition-new(root) { animation: none; }
 :root[data-tx="right"] ::view-transition-old(root) { animation-name: tx-slide-out-left; }
 :root[data-tx="right"] ::view-transition-new(root) { animation-name: tx-slide-in-right; }
-
-/* Tab → tab going left. */
 :root[data-tx="left"] ::view-transition-old(root) { animation-name: tx-slide-out-right; }
 :root[data-tx="left"] ::view-transition-new(root) { animation-name: tx-slide-in-left; }
-
-/* Push (deeper) — small forward fade. */
 :root[data-tx="forward"] ::view-transition-old(root) { animation-name: tx-fade-out; }
 :root[data-tx="forward"] ::view-transition-new(root) { animation-name: tx-fade-in-up; }
-
-/* Pop (shallower) — small back fade. */
 :root[data-tx="back"] ::view-transition-old(root) { animation-name: tx-fade-out-down; }
 :root[data-tx="back"] ::view-transition-new(root) { animation-name: tx-fade-in; }
 
-@keyframes tx-slide-out-left {
-  to { transform: translateX(-30%); opacity: 0; }
-}
-@keyframes tx-slide-in-right {
-  from { transform: translateX(100%); }
-  to   { transform: translateX(0); }
-}
-@keyframes tx-slide-out-right {
-  to { transform: translateX(30%); opacity: 0; }
-}
-@keyframes tx-slide-in-left {
-  from { transform: translateX(-100%); }
-  to   { transform: translateX(0); }
-}
-@keyframes tx-fade-out {
-  to { opacity: 0; transform: translateY(-4px); }
-}
-@keyframes tx-fade-in-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes tx-fade-out-down {
-  to { opacity: 0; transform: translateY(4px); }
-}
-@keyframes tx-fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
+@keyframes tx-slide-out-left { to { transform: translateX(-30%); opacity: 0; } }
+@keyframes tx-slide-in-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes tx-slide-out-right { to { transform: translateX(30%); opacity: 0; } }
+@keyframes tx-slide-in-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes tx-fade-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes tx-fade-in-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes tx-fade-out-down { to { opacity: 0; transform: translateY(4px); } }
+@keyframes tx-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* Modal backdrop fade */
-.modal-backdrop {
-  animation: modalFadeIn 0.2s ease-out both;
-}
-
-/* Center modal — subtle scale + fade */
-.modal-panel {
+/* Modals */
+.modal-backdrop { animation: modalFadeIn 0.2s ease-out both; }
+.modal-panel    {
   animation: modalPanelIn 0.2s ease-out both;
+  /* Anchor the panel near the top so iOS keyboard appearing/disappearing
+     doesn't visually shift the panel. The flex parent uses align-items:center,
+     but we override per-panel via align-self + a fixed top margin. */
+  align-self: flex-start;
+  margin-top: max(15vh, env(safe-area-inset-top));
 }
+.modal-sheet    { animation: modalSheetIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) both; }
+@keyframes modalFadeIn  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modalPanelIn { from { transform: scale(0.97); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes modalSheetIn { from { transform: translateY(100%); } to { transform: translateY(0); } }
 
-/* Bottom sheet — slide up */
-.modal-sheet {
-  animation: modalSheetIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-
-@keyframes modalFadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-@keyframes modalPanelIn {
-  from { transform: scale(0.97); opacity: 0; }
-  to   { transform: scale(1); opacity: 1; }
-}
-
-@keyframes modalSheetIn {
-  from { transform: translateY(100%); }
-  to   { transform: translateY(0); }
-}
-
-/* Staggered list item entrance — subtle fade only */
-.stagger-in > * {
-  animation: staggerFade 0.25s ease-out both;
-}
+/* Staggered list entrance */
+.stagger-in > * { animation: staggerFade 0.25s ease-out both; }
 .stagger-in > *:nth-child(1)  { animation-delay: 0ms; }
 .stagger-in > *:nth-child(2)  { animation-delay: 25ms; }
 .stagger-in > *:nth-child(3)  { animation-delay: 50ms; }
 .stagger-in > *:nth-child(4)  { animation-delay: 75ms; }
 .stagger-in > *:nth-child(5)  { animation-delay: 100ms; }
 .stagger-in > *:nth-child(n+6) { animation-delay: 120ms; }
+@keyframes staggerFade { from { opacity: 0; } to { opacity: 1; } }
 
-@keyframes staggerFade {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

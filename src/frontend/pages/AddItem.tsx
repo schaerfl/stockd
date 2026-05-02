@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X, Search, Check } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../i18n/I18nContext';
+import { translateCategoryName } from '../lib/categoryNames';
 
 const CATEGORY_EMOJIS = [
   '🥦', '🍎', '🍖', '🧈', '🥐', '🧊',
@@ -24,10 +25,11 @@ export default function AddItem() {
 
   // New item form state
   const [name, setName] = useState('');
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState<string>('1');
   const [unit, setUnit] = useState('pcs');
   const [categoryId, setCategoryId] = useState<string | undefined>();
   const [note, setNote] = useState('');
+  const [formError, setFormError] = useState('');
 
   const [storeId, setStoreId] = useState<string | undefined>();
   const [price, setPrice] = useState(0);
@@ -122,10 +124,19 @@ export default function AddItem() {
   }
 
   function handleNewAdd() {
-    if (!name.trim()) return;
+    setFormError('');
+    if (!name.trim()) {
+      setFormError(t('addItem.errorName'));
+      return;
+    }
+    const qtyNum = Number(quantity);
+    if (!quantity.trim() || !Number.isFinite(qtyNum) || qtyNum < 1) {
+      setFormError(t('addItem.errorQty'));
+      return;
+    }
     addMutation.mutate({
       name: name.trim(),
-      quantity,
+      quantity: qtyNum,
       unit,
       category_id: categoryId,
       note: note || undefined,
@@ -134,7 +145,7 @@ export default function AddItem() {
     });
     // Reset for next item
     setName('');
-    setQuantity(1);
+    setQuantity('1');
     setUnit('pcs');
     setCategoryId(undefined);
     setNote('');
@@ -150,64 +161,53 @@ export default function AddItem() {
 
   return (
     <div className="flex flex-col h-lvh bg-warm-50">
-      <div className="flex items-center justify-between px-4 pb-2 bg-forest-500" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <button onClick={() => navigate(`/lists/${listId}`)} className="text-sm font-semibold text-white/70">{t('addItem.done')}</button>
-        <span className="text-base font-bold text-white">{t('addItem.title')}</span>
-        <div className="w-12" />
+      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <div className="flex items-center justify-between min-h-[38px]">
+          <button onClick={() => navigate(`/lists/${listId}`)} className="text-forest-500 text-[15px]">{t('addItem.done')}</button>
+          <span className="text-[15px] font-semibold">{t('addItem.title')}</span>
+          <div className="w-12" />
+        </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex bg-forest-500 px-4 pb-3 gap-2">
-        <button onClick={() => setMode('pick')}
-          className={`flex-1 py-2 rounded-xl text-[13px] font-bold transition-all
-            ${mode === 'pick' ? 'bg-white text-forest-500' : 'bg-white/15 text-white/70'}`}>
-          {t('addItem.tabExisting')}
-        </button>
-        <button onClick={() => setMode('new')}
-          className={`flex-1 py-2 rounded-xl text-[13px] font-bold transition-all
-            ${mode === 'new' ? 'bg-white text-forest-500' : 'bg-white/15 text-white/70'}`}>
-          {t('addItem.tabNew')}
-        </button>
+      <div className="px-3.5 pt-2 pb-2">
+        <div className="seg">
+          <button className={mode === 'pick' ? 'on' : ''} onClick={() => setMode('pick')}>{t('addItem.tabExisting')}</button>
+          <button className={mode === 'new' ? 'on' : ''} onClick={() => setMode('new')}>{t('addItem.tabNew')}</button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-6">
         {mode === 'pick' ? (
           <>
-            {/* Search bar */}
-            <div className="flex items-center gap-2 bg-warm-100 rounded-xl px-3.5 py-2.5 mt-3 mb-3">
-              <Search size={14} className="text-muted" />
-              <input type="text" placeholder={t('addItem.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)}
-                className="bg-transparent text-[15px] text-forest-500 placeholder:text-muted/50 outline-none flex-1" autoFocus />
-              {query && (
-                <button onClick={() => setQuery('')}><X size={14} className="text-muted" /></button>
-              )}
+            <div className="search-pill mt-3 mb-3">
+              <Search size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
+              <input type="text" placeholder={t('addItem.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+              {query && <button onClick={() => setQuery('')}><X size={14} className="text-muted" /></button>}
             </div>
 
             {/* Quick add confirmation */}
             {quickAddItem && (
-              <div className="bg-white rounded-2xl border border-forest-500/7 p-3.5 mb-3">
-                <p className="text-[13px] font-bold text-forest-500 mb-2">Add "{quickAddItem.name}"</p>
-                <div className="grid grid-cols-2 gap-2 mb-2.5">
-                  <div>
-                    <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.qty')}</label>
-                    <input type="number" value={quickQty} onChange={(e) => setQuickQty(Math.max(1, Number(e.target.value)))} min={1}
-                      className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+              <div className="grp mb-3">
+                <div className="px-4 pt-3 pb-1 text-[13px] font-medium">{t('addItem.addNamed', { name: quickAddItem.name })}</div>
+                <div className="flex">
+                  <div className="field flex-1">
+                    <label>{t('addItem.qty')}</label>
+                    <input type="number" value={quickQty} onChange={(e) => setQuickQty(Math.max(1, Number(e.target.value)))} min={1} />
                   </div>
-                  <div>
-                    <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.unit')}</label>
+                  <div className="w-px bg-[var(--color-separator)] my-3" />
+                  <div className="field flex-1">
+                    <label>{t('addItem.unit')}</label>
                     <select value={quickUnit} onChange={(e) => setQuickUnit(e.target.value)}
-                      className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
+                      className="bg-transparent border-none outline-none text-[15px] pt-0.5 font-sans">
                       {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </select>
                   </div>
                 </div>
-                <div className="flex gap-2">
-                  <button onClick={confirmQuickAdd} disabled={addMutation.isPending}
-                    className="flex-1 p-2.5 rounded-xl bg-forest-500 text-white text-[13px] font-bold disabled:opacity-50">
+                <div className="flex gap-2 px-3 pb-3 pt-1">
+                  <button onClick={confirmQuickAdd} disabled={addMutation.isPending} className="cta flex-1">
                     {addMutation.isPending ? t('addItem.adding') : t('addItem.addToList')}
                   </button>
-                  <button onClick={() => setQuickAddItem(null)}
-                    className="p-2.5 rounded-xl bg-warm-100 text-muted text-[13px] font-semibold">
+                  <button onClick={() => setQuickAddItem(null)} className="gbtn flex-1">
                     {t('addItem.cancel')}
                   </button>
                 </div>
@@ -217,40 +217,26 @@ export default function AddItem() {
             {/* Items list */}
             {filteredItems.length > 0 ? (
               <>
-                <p className="text-[11px] font-bold tracking-wider uppercase text-muted mb-2">
-                  {query ? t('addItem.results') : t('addItem.allItems')} · {filteredItems.length}
-                </p>
-                <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-                  {filteredItems.map((item, i) => {
+                <p className="sh">{query ? t('addItem.results') : t('addItem.allItems')} · {filteredItems.length}</p>
+                <div className="grp">
+                  {filteredItems.map((item) => {
                     const onList = currentItemNames.has(item.name.toLowerCase().trim());
                     const inStock = stockByName.get(item.name.toLowerCase().trim());
                     return (
                       <div key={item.name}
                         onClick={() => !onList && handleQuickAdd(item)}
-                        className={`flex items-center gap-3 py-2.5 ${!onList ? 'cursor-pointer' : 'opacity-50'}
-                          ${i < filteredItems.length - 1 ? 'border-b border-forest-500/7' : ''}`}>
-                        <div className="w-8 h-8 rounded-lg bg-forest-50 flex items-center justify-center text-sm">
-                          {item.category_emoji || '🛒'}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[15px] font-medium text-forest-500">{item.name}</span>
-                            {item.category_name && (
-                              <span className="text-xs text-muted">{item.category_name}</span>
-                            )}
-                          </div>
-                          {inStock && inStock.quantity > 0 && (
-                            <div className="text-[11px] text-forest-500/70 font-medium mt-0.5">
-                              {t('stock.inStock', { qty: String(inStock.quantity) })} {inStock.unit || 'pcs'}
-                            </div>
-                          )}
+                        className={`row ${onList ? 'opacity-60' : ''}`}>
+                        <div className="ic">{item.category_emoji || '🛒'}</div>
+                        <div className="nm">
+                          <div className="t">{item.name}</div>
+                          {item.category_name && <div className="s">{translateCategoryName(item.category_name, t)}{inStock && inStock.quantity > 0 ? ` · in stock ${inStock.quantity} ${inStock.unit || ''}` : ''}</div>}
                         </div>
                         {onList ? (
-                          <span className="flex items-center gap-1 text-forest-500 text-xs font-semibold">
+                          <span className="flex items-center gap-1 text-forest-500 text-[12px] font-medium">
                             <Check size={12} /> {t('addItem.onList')}
                           </span>
                         ) : (
-                          <span className="text-forest-500 text-[13px] font-bold shrink-0">{t('addItem.addButton')}</span>
+                          <span className="text-forest-500 text-[14px] shrink-0">{t('addItem.addButton')}</span>
                         )}
                       </div>
                     );
@@ -260,16 +246,14 @@ export default function AddItem() {
             ) : query ? (
               <div className="text-center py-8">
                 <p className="text-muted text-sm mb-3">{t('addItem.noResults', { query })}</p>
-                <button onClick={switchToNew}
-                  className="px-5 py-2.5 bg-forest-500 text-white rounded-xl font-bold text-sm">
+                <button onClick={switchToNew} className="cta max-w-[16rem] mx-auto">
                   {t('addItem.createAsNew', { query })}
                 </button>
               </div>
             ) : (
               <div className="text-center py-8">
                 <p className="text-muted text-sm mb-3">{t('addItem.noItems')}</p>
-                <button onClick={() => setMode('new')}
-                  className="px-5 py-2.5 bg-forest-500 text-white rounded-xl font-bold text-sm">
+                <button onClick={() => setMode('new')} className="cta max-w-[16rem] mx-auto">
                   {t('addItem.createNewItem')}
                 </button>
               </div>
@@ -278,91 +262,106 @@ export default function AddItem() {
         ) : (
           /* New item form */
           <>
-            <input type="text" placeholder={t('addItem.itemName')} value={name} onChange={(e) => setName(e.target.value)}
-              className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-lg font-bold text-forest-500 focus:border-forest-500 focus:bg-white outline-none mt-3 mb-3"
-              autoFocus />
-
-            <div className="grid grid-cols-2 gap-2.5 mb-3">
-              <div>
-                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.qty')}</label>
-                <input type="number" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} min={1}
-                  className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+            {formError && (
+              <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl mt-3">{formError}</div>
+            )}
+            <div className="grp mt-3 mb-4">
+              <div className="field">
+                <label>{t('addItem.itemName')}</label>
+                <input type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
               </div>
-              <div>
-                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.unit')}</label>
-                <select value={unit} onChange={(e) => setUnit(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
-                  {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                </select>
+              <div className="h-px bg-[var(--color-separator)] mx-3.5" />
+              <div className="flex">
+                <div className="field flex-1">
+                  <label>{t('addItem.qty')}</label>
+                  <input type="text" inputMode="numeric" pattern="[0-9]*" value={quantity}
+                    onChange={(e) => setQuantity(e.target.value.replace(/[^0-9]/g, ''))} />
+                </div>
+                <div className="w-px bg-[var(--color-separator)] my-3" />
+                <div className="field flex-1">
+                  <label>{t('addItem.unit')}</label>
+                  <select value={unit} onChange={(e) => setUnit(e.target.value)}
+                    className="bg-transparent border-none outline-none text-[15px] pt-0.5 font-sans">
+                    {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </div>
               </div>
             </div>
 
-            <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('addItem.category')}</label>
-            <div className="flex gap-1.5 flex-wrap mb-3">
+            <p className="sh">{t('addItem.category')}</p>
+            <div className="flex gap-2 flex-wrap mb-4">
               {categories.map((c) => (
                 <button key={c.id} onClick={() => setCategoryId(categoryId === c.id ? undefined : c.id)}
-                  className={`px-3 py-1.5 rounded-full text-[13px] font-semibold border-1.5 transition-all
-                    ${categoryId === c.id ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
-                  {c.emoji} {c.name}
+                  className={`chip ${categoryId === c.id ? 'on' : ''}`}>
+                  <span>{c.emoji}</span><span>{translateCategoryName(c.name, t)}</span>
                 </button>
               ))}
-              <button onClick={() => setShowNewCat(true)}
-                className="px-3 py-1.5 rounded-full text-[13px] font-semibold border-1.5 border-dashed border-forest-500/25 text-muted flex items-center gap-1">
+              <button onClick={() => setShowNewCat(true)} className="chip"
+                style={{ background: 'transparent', border: '1px dashed var(--color-label-3)', color: 'var(--color-label-2)' }}>
                 <Plus size={13} /> {t('addItem.newCategory')}
               </button>
             </div>
 
             {/* New category inline form */}
             {showNewCat && (
-              <div className="bg-white rounded-2xl border border-forest-500/7 p-3.5 mb-3">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold tracking-wider uppercase text-muted">{t('addItem.newCategoryForm')}</span>
+              <div className="grp mb-4">
+                <div className="flex items-center justify-between px-4 pt-3 pb-1">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-label-2)]">{t('addItem.newCategoryForm')}</span>
                   <button onClick={() => setShowNewCat(false)}><X size={16} className="text-muted" /></button>
                 </div>
-                <input type="text" placeholder={t('addItem.categoryName')} value={newCatName} onChange={(e) => setNewCatName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-sm focus:border-forest-500 focus:bg-white outline-none mb-2" />
-                <div className="flex gap-1.5 flex-wrap mb-2.5">
+                <div className="field" style={{ paddingTop: 4 }}>
+                  <label>{t('addItem.categoryName')}</label>
+                  <input type="text" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} />
+                </div>
+                <div className="h-px bg-[var(--color-separator)] mx-3.5" />
+                <div className="flex gap-1.5 flex-wrap p-3">
                   {CATEGORY_EMOJIS.map((e) => (
                     <button key={e} onClick={() => setNewCatEmoji(e)}
-                      className={`w-9 h-9 rounded-lg text-base flex items-center justify-center border-1.5 transition-all
-                        ${newCatEmoji === e ? 'bg-forest-500 border-forest-500' : 'bg-warm-50 border-transparent'}`}>
+                      className={`w-9 h-9 rounded-lg text-base flex items-center justify-center transition-all
+                        ${newCatEmoji === e ? 'bg-forest-500 text-white' : 'bg-[var(--color-fill)]'}`}>
                       {e}
                     </button>
                   ))}
                 </div>
-                {catError && <div className="text-red-500 text-xs mb-2">{catError}</div>}
-                <button onClick={() => createCatMutation.mutate()}
-                  disabled={!newCatName || createCatMutation.isPending}
-                  className="w-full p-2.5 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
-                  {createCatMutation.isPending ? t('addItem.creating') : t('addItem.createCategory')}
-                </button>
+                {catError && <div className="text-red-500 text-xs px-3 pb-2">{catError}</div>}
+                <div className="px-3 pb-3">
+                  <button onClick={() => createCatMutation.mutate()}
+                    disabled={!newCatName || createCatMutation.isPending} className="cta">
+                    {createCatMutation.isPending ? t('addItem.creating') : t('addItem.createCategory')}
+                  </button>
+                </div>
               </div>
             )}
 
             {/* Store & Price */}
-            <div className="grid grid-cols-2 gap-2.5 mb-3">
-              <div>
-                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.store')}</label>
-                <select value={storeId ?? ''} onChange={(e) => setStoreId(e.target.value || undefined)}
-                  className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
-                  <option value="">{t('addItem.noStore')}</option>
-                  {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.price')}</label>
-                <input type="number" value={price || ''} onChange={(e) => setPrice(Number(e.target.value))} min={0} step={0.01}
-                  placeholder="0.00"
-                  className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+            <div className="grp mb-4">
+              <div className="flex">
+                <div className="field flex-1">
+                  <label>{t('addItem.store')}</label>
+                  <select value={storeId ?? ''} onChange={(e) => setStoreId(e.target.value || undefined)}
+                    className="bg-transparent border-none outline-none text-[15px] pt-0.5 font-sans">
+                    <option value="">{t('addItem.noStore')}</option>
+                    {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+                <div className="w-px bg-[var(--color-separator)] my-3" />
+                <div className="field flex-1">
+                  <label>{t('addItem.price')}</label>
+                  <input type="number" value={price || ''} onChange={(e) => setPrice(Number(e.target.value))} min={0} step={0.01} placeholder="0.00" />
+                </div>
               </div>
             </div>
 
-            <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('addItem.note')}</label>
-            <textarea placeholder={t('addItem.notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)}
-              className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-sm focus:border-forest-500 focus:bg-white outline-none resize-none h-17 mb-3" />
+            <div className="grp mb-4">
+              <div className="field">
+                <label>{t('addItem.note')}</label>
+                <textarea value={note} onChange={(e) => setNote(e.target.value)}
+                  placeholder={t('addItem.notePlaceholder')}
+                  className="resize-none h-16" />
+              </div>
+            </div>
 
-            <button onClick={handleNewAdd} disabled={!name.trim() || addMutation.isPending}
-              className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
+            <button onClick={handleNewAdd} disabled={!name.trim() || addMutation.isPending} className="cta">
               {addMutation.isPending ? t('addItem.adding') : t('addItem.addToListButton')}
             </button>
           </>

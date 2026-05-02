@@ -38,21 +38,20 @@ export default function InviteLanding() {
   if (isLoading) {
     return (
       <div className="h-full bg-warm-50 flex items-center justify-center">
-        <div className="text-forest-500 font-bold text-xl">{t('invite.loading')}</div>
+        <div className="text-muted text-sm">{t('invite.loading')}</div>
       </div>
     );
   }
 
   if (isError || !invite) {
     return (
-      <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
+      <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
         <div className="w-full max-w-sm text-center">
-          <div className="text-4xl mb-4">😕</div>
-          <h1 className="text-2xl font-bold text-forest-500 mb-2">{t('invite.expiredTitle')}</h1>
+          <h1 className="wordmark mb-6">stock<span>'d</span></h1>
+          <div className="text-4xl mb-3">😕</div>
+          <h2 className="text-2xl font-semibold tracking-tight mb-2">{t('invite.expiredTitle')}</h2>
           <p className="text-muted text-sm mb-8">{t('invite.expiredMessage')}</p>
-          <Link to="/login" className="w-full block p-4 rounded-xl bg-forest-500 text-white font-bold text-base text-center">
-            {t('invite.goToLogin')}
-          </Link>
+          <Link to="/login" className="cta inline-block text-center">{t('invite.goToLogin')}</Link>
         </div>
       </div>
     );
@@ -61,44 +60,43 @@ export default function InviteLanding() {
   if (joined) {
     return (
       <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
-        <div className="text-4xl mb-4">🎉</div>
-        <h1 className="text-2xl font-bold text-forest-500 mb-2">{t('invite.welcomeTitle')}</h1>
+        <div className="text-4xl mb-3">🎉</div>
+        <h1 className="text-2xl font-semibold tracking-tight mb-2">{t('invite.welcomeTitle')}</h1>
         <p className="text-muted text-sm">{t('invite.joinedMessage', { name: invite.household_name })}</p>
       </div>
     );
   }
 
   return (
-    <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
-      <div className="w-full max-w-sm text-center">
-        <div className="text-4xl mb-3">🏠</div>
-        <h1 className="text-2xl font-bold text-forest-500 mb-1">{t('invite.invitedTitle')}</h1>
-        <p className="text-muted text-sm mb-6">{t('invite.joinMessage', { name: invite.household_name })}</p>
+    <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
+      <div className="w-full max-w-sm">
+        <div className="text-center mb-8">
+          <h1 className="wordmark">stock<span>'d</span></h1>
+          <p className="text-muted text-sm mt-3">{t('invite.invitedTitle')}</p>
+        </div>
 
-        <div className="bg-white rounded-2xl border border-black/6 p-5 mb-6">
-          <p className="text-[11px] font-bold tracking-wider uppercase text-muted mb-2">{t('invite.inviteCodeLabel')}</p>
-          <p className="text-2xl font-bold text-forest-500 font-mono tracking-[6px]">{invite.invite_code}</p>
+        <div className="inv mb-6">
+          <div className="lbl">{t('invite.inviteCodeLabel')}</div>
+          <div className="code">{invite.invite_code}</div>
+          <div className="hint">{t('invite.joinMessage', { name: invite.household_name })}</div>
         </div>
 
         {error && <div className="text-red-500 text-sm bg-red-50 p-3 rounded-xl mb-3">{error}</div>}
 
         {isAuthenticated ? (
           user?.household_id ? (
-            <p className="text-muted text-sm">{t('invite.alreadyHousehold')}</p>
+            <p className="text-muted text-sm text-center">{t('invite.alreadyHousehold')}</p>
           ) : (
-            <button onClick={handleJoin} disabled={joining}
-              className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base disabled:opacity-50">
+            <button onClick={handleJoin} disabled={joining} className="cta">
               {joining ? t('invite.joining') : t('invite.joinButton', { name: invite.household_name })}
             </button>
           )
         ) : (
-          <div className="space-y-3">
-            <Link to={`/register?invite=${token}`}
-              className="w-full block p-4 rounded-xl bg-forest-500 text-white font-bold text-base text-center">
+          <div className="space-y-2.5">
+            <Link to={`/register?invite=${token}`} className="cta inline-block text-center">
               {t('invite.createAndJoin')}
             </Link>
-            <Link to={`/login?invite=${token}`}
-              className="w-full block p-4 rounded-xl bg-white border border-forest-500/15 text-forest-500 font-bold text-base text-center">
+            <Link to={`/login?invite=${token}`} className="gbtn inline-block text-center">
               {t('invite.signInAndJoin')}
             </Link>
           </div>

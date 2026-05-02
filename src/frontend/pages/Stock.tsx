@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Minus, Plus, X } from 'lucide-react';
+import { Minus, Plus, X, Search as SearchIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import { useI18n } from '../i18n/I18nContext';
+import { translateCategoryName } from '../lib/categoryNames';
 
 type StockItem = {
   id: string;
@@ -16,10 +17,13 @@ type StockItem = {
   category_emoji: string | null;
 };
 
+const LOW_THRESHOLD = 1;
+
 export default function Stock() {
   const qc = useQueryClient();
   const { t } = useI18n();
   const [search, setSearch] = useState('');
+  const [view, setView] = useState<'grid' | 'list' | 'category'>('grid');
   const [showAdd, setShowAdd] = useState(false);
   const [addTab, setAddTab] = useState<'existing' | 'new'>('existing');
   const [existingSearch, setExistingSearch] = useState('');
@@ -30,24 +34,12 @@ export default function Stock() {
   const [editingQty, setEditingQty] = useState<string | null>(null);
   const [editQtyVal, setEditQtyVal] = useState('');
 
-  const { data: stockItems = [], isLoading } = useQuery({
-    queryKey: ['stock'],
-    queryFn: api.getStock,
-  });
-
-  const { data: categories = [] } = useQuery({
-    queryKey: ['categories'],
-    queryFn: api.getCategories,
-  });
-
-  const { data: historyItems = [] } = useQuery({
-    queryKey: ['searchItems', ''],
-    queryFn: () => api.searchItems({}),
-  });
+  const { data: stockItems = [], isLoading } = useQuery({ queryKey: ['stock'], queryFn: api.getStock });
+  const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories });
+  const { data: historyItems = [] } = useQuery({ queryKey: ['searchItems', ''], queryFn: () => api.searchItems({}) });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, quantity }: { id: string; quantity: number }) =>
-      api.updateStock(id, { quantity }),
+    mutationFn: ({ id, quantity }: { id: string; quantity: number }) => api.updateStock(id, { quantity }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['stock'] }); },
   });
 
@@ -60,42 +52,33 @@ export default function Stock() {
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['stock'] });
-      setShowAdd(false);
-      setNewName('');
-      setNewQty('1');
-      setNewUnit('');
-      setNewCategoryId(null);
+      setShowAdd(false); setNewName(''); setNewQty('1'); setNewUnit(''); setNewCategoryId(null);
     },
   });
 
   const addExistingMutation = useMutation({
-    mutationFn: (item: { name: string; category_id?: string }) => api.addStock({
-      name: item.name,
-      quantity: 1,
-      category_id: item.category_id,
-    }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['stock'] });
-    },
+    mutationFn: (item: { name: string; category_id?: string }) =>
+      api.addStock({ name: item.name, quantity: 1, category_id: item.category_id }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['stock'] }),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteStock(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['stock'] }); },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['stock'] }),
   });
 
   function commitQtyEdit(item: StockItem) {
     const val = Math.max(0, Number(editQtyVal) || 0);
-    if (val !== item.quantity) {
-      updateMutation.mutate({ id: item.id, quantity: val });
-    }
+    if (val !== item.quantity) updateMutation.mutate({ id: item.id, quantity: val });
     setEditingQty(null);
   }
 
-  // Filter and group by category
   const filtered = search
     ? stockItems.filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
     : stockItems;
+
+  const lowItems = filtered.filter((s) => s.quantity <= LOW_THRESHOLD);
+  const wellItems = filtered.filter((s) => s.quantity > LOW_THRESHOLD);
 
   const grouped: Record<string, { category: { id: string; name: string; emoji: string }; items: StockItem[] }> = {};
   for (const item of filtered) {
@@ -109,69 +92,152 @@ export default function Stock() {
     grouped[catKey].items.push(item);
   }
 
-  return (
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-between mb-2.5">
-          <h1 className="text-xl font-bold text-white">{t('stock.title')}</h1>
-          <button onClick={() => setShowAdd(true)}
-            className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-            <Plus size={15} className="text-white" strokeWidth={2.5} />
-          </button>
+  function StockCell({ item, low }: { item: StockItem; low: boolean }) {
+    return (
+      <div className={`scell ${low ? 'low' : ''}`} onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}>
+        <span className="em">{item.category_emoji || '🛒'}</span>
+        <div className="nm">{item.name}</div>
+        {editingQty === item.id ? (
+          <input
+            type="number"
+            value={editQtyVal}
+            onChange={(e) => setEditQtyVal(e.target.value)}
+            onBlur={() => commitQtyEdit(item)}
+            onKeyDown={(e) => { if (e.key === 'Enter') commitQtyEdit(item); }}
+            className="qty bg-[var(--color-fill)] rounded-md px-1 outline-none"
+            style={{ width: '4rem' }}
+            autoFocus
+            onClick={(e) => e.stopPropagation()}
+          />
+        ) : (
+          <div className="qty">{item.quantity}<small>{item.unit || 'pcs'}</small></div>
+        )}
+      </div>
+    );
+  }
+
+  function StockRow({ item }: { item: StockItem }) {
+    return (
+      <SwipeToDelete onDelete={() => deleteMutation.mutate(item.id)}>
+        <div className="row">
+          <div className="ic">{item.category_emoji || '🛒'}</div>
+          <div className="nm"><div className="t">{item.name}</div></div>
+          <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => updateMutation.mutate({ id: item.id, quantity: Math.max(0, item.quantity - 1) })}
+              className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
+              <Minus size={11} strokeWidth={2.2} />
+            </button>
+            {editingQty === item.id ? (
+              <input
+                type="number" value={editQtyVal}
+                onChange={(e) => setEditQtyVal(e.target.value)}
+                onBlur={() => commitQtyEdit(item)}
+                onKeyDown={(e) => { if (e.key === 'Enter') commitQtyEdit(item); }}
+                className="w-10 text-center text-[14px] font-medium text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 outline-none"
+                autoFocus
+              />
+            ) : (
+              <button onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
+                className="min-w-[1.5rem] text-center text-[14px] font-medium text-[var(--color-label)] py-0.5"
+                style={{ fontFeatureSettings: '"tnum"' }}>
+                {item.quantity}
+              </button>
+            )}
+            <button onClick={() => updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 })}
+              className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
+              <Plus size={11} strokeWidth={2.2} />
+            </button>
+            <span className="text-[12px] text-[var(--color-label-2)] ml-1 min-w-[2rem]">{item.unit || 'pcs'}</span>
+          </div>
         </div>
-        <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3.5 py-2.5">
-          <input type="text" placeholder={t('stock.searchPlaceholder')} value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="bg-transparent text-[15px] text-white placeholder:text-white/35 outline-none flex-1" />
+      </SwipeToDelete>
+    );
+  }
+
+  return (
+    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
+      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <div className="flex items-center justify-end min-h-[38px]">
+          <button onClick={() => setShowAdd(true)} className="hbtn">
+            <Plus size={15} strokeWidth={2} />
+          </button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3">
-        {isLoading && <div className="text-center text-muted py-8">{t('common.loading')}</div>}
+      <div className="lt-block">
+        <h1>{t('stock.title')}</h1>
+        <p className="sub">
+          {t(stockItems.length === 1 ? 'stock.itemCount' : 'stock.itemsCount', { count: String(stockItems.length) })}
+          {lowItems.length > 0 ? ` · ${t('stock.runningLowSummary', { count: String(lowItems.length) })}` : ''}
+        </p>
+      </div>
 
-        {Object.values(grouped).map((group) => (
+      <div className="px-3.5">
+        <div className="search-pill mb-3">
+          <SearchIcon size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
+          <input type="text" placeholder={t('stock.searchPlaceholder')} value={search}
+            onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="seg mb-2">
+          <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')}>{t('stock.viewGrid')}</button>
+          <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>{t('stock.viewList')}</button>
+          <button className={view === 'category' ? 'on' : ''} onClick={() => setView('category')}>{t('stock.viewByCategory')}</button>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32 scroll-container">
+        {isLoading && <div className="text-center text-muted py-8 text-sm">{t('common.loading')}</div>}
+
+        {/* Grid view */}
+        {view === 'grid' && (
+          <>
+            {lowItems.length > 0 && (
+              <>
+                <p className="sh">{t('stock.runningLow')}</p>
+                <div className="sgrid mb-2">
+                  {lowItems.map((item) => <StockCell key={item.id} item={item} low />)}
+                </div>
+              </>
+            )}
+            {wellItems.length > 0 && (
+              <>
+                <p className="sh">{t('stock.wellStocked')}</p>
+                <div className="sgrid">
+                  {wellItems.map((item) => <StockCell key={item.id} item={item} low={false} />)}
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* List view */}
+        {view === 'list' && filtered.length > 0 && (
+          <>
+            {lowItems.length > 0 && (
+              <>
+                <p className="sh">{t('stock.runningLow')}</p>
+                <div className="grp mb-3">
+                  {lowItems.map((item) => <StockRow key={item.id} item={item} />)}
+                </div>
+              </>
+            )}
+            {wellItems.length > 0 && (
+              <>
+                <p className="sh">{t('stock.wellStocked')}</p>
+                <div className="grp">
+                  {wellItems.map((item) => <StockRow key={item.id} item={item} />)}
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* Category view */}
+        {view === 'category' && Object.values(grouped).map((group) => (
           <div key={group.category.id}>
-            <p className="text-[11px] font-bold tracking-wider uppercase text-forest-500 mt-3.5 mb-1.5">
-              {group.category.emoji} {group.category.name}
-            </p>
-            <div className="bg-white rounded-2xl border border-forest-500/7 overflow-hidden">
-              {group.items.map((item, i) => (
-                <SwipeToDelete key={item.id} onDelete={() => deleteMutation.mutate(item.id)}>
-                  <div className={`flex items-center gap-3 px-3.5 py-3 ${i < group.items.length - 1 ? 'border-b border-forest-500/7' : ''}`}>
-                    <span className="flex-1 text-[15px] text-forest-500">{item.name}</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => updateMutation.mutate({ id: item.id, quantity: Math.max(0, item.quantity - 1) })}
-                        className="w-7 h-7 rounded-lg bg-warm-100 flex items-center justify-center">
-                        <Minus size={12} className="text-forest-500" />
-                      </button>
-                      {editingQty === item.id ? (
-                        <input
-                          type="number"
-                          value={editQtyVal}
-                          onChange={(e) => setEditQtyVal(e.target.value)}
-                          onBlur={() => commitQtyEdit(item)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') commitQtyEdit(item); }}
-                          className="w-12 text-center text-[15px] font-semibold text-forest-500 bg-warm-50 rounded-lg py-0.5 outline-none border border-forest-500/20"
-                          autoFocus
-                        />
-                      ) : (
-                        <button
-                          onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
-                          className="w-12 text-center text-[15px] font-semibold text-forest-500 py-0.5">
-                          {item.quantity}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 })}
-                        className="w-7 h-7 rounded-lg bg-forest-50 flex items-center justify-center">
-                        <Plus size={12} className="text-forest-500" />
-                      </button>
-                      <span className="text-xs text-muted w-8">{item.unit || 'pcs'}</span>
-                    </div>
-                  </div>
-                </SwipeToDelete>
-              ))}
+            <p className="sh">{group.category.emoji} {translateCategoryName(group.category.name, t)}</p>
+            <div className="grp">
+              {group.items.map((item) => <StockRow key={item.id} item={item} />)}
             </div>
           </div>
         ))}
@@ -179,45 +245,45 @@ export default function Stock() {
         {!isLoading && filtered.length === 0 && !showAdd && (
           <div className="text-center py-12">
             <p className="text-muted text-sm">{t('stock.empty')}</p>
-            <p className="text-muted text-xs mt-1">{t('stock.emptyHint')}</p>
-            <button onClick={() => setShowAdd(true)}
-              className="mt-3 px-5 py-2.5 bg-forest-500 text-white rounded-xl font-bold text-sm">
+            <p className="text-[var(--color-label-3)] text-xs mt-1 mb-4">{t('stock.emptyHint')}</p>
+            <button onClick={() => setShowAdd(true)} className="cta max-w-[16rem] mx-auto">
               {t('stock.addManual')}
             </button>
           </div>
         )}
       </div>
 
+      <button onClick={() => setShowAdd(true)} className="fab absolute right-4"
+        style={{ bottom: 'calc(74px + env(safe-area-inset-bottom) + 12px)' }}>
+        <Plus size={20} strokeWidth={2.2} />
+      </button>
+
       {/* Add stock modal */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[80vh] flex flex-col modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop"
+          onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}>
+          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[80vh] flex flex-col modal-sheet"
+            onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-bold text-forest-500">{t('stock.addTitle')}</h3>
+              <h3 className="text-lg font-semibold text-forest-500">{t('stock.addTitle')}</h3>
               <button onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}>
                 <X size={20} className="text-muted" />
               </button>
             </div>
 
-            {/* Tabs */}
-            <div className="flex gap-1 bg-warm-50 rounded-xl p-1 mb-3">
-              <button onClick={() => setAddTab('existing')}
-                className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${addTab === 'existing' ? 'bg-white text-forest-500 shadow-sm' : 'text-muted'}`}>
-                {t('stock.tabExisting')}
-              </button>
-              <button onClick={() => setAddTab('new')}
-                className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${addTab === 'new' ? 'bg-white text-forest-500 shadow-sm' : 'text-muted'}`}>
-                {t('stock.tabNew')}
-              </button>
+            <div className="seg mb-3">
+              <button className={addTab === 'existing' ? 'on' : ''} onClick={() => setAddTab('existing')}>{t('stock.tabExisting')}</button>
+              <button className={addTab === 'new' ? 'on' : ''} onClick={() => setAddTab('new')}>{t('stock.tabNew')}</button>
             </div>
 
             {addTab === 'existing' ? (
               <div className="flex-1 overflow-y-auto min-h-0">
-                <input type="text" value={existingSearch} onChange={(e) => setExistingSearch(e.target.value)}
-                  placeholder={t('stock.searchExisting')}
-                  autoFocus
-                  className="w-full px-3 py-2.5 rounded-xl bg-warm-50 border border-forest-500/10 text-[15px] text-forest-500 mb-2" />
-                <div className="space-y-0.5">
+                <div className="search-pill mb-2">
+                  <SearchIcon size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
+                  <input type="text" value={existingSearch} onChange={(e) => setExistingSearch(e.target.value)}
+                    placeholder={t('stock.searchExisting')} autoFocus />
+                </div>
+                <div className="grp">
                   {(() => {
                     const stockNames = new Set(stockItems.map((s) => s.name.toLowerCase()));
                     const available = historyItems.filter((item) => {
@@ -226,49 +292,52 @@ export default function Stock() {
                       return true;
                     });
                     return available.length > 0 ? available.map((item) => (
-                      <button key={item.name} onClick={() => addExistingMutation.mutate({ name: item.name, category_id: item.category_id ?? undefined })}
-                        disabled={addExistingMutation.isPending}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-warm-50 transition-colors text-left">
-                        <span className="text-base">{item.category_emoji || '🛒'}</span>
-                        <span className="flex-1 text-[15px] text-forest-500">{item.name}</span>
-                        <Plus size={14} className="text-forest-500/40" />
-                      </button>
+                      <div key={item.name} className="row" onClick={() => addExistingMutation.mutate({ name: item.name, category_id: item.category_id ?? undefined })}>
+                        <div className="ic">{item.category_emoji || '🛒'}</div>
+                        <div className="nm"><div className="t">{item.name}</div></div>
+                        <Plus size={14} className="text-forest-500" />
+                      </div>
                     )) : (
-                      <p className="text-center text-muted text-sm py-6">{t('stock.noExisting')}</p>
+                      <p className="text-center text-muted text-sm py-6 px-4">{t('stock.noExisting')}</p>
                     );
                   })()}
                 </div>
               </div>
             ) : (
               <div className="space-y-3">
-                <input type="text" value={newName} onChange={(e) => setNewName(e.target.value)}
-                  placeholder={t('stock.namePlaceholder')}
-                  autoFocus
-                  className="w-full px-3 py-2.5 rounded-xl bg-warm-50 border border-forest-500/10 text-[15px] text-forest-500" />
-                <div className="flex gap-2">
-                  <input type="number" value={newQty} onChange={(e) => setNewQty(e.target.value)}
-                    min={1} className="w-20 px-3 py-2.5 rounded-xl bg-warm-50 border border-forest-500/10 text-[15px] text-forest-500" />
-                  <input type="text" value={newUnit} onChange={(e) => setNewUnit(e.target.value)}
-                    placeholder={t('stock.unitPlaceholder')}
-                    className="flex-1 px-3 py-2.5 rounded-xl bg-warm-50 border border-forest-500/10 text-[15px] text-forest-500" />
+                <div className="grp">
+                  <div className="field">
+                    <label>{t('stock.namePlaceholder')}</label>
+                    <input type="text" value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
+                  </div>
+                  <div className="h-px bg-[var(--color-separator)] mx-3.5" />
+                  <div className="flex">
+                    <div className="field flex-1">
+                      <label>{t('addItem.qty')}</label>
+                      <input type="number" value={newQty} onChange={(e) => setNewQty(e.target.value)} min={1} />
+                    </div>
+                    <div className="w-px bg-[var(--color-separator)] my-3" />
+                    <div className="field flex-1">
+                      <label>{t('addItem.unit')}</label>
+                      <input type="text" value={newUnit} onChange={(e) => setNewUnit(e.target.value)} placeholder={t('stock.unitPlaceholder')} />
+                    </div>
+                  </div>
                 </div>
+
                 {categories.length > 0 && (
                   <div>
-                    <label className="text-xs font-semibold text-muted block mb-1.5">{t('stock.category')}</label>
-                    <div className="flex gap-1.5 flex-wrap">
+                    <p className="sh m-0 mb-2">{t('stock.category')}</p>
+                    <div className="flex gap-2 flex-wrap">
                       {categories.map((c) => (
                         <button key={c.id} onClick={() => setNewCategoryId(newCategoryId === c.id ? null : c.id)}
-                          className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-all
-                            ${newCategoryId === c.id ? 'bg-forest-500 text-white' : 'bg-warm-50 text-forest-500 border border-forest-500/10'}`}>
-                          {c.emoji} {c.name}
+                          className={`chip ${newCategoryId === c.id ? 'on' : ''}`}>
+                          <span>{c.emoji}</span><span>{translateCategoryName(c.name, t)}</span>
                         </button>
                       ))}
                     </div>
                   </div>
                 )}
-                <button onClick={() => addMutation.mutate()}
-                  disabled={!newName.trim() || addMutation.isPending}
-                  className="w-full py-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
+                <button onClick={() => addMutation.mutate()} disabled={!newName.trim() || addMutation.isPending} className="cta">
                   {t('stock.addButton')}
                 </button>
               </div>

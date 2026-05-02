@@ -6,6 +6,7 @@ import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import ViewTransition from '../components/ViewTransition';
 import { useI18n } from '../i18n/I18nContext';
+import { translateCategoryName } from '../lib/categoryNames';
 
 const CATEGORY_EMOJIS = [
   '🥦', '🍎', '🍖', '🧈', '🥐', '🧊',
@@ -319,7 +320,7 @@ export default function SearchPage() {
               <button key={c.id} onClick={() => setEditCategoryId(editCategoryId === c.id ? null : c.id)}
                 className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
                   ${editCategoryId === c.id ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
-                {c.emoji} {c.name}
+                {c.emoji} {translateCategoryName(c.name, t)}
               </button>
             ))}
           </div>
@@ -440,26 +441,27 @@ export default function SearchPage() {
     return (
       <ViewTransition viewKey={selectedCategory.id}>
       <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-          <div className="flex items-center justify-between mb-2">
+      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+          <div className="flex items-center justify-between min-h-[38px]">
             <button onClick={() => { setSelectedCategory(null); setShowNewItemForm(false); setNewItemName(''); }}
-              className="flex items-center gap-1 text-white/80 text-sm font-bold">
-              <ChevronLeft size={14} /> {t('search.items')}
+              className="flex items-center gap-0.5 text-forest-500 text-[15px]">
+              <ChevronLeft size={18} strokeWidth={2.2} /> {t('search.items')}
             </button>
-            <div className="flex gap-2">
+            <div className="flex gap-1.5">
               <button onClick={() => { setEditingCat(selectedCategory); setEditCatName(selectedCategory.name); setEditCatEmoji(selectedCategory.emoji); }}
-                className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-                <Pencil size={14} className="text-white/70" />
+                className="hbtn">
+                <Pencil size={14} strokeWidth={1.7} />
               </button>
-              <button onClick={() => setShowNewItemForm(true)}
-                className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-                <Plus size={15} className="text-white" strokeWidth={2.5} />
+              <button onClick={() => setShowNewItemForm(true)} className="hbtn">
+                <Plus size={15} strokeWidth={2} />
               </button>
             </div>
           </div>
+        </div>
+        <div className="lt-block">
           <div className="flex items-center gap-3">
-            <span className="text-3xl">{selectedCategory.emoji}</span>
-            <h1 className="text-xl font-bold text-white">{selectedCategory.name}</h1>
+            <span className="text-4xl">{selectedCategory.emoji}</span>
+            <h1>{translateCategoryName(selectedCategory.name, t)}</h1>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3">
@@ -467,7 +469,7 @@ export default function SearchPage() {
           {showNewItemForm && (
             <div className="bg-white rounded-2xl border border-forest-500/7 p-3 mt-3 mb-2">
               <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">
-                {t('search.newItemFor', { category: selectedCategory.name })}
+                {t('search.newItemFor', { category: translateCategoryName(selectedCategory.name, t) })}
               </label>
               <input type="text" placeholder={t('search.itemNamePlaceholder')} value={newItemName}
                 onChange={(e) => setNewItemName(e.target.value)}
@@ -522,9 +524,7 @@ export default function SearchPage() {
 
           {categoryItems.length > 0 ? (
             <>
-              <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">
-                {t('search.items')} · {categoryItems.length}
-              </p>
+              <p className="sh">{t('search.items')} · {categoryItems.length}</p>
               <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
                 {categoryItems.map((item, i) => (
                   <div key={item.name}
@@ -563,28 +563,28 @@ export default function SearchPage() {
   return (
     <ViewTransition viewKey="root">
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      {/* Header */}
-      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-between mb-2.5">
-          <h1 className="text-xl font-bold text-white">{t('search.title')}</h1>
-          <button onClick={() => setShowNewCat(true)}
-            className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-            <Plus size={15} className="text-white" strokeWidth={2.5} />
+      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <div className="flex items-center justify-end min-h-[38px]">
+          <button onClick={() => setShowNewCat(true)} className="hbtn">
+            <Plus size={15} strokeWidth={2} />
           </button>
         </div>
-        <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3.5 py-2.5">
-          <SearchIcon size={14} className="text-white/40" />
-          <input type="text" placeholder={t('search.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)}
-            className="bg-transparent text-[15px] text-white placeholder:text-white/35 outline-none flex-1" />
+      </div>
+      <div className="lt-block">
+        <h1>{t('search.title')}</h1>
+        <p className="sub">{t('search.catalogCount', { count: allItems.length })}</p>
+      </div>
+      <div className="px-3.5 pb-2">
+        <div className="search-pill">
+          <SearchIcon size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
+          <input type="text" placeholder={t('search.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3">
+      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3 scroll-container">
         {query.length > 0 && searchResults.length > 0 ? (
           <>
-            <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">
-              {t('search.results')} · {searchResults.length}
-            </p>
+            <p className="sh">{t('search.results')} · {searchResults.length}</p>
             <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
               {searchResults.map((item, i) => (
                 <div key={item.name}
@@ -639,13 +639,12 @@ export default function SearchPage() {
             {/* Category grid */}
             {categories.length > 0 && (
               <>
-                <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-3 mb-2">{t('search.categories')}</p>
-                <div className="grid grid-cols-2 gap-2 stagger-in">
+                <p className="sh">{t('search.categories')}</p>
+                <div className="sgrid stagger-in">
                   {categories.map((cat) => (
-                    <div key={cat.id} onClick={() => setSelectedCategory(cat)}
-                      className="bg-white rounded-2xl border border-black/10 p-3.5 text-center cursor-pointer active:scale-95 transition-transform shadow-sm">
-                      <div className="text-2xl mb-1">{cat.emoji}</div>
-                      <div className="text-[13px] font-semibold text-forest-500">{cat.name}</div>
+                    <div key={cat.id} onClick={() => setSelectedCategory(cat)} className="scell">
+                      <span className="em">{cat.emoji}</span>
+                      <div className="nm">{translateCategoryName(cat.name, t)}</div>
                     </div>
                   ))}
                 </div>
@@ -655,9 +654,7 @@ export default function SearchPage() {
             {/* All Items */}
             {allItems.length > 0 && (
               <>
-                <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-4 mb-2">
-                  {t('search.allItems')} · {allItems.length}
-                </p>
+                <p className="sh">{t('search.allItems')} · {allItems.length}</p>
                 <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
                   {allItems.map((item, i) => (
                     <div key={item.name}

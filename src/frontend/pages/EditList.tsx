@@ -20,18 +20,17 @@ export default function EditList() {
 
   const { data: lists = [] } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
   const list = lists.find((l) => l.id === id);
-
   const { data: stores = [] } = useQuery({ queryKey: ['stores'], queryFn: api.getStores });
 
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🛒');
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [selectedStoreIds, setSelectedStoreIds] = useState<string[]>([]);
   const [showNewStore, setShowNewStore] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
   const [storeError, setStoreError] = useState('');
   const [initialized, setInitialized] = useState(false);
 
-  // Populate form when list data loads
   useEffect(() => {
     if (list && !initialized) {
       setName(list.name);
@@ -46,21 +45,13 @@ export default function EditList() {
     onSuccess: (store) => {
       qc.invalidateQueries({ queryKey: ['stores'] });
       setSelectedStoreIds((prev) => [...prev, store.id]);
-      setNewStoreName('');
-      setShowNewStore(false);
-      setStoreError('');
+      setNewStoreName(''); setShowNewStore(false); setStoreError('');
     },
-    onError: (err: any) => {
-      setStoreError(err?.error || 'Failed to create store');
-    },
+    onError: (err: any) => setStoreError(err?.error || 'Failed to create store'),
   });
 
   const updateMutation = useMutation({
-    mutationFn: () => api.updateList(id!, {
-      name,
-      emoji,
-      store_ids: selectedStoreIds,
-    }),
+    mutationFn: () => api.updateList(id!, { name, emoji, store_ids: selectedStoreIds }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['lists'] });
       navigate(`/lists/${id}`);
@@ -68,92 +59,90 @@ export default function EditList() {
   });
 
   function toggleStore(storeId: string) {
-    setSelectedStoreIds((prev) =>
-      prev.includes(storeId) ? prev.filter((sid) => sid !== storeId) : [...prev, storeId]
-    );
+    setSelectedStoreIds((prev) => prev.includes(storeId) ? prev.filter((sid) => sid !== storeId) : [...prev, storeId]);
   }
 
   return (
     <div className="flex flex-col h-lvh bg-warm-50">
-      {/* Nav */}
-      <div className="flex items-center justify-between px-4 pb-3 bg-forest-500" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <button onClick={() => navigate(-1)} className="text-sm font-semibold text-white/70">{t('editList.cancel')}</button>
-        <span className="text-base font-bold text-white">{t('editList.title')}</span>
-        <button onClick={() => updateMutation.mutate()} disabled={!name || updateMutation.isPending}
-          className="text-sm font-bold text-white/90 disabled:text-white/40">{t('editList.save')}</button>
+      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <div className="flex items-center justify-between min-h-[38px]">
+          <button onClick={() => navigate(-1)} className="text-forest-500 text-[15px]">{t('editList.cancel')}</button>
+          <span className="text-[15px] font-semibold">{t('editList.title')}</span>
+          <button onClick={() => updateMutation.mutate()} disabled={!name || updateMutation.isPending}
+            className="text-forest-500 text-[15px] font-semibold disabled:text-[var(--color-label-3)]">{t('editList.save')}</button>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-3 pb-6">
-        <div className="bg-white rounded-2xl border border-forest-500/7 p-3.5 mb-3">
-          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('editList.nameLabel')}</label>
-          <input type="text" placeholder={t('editList.namePlaceholder')} value={name} onChange={(e) => setName(e.target.value)}
-            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none mb-3.5" />
+      <div className="flex-1 overflow-y-auto px-3.5 pt-6 pb-6 scroll-container">
+        {/* Icon picker */}
+        <div className="flex flex-col items-center gap-3 mb-6">
+          <button onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+            className="w-[72px] h-[72px] rounded-[22px] bg-white flex items-center justify-center text-[36px] border border-[var(--color-separator)] shadow-sm">
+            {emoji}
+          </button>
+          <button onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="text-forest-500 text-[13px]">
+            {t('editList.iconLabel')}
+          </button>
+        </div>
 
-          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('editList.iconLabel')}</label>
-          <div className="flex gap-1.5 flex-wrap">
-            {EMOJIS.map((e) => (
-              <button key={e} onClick={() => setEmoji(e)}
-                className={`px-3.5 py-1.5 rounded-full text-sm font-semibold border-1.5 transition-all
-                  ${emoji === e ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
-                {e}
-              </button>
-            ))}
+        {showEmojiPicker && (
+          <div className="grp p-3 mb-4">
+            <div className="flex gap-1.5 flex-wrap">
+              {EMOJIS.map((e) => (
+                <button key={e} onClick={() => { setEmoji(e); setShowEmojiPicker(false); }}
+                  className={`w-9 h-9 rounded-lg text-base flex items-center justify-center transition-all
+                    ${emoji === e ? 'bg-forest-500 text-white' : 'bg-[var(--color-fill)]'}`}>
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="grp mb-6">
+          <div className="field">
+            <label>{t('editList.nameLabel')}</label>
+            <input type="text" placeholder={t('editList.namePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
         </div>
 
-        {/* Stores (multi-select) */}
-        <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-4 mb-2">{t('editList.storesLabel')}</p>
-        <div className="flex gap-1.5 flex-wrap mb-2">
+        <p className="sh">{t('editList.storesLabel')}</p>
+        <div className="flex gap-2 flex-wrap mb-4">
           {stores.map((s) => (
             <button key={s.id} onClick={() => toggleStore(s.id)}
-              className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold border-1.5 transition-all
-                ${selectedStoreIds.includes(s.id)
-                  ? 'bg-forest-500 border-forest-500 text-white'
-                  : 'bg-white border-forest-500/15 text-forest-500'}`}>
-              {s.name}
+              className={`chip ${selectedStoreIds.includes(s.id) ? 'on' : ''}`}>
+              🛒 {s.name}
             </button>
           ))}
           {!showNewStore && (
-            <button onClick={() => setShowNewStore(true)}
-              className="px-3.5 py-1.5 rounded-full text-[13px] font-semibold border-1.5 border-dashed border-forest-500/30 text-forest-500/60 flex items-center gap-1">
+            <button onClick={() => setShowNewStore(true)} className="chip"
+              style={{ background: 'transparent', border: '1px dashed var(--color-label-3)', color: 'var(--color-label-2)' }}>
               <Plus size={12} /> {t('editList.newStore')}
             </button>
           )}
         </div>
 
-        {/* New store inline form */}
         {showNewStore && (
-          <div className="bg-white rounded-2xl border border-forest-500/7 p-3 mb-3">
-            {storeError && (
-              <p className="text-xs text-red-500 mb-2">{storeError}</p>
-            )}
-            <div className="flex items-center gap-2">
+          <div className="grp mb-4">
+            {storeError && <p className="text-xs text-red-500 px-4 pt-3">{storeError}</p>}
+            <div className="flex items-center gap-2 p-3">
               <input type="text" placeholder={t('editList.storeName')} value={newStoreName}
                 onChange={(e) => setNewStoreName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newStoreName.trim()) {
-                    createStoreMutation.mutate(newStoreName.trim());
-                  }
-                }}
-                className="flex-1 p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none text-[14px]"
+                onKeyDown={(e) => { if (e.key === 'Enter' && newStoreName.trim()) createStoreMutation.mutate(newStoreName.trim()); }}
+                className="flex-1 px-3 py-2 rounded-lg bg-[var(--color-fill)] outline-none text-[15px]"
                 autoFocus />
-              <button onClick={() => {
-                if (newStoreName.trim()) createStoreMutation.mutate(newStoreName.trim());
-              }}
+              <button onClick={() => { if (newStoreName.trim()) createStoreMutation.mutate(newStoreName.trim()); }}
                 disabled={!newStoreName.trim() || createStoreMutation.isPending}
-                className="px-3.5 py-2.5 rounded-xl bg-forest-500 text-white text-[13px] font-bold disabled:opacity-50">
+                className="px-3 py-2 rounded-lg bg-forest-500 text-white text-[13px] font-semibold disabled:opacity-50">
                 {t('editList.addStore')}
               </button>
               <button onClick={() => { setShowNewStore(false); setNewStoreName(''); setStoreError(''); }}
-                className="w-9 h-9 rounded-xl bg-warm-100 flex items-center justify-center">
-                <X size={14} className="text-muted" />
-              </button>
+                className="hbtn"><X size={14} /></button>
             </div>
           </div>
         )}
 
-        <button onClick={() => updateMutation.mutate()} disabled={!name || updateMutation.isPending}
-          className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base disabled:opacity-50 mt-2">
+        <button onClick={() => updateMutation.mutate()} disabled={!name || updateMutation.isPending} className="cta">
           {updateMutation.isPending ? t('editList.saving') : t('editList.saveChanges')}
         </button>
       </div>

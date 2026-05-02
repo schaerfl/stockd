@@ -26,36 +26,40 @@ export default function ForgotPassword() {
 
   if (sent) {
     return (
-      <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
+      <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
         <div className="w-full max-w-sm text-center">
-          <h1 className="text-3xl font-bold text-forest-500 mb-2">{t('forgotPassword.sentTitle')}</h1>
+          <h1 className="wordmark mb-6">stock<span>'d</span></h1>
+          <h2 className="text-2xl font-semibold tracking-tight mb-2">{t('forgotPassword.sentTitle')}</h2>
           <p className="text-muted text-sm mb-6">{t('forgotPassword.sentMessage')}</p>
-          <Link to="/login" className="text-forest-500 font-semibold">{t('forgotPassword.backToLogin')}</Link>
+          <Link to="/login" className="text-forest-500 text-[13px]">{t('forgotPassword.backToLogin')}</Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
+    <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
       <div className="w-full max-w-sm">
-        <h1 className="text-3xl font-bold text-forest-500 mb-1">{t('forgotPassword.title')}</h1>
-        <p className="text-muted text-sm mb-8">{t('forgotPassword.subtitle')}</p>
+        <div className="text-center mb-12">
+          <h1 className="wordmark">stock<span>'d</span></h1>
+          <p className="text-muted text-sm mt-3">{t('forgotPassword.subtitle')}</p>
+        </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
-          <input type="email" placeholder={t('forgotPassword.email')} value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none"
-            required />
-          <button type="submit" disabled={loading || !email}
-            className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base mt-2 disabled:opacity-50">
+          <div className="grp">
+            <div className="field">
+              <label>{t('forgotPassword.email')}</label>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus />
+            </div>
+          </div>
+          <button type="submit" disabled={loading || !email} className="cta mt-4">
             {loading ? t('forgotPassword.sending') : t('forgotPassword.sendLink')}
           </button>
         </form>
 
-        <p className="text-center text-muted text-sm mt-6">
-          <Link to="/login" className="text-forest-500 font-semibold">{t('forgotPassword.backToLogin')}</Link>
+        <p className="text-center mt-5">
+          <Link to="/login" className="text-forest-500 text-[13px]">{t('forgotPassword.backToLogin')}</Link>
         </p>
       </div>
     </div>

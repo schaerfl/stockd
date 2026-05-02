@@ -164,20 +164,25 @@ export default function Account() {
 
   return (
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      {/* Header */}
-      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <h1 className="text-xl font-bold text-white">{t('account.title')}</h1>
+      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <div className="flex items-center justify-end min-h-[38px]">
+          <button onClick={() => logout.mutate()} className="text-forest-500 text-[15px]">{t('account.signOut')}</button>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-3 pb-3">
+      <div className="lt-block">
+        <h1>{t('account.title')}</h1>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-3 scroll-container">
         {/* Profile Card */}
-        <div className="bg-white rounded-2xl p-3.5 border border-black/6 mb-2.5">
-          <div className="flex items-center gap-3">
+        <div className="grp mb-3">
+          <div className="row" style={{ padding: '14px' }}>
             <button onClick={handleAvatarClick} className="relative shrink-0">
               {user.avatar_url ? (
-                <img src={user.avatar_url} alt={user.username} className="w-12 h-12 rounded-full object-cover" />
+                <img src={user.avatar_url} alt={user.username} className="w-[52px] h-[52px] rounded-full object-cover" />
               ) : (
-                <div className="w-12 h-12 rounded-full bg-forest-500 text-white flex items-center justify-center font-bold text-lg">
+                <div className="w-[52px] h-[52px] rounded-full bg-forest-500 text-white flex items-center justify-center font-semibold text-xl">
                   {user.username[0].toUpperCase()}
                 </div>
               )}
@@ -186,117 +191,73 @@ export default function Account() {
               </div>
               <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
             </button>
-            <div className="flex-1 min-w-0">
-              <div className="font-bold text-forest-500 text-[15px] truncate">{user.username}</div>
-              <div className="text-muted text-xs mt-0.5 truncate">{user.email}</div>
+            <div className="nm">
+              <div className="t" style={{ fontSize: 17, fontWeight: 600 }}>{user.username}</div>
+              <div className="s">{user.email}</div>
             </div>
-            <button onClick={openEditProfile} className="w-8 h-8 rounded-lg bg-forest-50 flex items-center justify-center shrink-0">
-              <UserPen size={14} className="text-forest-500" />
+            <button onClick={openEditProfile} className="hbtn shrink-0">
+              <UserPen size={14} strokeWidth={1.7} />
             </button>
           </div>
         </div>
 
-        {/* Settings sections */}
-        <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-4 mb-2">{t('account.preferences')}</p>
-        <div className="bg-white rounded-2xl border border-black/6 overflow-hidden mb-2.5">
-          {/* Dark Mode */}
-          <div className="flex items-center gap-3 px-3.5 py-3 cursor-pointer" onClick={toggleDark}>
-            <div className="w-8 h-8 rounded-lg bg-forest-50 flex items-center justify-center">
-              <Moon size={16} className="text-forest-500" />
-            </div>
-            <div className="flex-1">
-              <div className="text-[15px] font-semibold text-forest-500">{t('account.darkMode')}</div>
-            </div>
-            <div className={`toggle-track ${isDark ? 'active' : ''}`}>
-              <div className="toggle-knob" />
-            </div>
+        {/* Preferences */}
+        <p className="sh">{t('account.preferences')}</p>
+        <div className="grp">
+          <div className="row" onClick={toggleDark}>
+            <div className="ic ic-tile fill"><Moon size={14} strokeWidth={1.7} /></div>
+            <div className="nm"><div className="t">{t('account.darkMode')}</div></div>
+            <div className={`toggle-track ${isDark ? 'active' : ''}`}><div className="toggle-knob" /></div>
           </div>
-          {/* Language */}
-          <div className="flex items-center gap-3 px-3.5 py-3 border-t border-forest-500/7">
-            <div className="w-8 h-8 rounded-lg bg-forest-50 flex items-center justify-center">
-              <Globe size={16} className="text-forest-500" />
-            </div>
-            <div className="flex-1">
-              <div className="text-[15px] font-semibold text-forest-500">{t('account.language')}</div>
-            </div>
+          <div className="row">
+            <div className="ic ic-tile fill"><Globe size={14} strokeWidth={1.7} /></div>
+            <div className="nm"><div className="t">{t('account.language')}</div></div>
             <select value={locale} onChange={(e) => setLocale(e.target.value)}
-              className="bg-warm-100 rounded-xl px-3 py-1.5 text-sm font-semibold text-forest-500 outline-none border-1.5 border-transparent focus:border-forest-500">
+              className="bg-transparent text-[14px] text-[var(--color-label-2)] outline-none">
               <option value="en">English</option>
               <option value="de">Deutsch</option>
             </select>
+            <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
           </div>
-          {/* Categories */}
-          <div className="flex items-center gap-3 px-3.5 py-3 border-t border-forest-500/7 cursor-pointer" onClick={() => navigate('/setup/categories')}>
-            <div className="w-8 h-8 rounded-lg bg-forest-50 flex items-center justify-center">
-              <Grid3X3 size={16} className="text-forest-500" />
-            </div>
-            <div className="flex-1">
-              <div className="text-[15px] font-semibold text-forest-500">{t('account.categories')}</div>
-            </div>
-            <ChevronRight size={16} className="text-muted" />
+          <div className="row" onClick={() => navigate('/setup/categories')}>
+            <div className="ic ic-tile fill"><Grid3X3 size={14} strokeWidth={1.7} /></div>
+            <div className="nm"><div className="t">{t('account.categories')}</div></div>
+            <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
           </div>
         </div>
 
-        <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-4 mb-2">{t('account.security')}</p>
-        <div className="bg-white rounded-2xl border border-black/6 overflow-hidden mb-2.5">
-          {/* Change Password */}
-          <button
-            type="button"
-            onClick={() => { setShowChangePassword(true); setPasswordError(''); setPasswordSuccess(false); }}
-            className="w-full flex items-center gap-3 px-3.5 py-3 text-left"
-          >
-            <div className="w-8 h-8 rounded-lg bg-forest-50 flex items-center justify-center">
-              <KeyRound size={16} className="text-forest-500" />
-            </div>
-            <div className="flex-1">
-              <div className="text-[15px] font-semibold text-forest-500">{t('account.changePassword')}</div>
-            </div>
-            <ChevronRight size={16} className="text-muted" />
+        <p className="sh">{t('account.security')}</p>
+        <div className="grp">
+          <button type="button" onClick={() => { setShowChangePassword(true); setPasswordError(''); setPasswordSuccess(false); }}
+            className="row w-full text-left">
+            <div className="ic ic-tile fill"><KeyRound size={14} strokeWidth={1.7} /></div>
+            <div className="nm"><div className="t">{t('account.changePassword')}</div></div>
+            <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
           </button>
 
-          {/* 2FA */}
           {user.totp_enabled ? (
             <>
-              <div className="flex items-center gap-3 px-3.5 py-3 border-t border-forest-500/7">
-                <div className="w-8 h-8 rounded-lg bg-forest-50 flex items-center justify-center">
-                  <ShieldCheck size={16} className="text-forest-500" />
-                </div>
-                <div className="flex-1">
-                  <div className="text-[15px] font-semibold text-forest-500">{t('account.twoFactor')}</div>
-                  <div className="text-xs text-forest-500 font-medium mt-0.5">{t('account.twoFactorEnabled')}</div>
-                </div>
+              <div className="row">
+                <div className="ic ic-tile fill"><ShieldCheck size={14} strokeWidth={1.7} /></div>
+                <div className="nm"><div className="t">{t('account.twoFactor')}</div></div>
+                <span className="text-forest-500 text-[14px]">{t('account.twoFactorEnabled')}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => { setShowDisable2fa(true); setDisableError(''); }}
-                className="w-full flex items-center gap-3 px-3.5 py-3 border-t border-forest-500/7 text-left"
-              >
-                <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center">
-                  <Shield size={16} className="text-red-400" />
-                </div>
-                <div className="flex-1">
-                  <div className="text-[15px] font-semibold text-red-400">{t('account.disable2fa')}</div>
-                </div>
-                <ChevronRight size={16} className="text-muted" />
+              <button type="button" onClick={() => { setShowDisable2fa(true); setDisableError(''); }}
+                className="row w-full text-left">
+                <div className="ic ic-tile warn"><Shield size={14} strokeWidth={1.7} /></div>
+                <div className="nm"><div className="t" style={{ color: 'var(--color-warn)' }}>{t('account.disable2fa')}</div></div>
+                <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={handleSetup2fa}
-              disabled={setupLoading}
-              className="w-full flex items-center gap-3 px-3.5 py-3 border-t border-forest-500/7 cursor-pointer text-left disabled:opacity-50"
-            >
-              <div className="w-8 h-8 rounded-lg bg-forest-50 flex items-center justify-center">
-                <Shield size={16} className="text-forest-500" />
+            <button type="button" onClick={handleSetup2fa} disabled={setupLoading}
+              className="row w-full text-left disabled:opacity-50">
+              <div className="ic ic-tile fill"><Shield size={14} strokeWidth={1.7} /></div>
+              <div className="nm">
+                <div className="t">{setupLoading ? t('account.settingUp') : t('account.twoFactor')}</div>
+                <div className="s">{t('account.twoFactorDesc')}</div>
               </div>
-              <div className="flex-1">
-                <div className="text-[15px] font-semibold text-forest-500">
-                  {setupLoading ? t('account.settingUp') : t('account.twoFactor')}
-                </div>
-                <div className="text-xs text-muted mt-0.5">{t('account.twoFactorDesc')}</div>
-              </div>
-              <ChevronRight size={16} className="text-muted" />
+              <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
             </button>
           )}
         </div>
@@ -426,25 +387,15 @@ export default function Account() {
         )}
 
         {/* Sign Out & Delete */}
-        <div className="mt-6 space-y-2.5">
-          <button onClick={() => logout.mutate()}
-            className="w-full bg-white rounded-2xl border border-black/6 overflow-hidden">
-            <div className="flex items-center gap-3 px-3.5 py-3">
-              <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center">
-                <LogOut size={16} className="text-red-500" />
-              </div>
-              <span className="text-[15px] font-semibold text-red-500">{t('account.signOut')}</span>
-            </div>
-          </button>
-          <button onClick={() => setShowDeleteAccount(true)}
-            className="w-full bg-white rounded-2xl border border-black/6 overflow-hidden">
-            <div className="flex items-center gap-3 px-3.5 py-3">
-              <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center">
-                <Trash2 size={16} className="text-red-500" />
-              </div>
-              <span className="text-[15px] font-semibold text-red-500">{t('account.deleteAccount')}</span>
-            </div>
-          </button>
+        <div className="grp mt-6">
+          <div className="row" onClick={() => logout.mutate()}>
+            <div className="ic ic-tile warn"><LogOut size={14} strokeWidth={1.7} /></div>
+            <div className="nm"><div className="t" style={{ color: 'var(--color-warn)' }}>{t('account.signOut')}</div></div>
+          </div>
+          <div className="row" onClick={() => setShowDeleteAccount(true)}>
+            <div className="ic ic-tile warn"><Trash2 size={14} strokeWidth={1.7} /></div>
+            <div className="nm"><div className="t" style={{ color: 'var(--color-warn)' }}>{t('account.deleteAccount')}</div></div>
+          </div>
         </div>
 
         {/* Delete Account Modal */}

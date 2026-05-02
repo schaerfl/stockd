@@ -31,29 +31,43 @@ export default function Login() {
   }
 
   return (
-    <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
+    <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
       <div className="w-full max-w-sm">
-        <h1 className="text-3xl font-bold text-forest-500 mb-1">{t('login.title')}</h1>
-        <p className="text-muted text-sm mb-8">{t('login.subtitle')}</p>
+        <div className="text-center mb-12">
+          <h1 className="wordmark">stock<span>'d</span></h1>
+          <p className="text-muted text-sm mt-3">{t('login.subtitle')}</p>
+        </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
-          <input type="email" placeholder={t('login.email')} value={email} onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none" required />
-          <div>
-            <PasswordInput placeholder={t('login.password')} value={password} onChange={(e) => setPassword(e.target.value)} required />
-            <Link to="/forgot-password" className="text-forest-500 text-xs font-semibold mt-1.5 inline-block">
-              {t('login.forgotPassword')}
-            </Link>
+
+          <div className="grp">
+            <div className="field">
+              <label>{t('login.email')}</label>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+            </div>
+            <div className="h-px bg-[var(--color-separator)] mx-3.5" />
+            <div className="field">
+              <label>{t('login.password')}</label>
+              <PasswordInput
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="w-full bg-transparent border-none outline-none p-0 pr-8 text-[15px]"
+              />
+            </div>
           </div>
-          <button type="submit" disabled={login.isPending}
-            className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base mt-2 disabled:opacity-50">
+
+          <button type="submit" disabled={login.isPending} className="cta mt-4">
             {login.isPending ? t('login.signingIn') : t('login.signIn')}
           </button>
         </form>
 
-        <p className="text-center text-muted text-sm mt-6">
-          {t('login.noAccount')} <Link to="/register" className="text-forest-500 font-semibold">{t('login.signUp')}</Link>
+        <p className="text-center mt-5">
+          <Link to="/forgot-password" className="text-forest-500 text-[13px]">{t('login.forgotPassword')}</Link>
+        </p>
+        <p className="text-center text-muted text-[13px] mt-2">
+          {t('login.noAccount')} <Link to="/register" className="text-forest-500">{t('login.signUp')}</Link>
         </p>
       </div>
     </div>

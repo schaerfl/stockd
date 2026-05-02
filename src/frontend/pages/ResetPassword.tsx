@@ -30,11 +30,12 @@ export default function ResetPassword() {
 
   if (!token) {
     return (
-      <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
+      <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
         <div className="w-full max-w-sm text-center">
-          <h1 className="text-3xl font-bold text-forest-500 mb-2">{t('resetPassword.invalidTitle')}</h1>
+          <h1 className="wordmark mb-6">stock<span>'d</span></h1>
+          <h2 className="text-2xl font-semibold tracking-tight mb-2">{t('resetPassword.invalidTitle')}</h2>
           <p className="text-muted text-sm mb-6">{t('resetPassword.invalidMessage')}</p>
-          <Link to="/login" className="text-forest-500 font-semibold">{t('resetPassword.backToLogin')}</Link>
+          <Link to="/login" className="text-forest-500 text-[13px]">{t('resetPassword.backToLogin')}</Link>
         </div>
       </div>
     );
@@ -42,36 +43,46 @@ export default function ResetPassword() {
 
   if (success) {
     return (
-      <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
+      <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
         <div className="w-full max-w-sm text-center">
-          <h1 className="text-3xl font-bold text-forest-500 mb-2">{t('resetPassword.successTitle')}</h1>
+          <h1 className="wordmark mb-6">stock<span>'d</span></h1>
+          <h2 className="text-2xl font-semibold tracking-tight mb-2">{t('resetPassword.successTitle')}</h2>
           <p className="text-muted text-sm mb-6">{t('resetPassword.successMessage')}</p>
-          <Link to="/login" className="inline-block w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base text-center">
-            {t('resetPassword.backToLogin')}
-          </Link>
+          <Link to="/login" className="cta inline-block text-center">{t('resetPassword.backToLogin')}</Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
+    <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
       <div className="w-full max-w-sm">
-        <h1 className="text-3xl font-bold text-forest-500 mb-1">{t('resetPassword.title')}</h1>
-        <p className="text-muted text-sm mb-8">{t('resetPassword.subtitle')}</p>
+        <div className="text-center mb-12">
+          <h1 className="wordmark">stock<span>'d</span></h1>
+          <p className="text-muted text-sm mt-3">{t('resetPassword.subtitle')}</p>
+        </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
-          <PasswordInput placeholder={t('resetPassword.newPassword')} value={password}
-            onChange={(e) => setPassword(e.target.value)} required minLength={8} />
-          <button type="submit" disabled={loading || !password}
-            className="w-full p-4 rounded-xl bg-forest-500 text-white font-bold text-base mt-2 disabled:opacity-50">
+          <div className="grp">
+            <div className="field">
+              <label>{t('resetPassword.newPassword')}</label>
+              <PasswordInput
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={8}
+                className="w-full bg-transparent border-none outline-none p-0 pr-8 text-[15px]"
+              />
+            </div>
+          </div>
+          <button type="submit" disabled={loading || !password} className="cta mt-4">
             {loading ? t('resetPassword.resetting') : t('resetPassword.resetButton')}
           </button>
         </form>
 
-        <p className="text-center text-muted text-sm mt-6">
-          <Link to="/login" className="text-forest-500 font-semibold">{t('resetPassword.backToLogin')}</Link>
+        <p className="text-center mt-5">
+          <Link to="/login" className="text-forest-500 text-[13px]">{t('resetPassword.backToLogin')}</Link>
         </p>
       </div>
     </div>

@@ -112,138 +112,122 @@ export default function Family() {
 
   return (
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      {/* Header */}
-      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-white">{t('family.title')}</h1>
-            <p className="text-white/45 text-xs mt-0.5">{household?.name}</p>
-          </div>
-          <button onClick={handleShare} disabled={sharing} className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center mt-0.5">
-            {sharing ? <Loader2 size={15} className="text-white animate-spin" /> : copied ? <Check size={15} className="text-white" /> : <Share2 size={15} className="text-white" />}
+      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <div className="flex items-center justify-end min-h-[38px]">
+          <button onClick={handleShare} disabled={sharing} className="hbtn">
+            {sharing ? <Loader2 size={15} className="animate-spin" /> : copied ? <Check size={15} /> : <Share2 size={15} strokeWidth={1.7} />}
           </button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-3">
+      <div className="lt-block">
+        <h1>{t('family.title')}</h1>
+        <p className="sub">{t('family.memberCount', { name: household?.name ?? '', count: household?.members.length ?? 0 })}</p>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-3 scroll-container">
         {/* Invite Code */}
         {household?.invite_code && (
-          <div className="bg-forest-500 rounded-2xl p-4 mb-3 text-center cursor-pointer" onClick={handleShare}>
-            <p className="text-[11px] font-bold tracking-wider uppercase text-white/45">{t('family.inviteCode')}</p>
-            <p className="text-3xl font-bold text-white font-mono tracking-[9px] my-1.5">{household.invite_code}</p>
-            <p className="text-xs text-white/35">{copied ? t('family.linkCopied') : sharing ? t('family.generatingLink') : t('family.tapToShare')}</p>
+          <div className="inv mb-2 cursor-pointer" onClick={handleShare}>
+            <div className="lbl">{t('family.inviteCode')}</div>
+            <div className="code">{household.invite_code}</div>
+            <div className="hint">{copied ? t('family.linkCopied') : sharing ? t('family.generatingLink') : t('family.tapToShare')}</div>
           </div>
         )}
 
         {/* Members */}
-        <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-4 mb-2">
-          {t('family.members')} · {household?.members.length ?? 0}
-        </p>
-        {household?.members.map((m) => (
-          <div key={m.id} className="bg-white rounded-2xl border border-forest-500/7 p-3 mb-1.5">
-            <div className="flex items-center gap-3">
-              <Avatar name={m.username} size={42} />
-              <div className="flex-1">
-                <div className="text-[15px] font-bold text-forest-500">
-                  {m.username}{m.id === user?.id ? ` ${t('family.you')}` : ''}
-                </div>
-                <div className="text-xs text-muted mt-0.5">{m.role === 'admin' ? t('family.admin') : t('family.member')}</div>
+        <p className="sh">{t('family.members')}</p>
+        <div className="grp">
+          {household?.members.map((m) => (
+            <div key={m.id} className="row">
+              <Avatar name={m.username} size={30} />
+              <div className="nm">
+                <div className="t">{m.username}{m.id === user?.id ? ` ${t('family.you')}` : ''}</div>
+                <div className="s">{m.role === 'admin' ? t('family.admin') : t('family.member')}</div>
               </div>
-              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full
-                ${m.role === 'admin' ? 'bg-forest-50 text-forest-500' : 'bg-gray-100 text-gray-500'}`}>
-                {m.role === 'admin' ? t('family.owner') : t('family.member')}
-              </span>
-            </div>
-            {/* Admin actions for other members */}
-            {isAdmin && m.id !== user?.id && (
-              <div className="flex gap-2 mt-2.5 pt-2.5 border-t border-forest-500/7">
-                <button
-                  onClick={() => roleMutation.mutate({ userId: m.id, role: m.role === 'admin' ? 'member' : 'admin' })}
-                  className="flex items-center gap-1 text-xs font-semibold text-forest-500 px-2.5 py-1.5 rounded-lg bg-forest-50">
-                  <Shield size={11} />
-                  {m.role === 'admin' ? t('family.makeMember') : t('family.makeAdmin')}
-                </button>
-                <button
-                  onClick={() => setKickTarget({ id: m.id, username: m.username })}
-                  className="flex items-center gap-1 text-xs font-semibold text-red-500 px-2.5 py-1.5 rounded-lg bg-red-50">
-                  <UserMinus size={11} />
-                  {t('family.kick')}
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-
-        {/* Shared Lists */}
-        <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-5 mb-2">{t('family.sharedLists')}</p>
-        {lists.map((list) => (
-          <div key={list.id} onClick={() => navigate(`/lists/${list.id}`)}
-            className="bg-white rounded-2xl border border-forest-500/7 mb-1.5 cursor-pointer">
-            <div className="flex items-center gap-3 p-3.5">
-              <div className="w-11 h-11 rounded-xl bg-forest-50 flex items-center justify-center text-xl">{list.emoji}</div>
-              <div className="flex-1">
-                <div className="text-[15px] font-bold text-forest-500">{list.name}</div>
-                <div className="text-xs text-muted mt-0.5">
-                  {list.members.length === 1 ? t('family.justYou') : t('family.allMembers', { count: list.members.length })}
-                </div>
-              </div>
-            </div>
-          </div>
-        ))}
-
-        {/* Household Settings (admin only) */}
-        {isAdmin && (
-          <>
-            <p className="text-[11px] font-bold tracking-wider uppercase text-muted mt-5 mb-2">
-              <Settings size={10} className="inline mr-1" />{t('family.householdSettings')}
-            </p>
-            <div className="bg-white rounded-2xl border border-forest-500/7 p-4 space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-muted block mb-1">{t('family.householdName')}</label>
-                <input type="text" value={householdName} onChange={(e) => setHouseholdName(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-warm-50 border border-forest-500/10 text-[15px] text-forest-500" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted block mb-1.5">{t('family.listMode')}</label>
-                <div className="flex gap-2">
-                  <button onClick={() => setListMode('static')}
-                    className={`flex-1 py-2.5 rounded-xl font-semibold text-sm transition-all ${listMode === 'static' ? 'bg-forest-500 text-white' : 'bg-warm-50 text-forest-500 border border-forest-500/10'}`}>
-                    {t('family.listModeStatic')}
+              {m.role === 'admin' ? (
+                <span className="text-[12px] text-forest-500">{t('family.adminBadge')}</span>
+              ) : (
+                <span className="text-[12px] text-[var(--color-label-2)]">{t('family.member')}</span>
+              )}
+              {isAdmin && m.id !== user?.id && (
+                <div className="flex gap-1 ml-2" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    onClick={() => roleMutation.mutate({ userId: m.id, role: m.role === 'admin' ? 'member' : 'admin' })}
+                    className="hbtn" title={m.role === 'admin' ? t('family.makeMember') : t('family.makeAdmin')}>
+                    <Shield size={13} strokeWidth={1.7} />
                   </button>
-                  <button onClick={() => setListMode('rotating')}
-                    className={`flex-1 py-2.5 rounded-xl font-semibold text-sm transition-all ${listMode === 'rotating' ? 'bg-forest-500 text-white' : 'bg-warm-50 text-forest-500 border border-forest-500/10'}`}>
-                    {t('family.listModeRotating')}
+                  <button
+                    onClick={() => setKickTarget({ id: m.id, username: m.username })}
+                    className="hbtn" style={{ color: 'var(--color-warn)' }}>
+                    <UserMinus size={13} strokeWidth={1.7} />
                   </button>
-                </div>
-                <p className="text-xs text-muted mt-1.5">{t('family.listModeDesc')}</p>
-              </div>
-              {listMode === 'static' && (
-                <div>
-                  <label className="text-xs font-semibold text-muted block mb-1">{t('family.archiveDays')}</label>
-                  <input type="number" min={1} max={365} value={archiveDays}
-                    onChange={(e) => setArchiveDays(Math.max(1, Math.min(365, Number(e.target.value))))}
-                    className="w-full px-3 py-2.5 rounded-xl bg-warm-50 border border-forest-500/10 text-[15px] text-forest-500" />
                 </div>
               )}
-              <button onClick={() => settingsMutation.mutate()} disabled={settingsMutation.isPending}
-                className="w-full py-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
-                {settingsSaved ? t('family.settingsSaved') : t('family.saveSettings')}
-              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Shared Lists */}
+        {lists.length > 0 && (
+          <>
+            <p className="sh">{t('family.sharedLists')}</p>
+            <div className="grp">
+              {lists.map((list) => (
+                <div key={list.id} onClick={() => navigate(`/lists/${list.id}`)} className="row">
+                  <div className="ic">{list.emoji}</div>
+                  <div className="nm">
+                    <div className="t">{list.name}</div>
+                    <div className="s">{list.members.length === 1 ? t('family.justYou') : t('family.allMembers', { count: list.members.length })}</div>
+                  </div>
+                </div>
+              ))}
             </div>
           </>
         )}
 
-        {/* Leave Household */}
-        <div className="mt-6">
-          <button onClick={() => setShowLeaveConfirm(true)}
-            className="w-full bg-white rounded-2xl border border-black/6 overflow-hidden">
-            <div className="flex items-center gap-3 px-3.5 py-3">
-              <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center">
-                <LogOut size={16} className="text-red-500" />
+        {/* Household Settings */}
+        {isAdmin && (
+          <>
+            <p className="sh"><Settings size={10} className="inline mr-1" />{t('family.householdSettings')}</p>
+            <div className="grp">
+              <div className="field">
+                <label>{t('family.householdName')}</label>
+                <input type="text" value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
               </div>
-              <span className="text-[15px] font-semibold text-red-500">{t('family.leaveHousehold')}</span>
             </div>
-          </button>
+            <div className="px-1.5 mt-3 mb-2 text-[11px] uppercase tracking-wider text-[var(--color-label-2)] font-medium">{t('family.listMode')}</div>
+            <div className="seg mb-1.5">
+              <button className={listMode === 'static' ? 'on' : ''} onClick={() => setListMode('static')}>{t('family.listModeStatic')}</button>
+              <button className={listMode === 'rotating' ? 'on' : ''} onClick={() => setListMode('rotating')}>{t('family.listModeRotating')}</button>
+            </div>
+            <p className="text-xs text-[var(--color-label-2)] px-1.5 mb-3">{t('family.listModeDesc')}</p>
+            {listMode === 'static' && (
+              <div className="grp mb-3">
+                <div className="field">
+                  <label>{t('family.archiveDays')}</label>
+                  <input type="number" min={1} max={365} value={archiveDays}
+                    onChange={(e) => setArchiveDays(Math.max(1, Math.min(365, Number(e.target.value))))} />
+                </div>
+              </div>
+            )}
+            <button onClick={() => settingsMutation.mutate()} disabled={settingsMutation.isPending} className="cta">
+              {settingsSaved ? t('family.settingsSaved') : t('family.saveSettings')}
+            </button>
+          </>
+        )}
+
+        {/* Manage */}
+        <p className="sh">{t('family.manage')}</p>
+        <div className="grp mb-3">
+          <div className="row" onClick={() => setShowLeaveConfirm(true)}>
+            <div className="ic ic-tile warn">
+              <LogOut size={14} strokeWidth={1.7} />
+            </div>
+            <div className="nm">
+              <div className="t" style={{ color: 'var(--color-warn)' }}>{t('family.leaveHousehold')}</div>
+            </div>
+          </div>
         </div>
       </div>
 

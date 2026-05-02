@@ -8,6 +8,7 @@ import SwipeToDelete from '../components/SwipeToDelete';
 import TabBar from '../components/TabBar';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { useI18n } from '../i18n/I18nContext';
+import { translateCategoryName } from '../lib/categoryNames';
 
 export default function ListDetail() {
   const { t } = useI18n();
@@ -128,46 +129,43 @@ export default function ListDetail() {
 
   return (
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      {/* Header */}
-      <div className="bg-forest-500 px-4 pb-3.5" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-between mb-2.5">
-          <button onClick={() => navigate('/')} className="flex items-center gap-1 text-white/80 text-sm font-bold">
-            <ChevronLeft size={14} /> {t('listDetail.back')}
+      {/* iOS nav row */}
+      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <div className="flex items-center justify-between min-h-[38px]">
+          <button onClick={() => navigate('/')} className="flex items-center gap-0.5 text-forest-500 text-[15px]">
+            <ChevronLeft size={18} strokeWidth={2.2} />
+            <span>{t('listDetail.back')}</span>
           </button>
-          <div className="flex gap-2">
-            <button onClick={() => navigate(`/lists/${id}/edit`)}
-              className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-              <Pencil size={14} className="text-white/70" />
+          <div className="flex gap-1.5">
+            <button onClick={() => navigate(`/lists/${id}/edit`)} className="hbtn">
+              <Pencil size={14} strokeWidth={1.7} />
             </button>
-            <button onClick={() => setShowDeleteConfirm(true)}
-              className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-              <Trash2 size={14} className="text-white/70" />
+            <button onClick={() => setShowDeleteConfirm(true)} className="hbtn">
+              <Trash2 size={14} strokeWidth={1.7} />
             </button>
-            <button onClick={() => navigate(`/lists/${id}/items/new`)}
-              className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-              <Plus size={15} className="text-white" strokeWidth={2.5} />
+            <button onClick={() => navigate(`/lists/${id}/items/new`)} className="hbtn">
+              <Plus size={15} strokeWidth={2} />
             </button>
           </div>
         </div>
-        <div className="flex items-end justify-between">
-          <div>
-            <h1 className="text-lg font-bold text-white">{list?.name ?? 'List'}</h1>
-            <p className="text-white/45 text-xs">
-              {t('listDetail.progress', { checked: String(checkedItems), total: String(totalItems) })}
-              {totalPrice > 0 && ` · ${totalPrice.toFixed(2)}`}
-              {' · '}{new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
-              {list?.stores && list.stores.length > 0 && ` · ${list.stores.map((s) => s.name).join(', ')}`}
-            </p>
-          </div>
-          <div className="flex -space-x-1">
+      </div>
+
+      {/* Large title + meta */}
+      <div className="lt-block">
+        <h1>{list?.name ?? 'List'}</h1>
+        <div className="flex items-center gap-3 mt-2.5">
+          <div className="flex -space-x-1.5">
             {list?.members.slice(0, 3).map((m) => (
-              <Avatar key={m.id} name={m.username} size={24} />
+              <Avatar key={m.id} name={m.username} size={20} />
             ))}
           </div>
+          <span className="text-[13px] text-[var(--color-label-2)]">
+            {t('listDetail.progress', { checked: String(checkedItems), total: String(totalItems) })}
+            {list?.stores && list.stores.length > 0 && ` · ${list.stores.map((s) => s.name).join(', ')}`}
+            {totalPrice > 0 && ` · ${totalPrice.toFixed(2)}`}
+          </span>
         </div>
-        <div className="mt-2.5 h-1 bg-white/18 rounded-full">
-          <div className="h-full bg-white/72 rounded-full transition-all" style={{ width: `${progress}%` }} />
-        </div>
+        <div className="pbar mt-3"><i style={{ width: `${progress}%` }} /></div>
       </div>
 
       {/* Pull to refresh indicator */}
@@ -183,37 +181,32 @@ export default function ListDetail() {
 
         {groups.map((group) => (
           <div key={group.category.id}>
-            <p className="text-[11px] font-bold tracking-wider uppercase text-forest-500 mt-3.5 mb-1.5">
-              {group.category.emoji} {group.category.name}
-            </p>
-            <div className="bg-white rounded-2xl border border-forest-500/7 overflow-hidden">
-              {group.items.map((item, i) => (
+            <p className="sh">{group.category.emoji} {translateCategoryName(group.category.name, t)}</p>
+            <div className="grp">
+              {group.items.map((item) => (
                 <SwipeToDelete key={item.id} onDelete={() => deleteMutation.mutate(item.id)}>
                   <div
                     onClick={() => toggleMutation.mutate({ itemId: item.id, checked: !item.is_checked })}
-                    className={`flex items-center gap-3 px-3.5 py-3 cursor-pointer ${i < group.items.length - 1 ? 'border-b border-forest-500/7' : ''}`}>
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all
-                      ${item.is_checked ? 'bg-forest-500 border-2 border-forest-500' : 'border-2 border-forest-100'}`}>
-                      {item.is_checked && <Check size={11} className="text-white" strokeWidth={3} />}
+                    className={`row ${item.is_checked ? 'dn' : ''}`}>
+                    <div className={`cbx ${item.is_checked ? 'on' : ''}`}>
+                      <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <span className={`text-[15px] transition-all ${item.is_checked ? 'line-through text-muted' : 'text-forest-500'}`}>
-                        {item.name}
-                      </span>
+                    <div className="nm">
+                      <div className="t">{item.name}</div>
                       {(() => {
                         const stock = stockByName.get(item.name.toLowerCase());
                         return stock && stock.quantity > 0 ? (
-                          <div className="text-[11px] text-amber-600 font-medium mt-0.5">
+                          <div className="s text-amber-600">
                             {t('stock.inStock', { qty: String(stock.quantity) })}{stock.unit ? ` ${stock.unit}` : ''}
                           </div>
                         ) : null;
                       })()}
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: Math.max(1, item.quantity - 1) })}
-                        className="w-7 h-7 rounded-lg bg-warm-100 flex items-center justify-center">
-                        <Minus size={12} className="text-forest-500" />
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
+                        <Minus size={11} strokeWidth={2.2} />
                       </button>
                       {editingQty === item.id ? (
                         <input
@@ -232,20 +225,21 @@ export default function ListDetail() {
                               setEditingQty(null);
                             }
                           }}
-                          className="w-12 text-center text-[15px] font-semibold text-forest-500 bg-warm-50 rounded-lg py-0.5 outline-none border border-forest-500/20"
+                          className="w-10 text-center text-[14px] font-medium text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 outline-none"
                           autoFocus
                         />
                       ) : (
                         <button
                           onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
-                          className="w-12 text-center text-[15px] font-semibold text-forest-500 py-0.5">
+                          className="min-w-[1.5rem] text-center text-[14px] font-medium text-[var(--color-label)] py-0.5"
+                          style={{ fontFeatureSettings: '"tnum"' }}>
                           {item.quantity}
                         </button>
                       )}
                       <button
                         onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity + 1 })}
-                        className="w-7 h-7 rounded-lg bg-forest-50 flex items-center justify-center">
-                        <Plus size={12} className="text-forest-500" />
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
+                        <Plus size={11} strokeWidth={2.2} />
                       </button>
                       {editingUnit === item.id ? (
                         <select
@@ -256,12 +250,12 @@ export default function ListDetail() {
                           }}
                           onBlur={() => setEditingUnit(null)}
                           autoFocus
-                          className="w-16 text-xs text-forest-500 bg-warm-50 rounded-lg py-1 px-1 outline-none border border-forest-500/20 font-sans">
+                          className="w-16 text-xs text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 px-1 outline-none font-sans">
                           {['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'].map((u) => <option key={u} value={u}>{u}</option>)}
                         </select>
                       ) : (
                         <button onClick={() => setEditingUnit(item.id)}
-                          className="text-xs text-muted w-10 text-left">
+                          className="text-[12px] text-[var(--color-label-2)] ml-1 min-w-[2.25rem] text-left">
                           {item.unit || 'pcs'}
                         </button>
                       )}
@@ -275,9 +269,8 @@ export default function ListDetail() {
 
         {!isLoading && groups.length === 0 && (
           <div className="text-center py-12">
-            <p className="text-muted text-sm">{t('listDetail.noItems')}</p>
-            <button onClick={() => navigate(`/lists/${id}/items/new`)}
-              className="mt-3 px-5 py-2.5 bg-forest-500 text-white rounded-xl font-bold text-sm">
+            <p className="text-muted text-sm mb-4">{t('listDetail.noItems')}</p>
+            <button onClick={() => navigate(`/lists/${id}/items/new`)} className="cta max-w-[16rem] mx-auto">
               {t('listDetail.addFirstItem')}
             </button>
           </div>
