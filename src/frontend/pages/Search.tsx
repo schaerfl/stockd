@@ -53,6 +53,8 @@ export default function SearchPage() {
   const [showNewCat, setShowNewCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatEmoji, setNewCatEmoji] = useState('');
+  const [showCreateChoice, setShowCreateChoice] = useState(false);
+  const [newItemCategoryId, setNewItemCategoryId] = useState<string | null>(null);
   const [editingCat, setEditingCat] = useState<{ id: string; name: string; emoji: string } | null>(null);
   const [editCatName, setEditCatName] = useState('');
   const [editCatEmoji, setEditCatEmoji] = useState('');
@@ -105,6 +107,7 @@ export default function SearchPage() {
       setNewItemPrice(0);
       setNewItemStoreId(null);
       setShowNewItemForm(false);
+      setNewItemCategoryId(null);
     },
   });
 
@@ -565,7 +568,7 @@ export default function SearchPage() {
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
       <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
         <div className="flex items-center justify-end min-h-[38px]">
-          <button onClick={() => setShowNewCat(true)} className="hbtn">
+          <button onClick={() => setShowCreateChoice(true)} className="hbtn">
             <Plus size={15} strokeWidth={2} />
           </button>
         </div>
@@ -606,6 +609,62 @@ export default function SearchPage() {
           </div>
         ) : (
           <>
+            {/* New item form (root) */}
+            {showNewItemForm && (
+              <div className="bg-white rounded-2xl border border-forest-500/7 p-3 mt-3 mb-2">
+                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">
+                  {t('search.newItem')}
+                </label>
+                <input type="text" placeholder={t('search.itemNamePlaceholder')} value={newItemName}
+                  onChange={(e) => setNewItemName(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2"
+                  autoFocus />
+                <input type="text" placeholder={t('search.descOptional')} value={newItemDesc}
+                  onChange={(e) => setNewItemDesc(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 placeholder:text-muted/50 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2" />
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <div>
+                    <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.store')}</label>
+                    <select value={newItemStoreId || ''} onChange={(e) => setNewItemStoreId(e.target.value || null)}
+                      className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
+                      <option value="">{t('addItem.noStore')}</option>
+                      {stores.map((s: { id: string; name: string }) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.price')}</label>
+                    <input type="number" value={newItemPrice || ''} onChange={(e) => setNewItemPrice(Number(e.target.value))} min={0} step={0.01}
+                      className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+                  </div>
+                </div>
+                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('addItem.category')}</label>
+                <div className="flex gap-1.5 flex-wrap mb-3">
+                  {categories.map((c) => (
+                    <button key={c.id} onClick={() => setNewItemCategoryId(newItemCategoryId === c.id ? null : c.id)}
+                      className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
+                        ${newItemCategoryId === c.id ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
+                      {c.emoji} {translateCategoryName(c.name, t)}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => {
+                      if (newItemName.trim()) {
+                        saveItemMutation.mutate({ name: newItemName.trim(), description: newItemDesc.trim() || undefined, category_id: newItemCategoryId || undefined, store_id: newItemStoreId || undefined, price: newItemPrice || undefined });
+                      }
+                    }}
+                    disabled={!newItemName.trim() || saveItemMutation.isPending}
+                    className="flex-1 p-2.5 rounded-xl bg-forest-500 text-white text-[13px] font-bold disabled:opacity-50">
+                    {saveItemMutation.isPending ? t('search.saving') : t('search.saveItem')}
+                  </button>
+                  <button onClick={() => { setShowNewItemForm(false); setNewItemName(''); setNewItemDesc(''); setNewItemPrice(0); setNewItemStoreId(null); setNewItemCategoryId(null); }}
+                    className="p-2.5 rounded-xl bg-warm-100 text-muted text-[13px] font-semibold">
+                    {t('search.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* New category form */}
             {showNewCat && (
               <div className="bg-white rounded-2xl border border-forest-500/7 p-3.5 mt-3 mb-2">
@@ -677,6 +736,37 @@ export default function SearchPage() {
 
       {AddToListModal()}
       {EditItemModal()}
+      {showCreateChoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setShowCreateChoice(false)}>
+          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.createWhat')}</h3>
+            <div className="space-y-2 mb-2">
+              <button
+                onClick={() => { setShowCreateChoice(false); setShowNewCat(true); }}
+                className="w-full flex items-center gap-3 p-3 rounded-xl bg-warm-50 border-1.5 border-transparent hover:border-forest-500 text-left">
+                <span className="text-xl">🏷️</span>
+                <div className="flex-1">
+                  <div className="text-[15px] font-bold text-forest-500">{t('search.newCategory')}</div>
+                  <div className="text-xs text-muted">{t('search.newCategoryDesc')}</div>
+                </div>
+              </button>
+              <button
+                onClick={() => { setShowCreateChoice(false); setShowNewItemForm(true); }}
+                className="w-full flex items-center gap-3 p-3 rounded-xl bg-warm-50 border-1.5 border-transparent hover:border-forest-500 text-left">
+                <span className="text-xl">📦</span>
+                <div className="flex-1">
+                  <div className="text-[15px] font-bold text-forest-500">{t('search.newItem')}</div>
+                  <div className="text-xs text-muted">{t('search.newItemDesc')}</div>
+                </div>
+              </button>
+            </div>
+            <button onClick={() => setShowCreateChoice(false)}
+              className="w-full text-center text-muted text-sm mt-2">
+              {t('search.cancel')}
+            </button>
+          </div>
+        </div>
+      )}
       <TabBar />
     </div>
     </ViewTransition>
