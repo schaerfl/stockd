@@ -1,8 +1,76 @@
 pipeline {
-    agent { label 'raspbi-node' }
+    // The Docker daemon lives here, not in the Helm chart: a privileged dind
+    // container is created only while this job builds, and jobs that never
+    // touch Docker get a plain agent pod with no daemon at all.
+    //
+    // inheritFrom pulls in the default template from the controller (jnlp
+    // container, workspace volume, node placement). nodeSelector is repeated
+    // explicitly so a broken inherit can never land on the wrong architecture.
+    //
+    // dind is reachable on localhost because containers in a pod share a
+    // network namespace, so the daemon never leaves the pod - which is why
+    // plain TCP with TLS off is acceptable.
+    agent {
+        kubernetes {
+            inheritFrom 'default'
+            defaultContainer 'jnlp'
+            yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  nodeSelector:
+    kubernetes.io/arch: amd64
+  containers:
+    - name: build
+      image: docker:28-cli
+      command: ["cat"]
+      tty: true
+      securityContext:
+        runAsUser: 0
+      env:
+        - name: DOCKER_HOST
+          value: tcp://localhost:2375
+        - name: DOCKER_CONFIG
+          value: /home/jenkins/agent/.docker
+        - name: BUILDX_CONFIG
+          value: /home/jenkins/agent/.buildx
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          cpu: "3"
+          memory: 6Gi
+    - name: dind
+      image: docker:28-dind
+      # dockerd is invoked directly rather than via dockerd-entrypoint.sh: the
+      # entrypoint generates TLS certs and then serves 2376 only, which the
+      # build container could not reach without those certs.
+      command: ["dockerd"]
+      args: ["--host=tcp://0.0.0.0:2375"]
+      securityContext:
+        privileged: true
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          cpu: "4"
+          memory: 8Gi
+      volumeMounts:
+        - name: docker-graph
+          mountPath: /var/lib/docker
+  volumes:
+    # Per-pod image store: every build starts with a cold layer cache.
+    - name: docker-graph
+      emptyDir: {}
+'''
+        }
+    }
 
     parameters {
         string(name: 'IMAGE_TAG', defaultValue: 'latest', description: 'Docker image tag (e.g., 1.0, latest)')
+        string(name: 'TARGET_PLATFORM', defaultValue: 'linux/arm64', description: 'Platform to build for. The app runs on arm64 while the agent is amd64, so this is a cross build.')
     }
 
     environment {
@@ -14,7 +82,6 @@ pipeline {
             steps {
                 script {
                     echo "🔄 Pulling latest changes from GitHub repository..."
-                    echo "Progress: [██████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 10%"
 
                     // Clean workspace and clone fresh
                     deleteDir()
@@ -50,7 +117,6 @@ pipeline {
             steps {
                 script {
                     echo "🔍 Validating project structure..."
-                    echo "Progress: [████████████████░░░░░░░░░░░░░░░░░░░░░░░░] 20%"
 
                     if (!fileExists('Dockerfile')) {
                         error "Dockerfile not found in repository root!"
@@ -73,64 +139,65 @@ pipeline {
                     }
 
                     echo "Project structure validated successfully"
-                    echo "Dockerfile:      ✅ found"
-                    echo "package.json:    ✅ found"
-                    echo "Backend entry:   ✅ src/api/server.ts"
-                    echo "Frontend entry:  ✅ src/frontend/index.html"
-                    echo "Vite config:     ✅ vite.config.ts"
-                    echo "Building image:  ghcr.io/${DOCKER_IMAGE}"
+                    echo "Building image:  ghcr.io/${DOCKER_IMAGE} for ${params.TARGET_PLATFORM}"
+                }
+            }
+        }
+
+        stage('Prepare Builder') {
+            steps {
+                container('build') {
+                    sh '''
+                        set -eu
+
+                        # dind starts alongside the agent, so the daemon may not
+                        # be listening yet when the first step runs.
+                        for _ in $(seq 1 60); do
+                            docker info >/dev/null 2>&1 && break
+                            sleep 2
+                        done
+                        docker info >/dev/null
+
+                        # Register qemu handlers so an amd64 agent can execute
+                        # the arm64 RUN steps in the Dockerfile.
+                        docker run --privileged --rm tonistiigi/binfmt --install arm64
+
+                        # Cross-platform builds need the docker-container
+                        # driver; the default driver only builds for the
+                        # daemon's own architecture.
+                        docker buildx inspect stockd >/dev/null 2>&1 \
+                            || docker buildx create --name stockd --driver docker-container
+                        docker buildx use stockd
+                        docker buildx inspect --bootstrap
+                    '''
                 }
             }
         }
 
         stage('Authenticate to ghcr.io') {
             steps {
-                script {
-                    echo "🔐 Logging in to ghcr.io..."
-                    echo "Progress: [██████████████████████████████░░░░░░░░░░] 60%"
-
+                container('build') {
                     withCredentials([string(credentialsId: 'github-token', variable: 'GHCR_TOKEN')]) {
-                        sh 'echo "$GHCR_TOKEN" | docker login ghcr.io -u schaerfl --password-stdin'
+                        sh 'echo "$GHCR_TOKEN" | docker login ghcr.io --username schaerfl --password-stdin'
                     }
-
                     echo "Authenticated to ghcr.io as schaerfl"
                 }
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Build & Publish Docker Image') {
             steps {
-                script {
-                    echo "🐳 Building Docker image: ghcr.io/${DOCKER_IMAGE}"
-                    echo "Progress: [██████████████████████████████████░░░░░░] 70%"
-
-                    // Build with both the param tag and commit SHA tag
+                container('build') {
+                    // Both tags are pushed in a single buildx invocation: a
+                    // cross-arch image cannot be loaded into the local daemon,
+                    // so building and pushing are no longer separate stages.
                     sh """
-                        echo "Building Docker image with context: ${WORKSPACE}"
-                        echo "Using Dockerfile: Dockerfile"
-                        docker build --no-cache \
-                            -t ghcr.io/${DOCKER_IMAGE} \
-                            -t ghcr.io/schaerfl/stockd:sha-${env.GIT_COMMIT_SHORT} \
+                        docker buildx build \\
+                            --platform ${params.TARGET_PLATFORM} \\
+                            -t ghcr.io/${DOCKER_IMAGE} \\
+                            -t ghcr.io/schaerfl/stockd:sha-${env.GIT_COMMIT_SHORT} \\
+                            --push \\
                             .
-                    """
-
-                    echo "Docker image built with tags:"
-                    echo "  - ghcr.io/${DOCKER_IMAGE}"
-                    echo "  - ghcr.io/schaerfl/stockd:sha-${env.GIT_COMMIT_SHORT}"
-                }
-            }
-        }
-
-        stage('Publish Docker Image') {
-            steps {
-                script {
-                    echo "🚀 Publishing Docker image to ghcr.io..."
-                    echo "Progress: [█████████████████████████████████████░░░] 85%"
-
-                    // Push both tags
-                    sh """
-                        docker push ghcr.io/${DOCKER_IMAGE}
-                        docker push ghcr.io/schaerfl/stockd:sha-${env.GIT_COMMIT_SHORT}
                     """
 
                     echo "Pushed ghcr.io/${DOCKER_IMAGE}"
@@ -141,35 +208,25 @@ pipeline {
 
         stage('Verify Image') {
             steps {
-                script {
-                    echo "✅ Verifying built Docker image..."
-                    echo "Progress: [████████████████████████████████████████] 100%"
+                container('build') {
+                    script {
+                        echo "✅ Verifying published image manifest..."
 
-                    def imageExists = sh(
-                        script: "docker images -q ghcr.io/${DOCKER_IMAGE}",
-                        returnStdout: true
-                    ).trim()
+                        // Reads the manifest back from ghcr.io. `docker images`
+                        // would report nothing here - a --push build never
+                        // populates the local image store.
+                        sh "docker buildx imagetools inspect ghcr.io/${DOCKER_IMAGE}"
 
-                    if (imageExists) {
-                        echo "Docker image ghcr.io/${DOCKER_IMAGE} built and pushed successfully!"
-                        sh "docker images ghcr.io/schaerfl/stockd"
-
-                        // Get image details
-                        def imageInfo = sh(
-                            script: "docker inspect ghcr.io/${DOCKER_IMAGE} --format='{{.Size}}'",
+                        def platforms = sh(
+                            script: "docker buildx imagetools inspect ghcr.io/${DOCKER_IMAGE} --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}'",
                             returnStdout: true
                         ).trim()
-                        def imageSizeMB = String.format("%.2f", imageInfo.toLong() / 1024.0 / 1024.0)
-                        echo "Image size: ${imageSizeMB} MB"
 
-                        // Show image architecture
-                        def imageArch = sh(
-                            script: "docker inspect ghcr.io/${DOCKER_IMAGE} --format='{{.Architecture}}'",
-                            returnStdout: true
-                        ).trim()
-                        echo "Architecture: ${imageArch}"
-                    } else {
-                        error "Docker image ghcr.io/${DOCKER_IMAGE} was not created successfully!"
+                        echo "Published platforms: ${platforms}"
+
+                        if (!platforms.contains('arm64')) {
+                            error "Image does not contain an arm64 manifest — it would fail to start on arm64 hosts!"
+                        }
                     }
                 }
             }
@@ -180,20 +237,14 @@ pipeline {
         success {
             echo """
 🎉 Pipeline completed successfully!
-   Image:  ghcr.io/${DOCKER_IMAGE}
-   Commit: ${env.GIT_COMMIT_SHORT}
-   SHA tag: ghcr.io/schaerfl/stockd:sha-${env.GIT_COMMIT_SHORT}
+   Image:    ghcr.io/${DOCKER_IMAGE}
+   Commit:   ${env.GIT_COMMIT_SHORT}
+   SHA tag:  ghcr.io/schaerfl/stockd:sha-${env.GIT_COMMIT_SHORT}
+   Platform: ${params.TARGET_PLATFORM}
 """
         }
         failure {
             echo "❌ Pipeline failed! Check the logs above for details."
-        }
-        cleanup {
-            node('raspbi-node') {
-                echo "🧹 Cleaning up workspace and dangling images..."
-                sh 'docker image prune -f || true'
-                cleanWs()
-            }
         }
     }
 }
