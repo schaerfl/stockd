@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X, FileText, Check, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
+import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 
 const EMOJIS = [
@@ -187,7 +188,7 @@ export default function NewList() {
             <div className="grp">
               {templates.map((tpl) => (
                 <div key={tpl.id} onClick={() => fromTemplateMutation.mutate(tpl.id)} className="row">
-                  <div className="ic">{tpl.emoji}</div>
+                  <IconTile emoji={tpl.emoji} name={tpl.name} size={40} />
                   <div className="nm">
                     <div className="t">{tpl.name}</div>
                     <div className="s">{t('templates.itemCount', { count: String(tpl.item_count) })}</div>

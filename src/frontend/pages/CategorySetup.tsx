@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import { CategoryGlyph } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 
 const CATEGORY_I18N: Record<string, string> = {
@@ -98,7 +99,7 @@ export default function CategorySetup() {
               {defaults.map((cat) => (
                 <button key={cat.id} onClick={() => toggleCategory(cat.id)}
                   className={`chip ${selected.has(cat.id) ? 'on' : ''}`}>
-                  <span>{cat.emoji}</span>
+                  <CategoryGlyph emoji={cat.emoji} name={cat.name} size={15} />
                   <span>{translatedName(cat)}</span>
                 </button>
               ))}

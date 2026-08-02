@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X, Search, Check } from 'lucide-react';
 import { api } from '../lib/api';
+import { IconTile, CategoryGlyph } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 
@@ -226,7 +227,7 @@ export default function AddItem() {
                       <div key={item.name}
                         onClick={() => !onList && handleQuickAdd(item)}
                         className={`row ${onList ? 'opacity-60' : ''}`}>
-                        <div className="ic">{item.category_emoji || '🛒'}</div>
+                        <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
                         <div className="nm">
                           <div className="t">{item.name}</div>
                           {item.category_name && <div className="s">{translateCategoryName(item.category_name, t)}{inStock && inStock.quantity > 0 ? ` · in stock ${inStock.quantity} ${inStock.unit || ''}` : ''}</div>}
@@ -293,7 +294,8 @@ export default function AddItem() {
               {categories.map((c) => (
                 <button key={c.id} onClick={() => setCategoryId(categoryId === c.id ? undefined : c.id)}
                   className={`chip ${categoryId === c.id ? 'on' : ''}`}>
-                  <span>{c.emoji}</span><span>{translateCategoryName(c.name, t)}</span>
+                  <CategoryGlyph emoji={c.emoji} name={c.name} size={14} />
+                  <span>{translateCategoryName(c.name, t)}</span>
                 </button>
               ))}
               <button onClick={() => setShowNewCat(true)} className="chip"

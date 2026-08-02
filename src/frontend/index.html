@@ -6,13 +6,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Stockd" />
-  <meta name="theme-color" content="#2f6b4a" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f2ee" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121110" />
   <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <!-- No webfont: the UI uses the platform stack (Segoe UI on Windows, SF on
+       Apple, Roboto on Android). Keeps a self-hosted app free of a Google
+       Fonts round-trip and renders instantly offline. -->
   <title>Stockd</title>
 </head>
 <body>
