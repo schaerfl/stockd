@@ -70,7 +70,7 @@ spec:
 
     parameters {
         string(name: 'IMAGE_TAG', defaultValue: '', description: 'Leave empty to auto-increment: the highest numeric tag in ghcr.io is looked up and 1 is added. Set a value only to force a specific tag. :latest is always published as well.')
-        string(name: 'TARGET_PLATFORM', defaultValue: 'linux/arm64', description: 'Platform to build for. The app runs on arm64 while the agent is amd64, so this is a cross build.')
+        string(name: 'TARGET_PLATFORM', defaultValue: 'linux/arm64,linux/amd64', description: 'Platform to build for. The app runs on arm64 while the agent is amd64, so this is a cross build.')
     }
 
     environment {
@@ -103,9 +103,14 @@ spec:
                         ]]
                     ])
 
-                    // Capture commit info for tagging
+                    // Commit info is recorded as image metadata, not as a tag —
+                    // see the OCI labels on the buildx invocation below.
                     env.GIT_COMMIT_SHORT = sh(
                         script: 'git rev-parse --short HEAD',
+                        returnStdout: true
+                    ).trim()
+                    env.GIT_COMMIT_FULL = sh(
+                        script: 'git rev-parse HEAD',
                         returnStdout: true
                     ).trim()
                     env.GIT_COMMIT_MSG = sh(
@@ -220,8 +225,8 @@ spec:
                                 "https://ghcr.io/v2/$IMAGE_NAME/tags/list" \
                                 | jq -r '.tags[]?') || TAGS=""
 
-                            # Only plain integer tags take part; :latest and the
-                            # sha- tags are ignored by the grep.
+                            # Only plain integer tags take part; :latest and any
+                            # legacy sha- tags are ignored by the grep.
                             HIGHEST=$(printf '%s\\n' "$TAGS" | grep -E '^[0-9]+$' | sort -n | tail -n1) || HIGHEST=""
 
                             echo "$(( ${HIGHEST:-0} + 1 ))" > "$WORKSPACE/.image-tag"
@@ -231,7 +236,7 @@ spec:
                 script {
                     env.IMAGE_TAG = readFile("${WORKSPACE}/.image-tag").trim()
                     env.DOCKER_IMAGE = "${env.IMAGE_NAME}:${env.IMAGE_TAG}"
-                    echo "🏷️  Publishing ghcr.io/${env.DOCKER_IMAGE}, :latest and :sha-${env.GIT_COMMIT_SHORT}"
+                    echo "🏷️  Publishing ghcr.io/${env.DOCKER_IMAGE} and :latest"
                 }
             }
         }
@@ -239,26 +244,31 @@ spec:
         stage('Build & Publish Docker Image') {
             steps {
                 container('build') {
-                    // All three tags are pushed in a single buildx invocation: a
+                    // Both tags are pushed in a single buildx invocation: a
                     // cross-arch image cannot be loaded into the local daemon,
                     // so building and pushing are no longer separate stages.
                     // One build also keeps the tags on identical digests.
-                    withEnv(["COMMIT_TAG=sha-${env.GIT_COMMIT_SHORT}"]) {
-                        sh '''
-                            set -eu
-                            docker buildx build \
-                                --platform "$TARGET_PLATFORM" \
-                                -t "ghcr.io/$DOCKER_IMAGE" \
-                                -t "ghcr.io/$IMAGE_NAME:latest" \
-                                -t "ghcr.io/$IMAGE_NAME:$COMMIT_TAG" \
-                                --push \
-                                .
-                        '''
-                    }
+                    //
+                    // The commit is recorded as OCI metadata rather than as a
+                    // sha- tag, so provenance survives without cluttering the
+                    // registry with a tag per build:
+                    //   docker buildx imagetools inspect --format \
+                    //     '{{json .Image}}' ghcr.io/schaerfl/stockd:<tag>
+                    sh '''
+                        set -eu
+                        docker buildx build \
+                            --platform "$TARGET_PLATFORM" \
+                            -t "ghcr.io/$DOCKER_IMAGE" \
+                            -t "ghcr.io/$IMAGE_NAME:latest" \
+                            --label "org.opencontainers.image.revision=$GIT_COMMIT_FULL" \
+                            --label "org.opencontainers.image.version=$IMAGE_TAG" \
+                            --label "org.opencontainers.image.source=https://github.com/schaerfl/stockd" \
+                            --push \
+                            .
+                    '''
 
                     echo "Pushed ghcr.io/${env.DOCKER_IMAGE}"
                     echo "Pushed ghcr.io/${env.IMAGE_NAME}:latest"
-                    echo "Pushed ghcr.io/${env.IMAGE_NAME}:sha-${env.GIT_COMMIT_SHORT}"
                 }
             }
         }
@@ -297,8 +307,7 @@ spec:
 🎉 Pipeline completed successfully!
    Image:    ghcr.io/${DOCKER_IMAGE}
    Latest:   ghcr.io/${env.IMAGE_NAME}:latest
-   Commit:   ${env.GIT_COMMIT_SHORT}
-   SHA tag:  ghcr.io/schaerfl/stockd:sha-${env.GIT_COMMIT_SHORT}
+   Commit:   ${env.GIT_COMMIT_SHORT} (recorded as an OCI image label)
    Platform: ${params.TARGET_PLATFORM}
 """
         }
