@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search as SearchIcon, ChevronLeft, Plus, Check, Trash2, ChevronDown, Pencil } from 'lucide-react';
 import { api } from '../lib/api';
+import { IconTile, CategoryGlyph } from '../lib/icons';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import ViewTransition from '../components/ViewTransition';
@@ -209,7 +210,7 @@ export default function SearchPage() {
                   ${selectedListId === list.id
                     ? 'bg-forest-500/10 border-1.5 border-forest-500'
                     : 'bg-warm-50 border-1.5 border-transparent'}`}>
-                <span className="text-lg">{list.emoji}</span>
+                <CategoryGlyph emoji={list.emoji} name={list.name} size={17} />
                 <span className="flex-1 text-[15px] font-medium text-forest-500">{list.name}</span>
                 {selectedListId === list.id && <Check size={16} className="text-forest-500" />}
               </button>
@@ -321,9 +322,10 @@ export default function SearchPage() {
           <div className="flex gap-1.5 flex-wrap mb-3">
             {categories.map((c) => (
               <button key={c.id} onClick={() => setEditCategoryId(editCategoryId === c.id ? null : c.id)}
-                className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
                   ${editCategoryId === c.id ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
-                {c.emoji} {translateCategoryName(c.name, t)}
+                <CategoryGlyph emoji={c.emoji} name={c.name} size={13} />
+                {translateCategoryName(c.name, t)}
               </button>
             ))}
           </div>
@@ -641,9 +643,10 @@ export default function SearchPage() {
                 <div className="flex gap-1.5 flex-wrap mb-3">
                   {categories.map((c) => (
                     <button key={c.id} onClick={() => setNewItemCategoryId(newItemCategoryId === c.id ? null : c.id)}
-                      className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
                         ${newItemCategoryId === c.id ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
-                      {c.emoji} {translateCategoryName(c.name, t)}
+                      <CategoryGlyph emoji={c.emoji} name={c.name} size={13} />
+                      {translateCategoryName(c.name, t)}
                     </button>
                   ))}
                 </div>
@@ -702,7 +705,7 @@ export default function SearchPage() {
                 <div className="sgrid stagger-in">
                   {categories.map((cat) => (
                     <div key={cat.id} onClick={() => setSelectedCategory(cat)} className="scell">
-                      <span className="em">{cat.emoji}</span>
+                      <IconTile emoji={cat.emoji} name={cat.name} size={36} />
                       <div className="nm">{translateCategoryName(cat.name, t)}</div>
                     </div>
                   ))}

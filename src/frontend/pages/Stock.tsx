@@ -6,6 +6,7 @@ import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
+import { IconTile, CategoryGlyph } from '../lib/icons';
 
 type StockItem = {
   id: string;
@@ -95,7 +96,7 @@ export default function Stock() {
   function StockCell({ item, low }: { item: StockItem; low: boolean }) {
     return (
       <div className={`scell ${low ? 'low' : ''}`} onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}>
-        <span className="em">{item.category_emoji || '🛒'}</span>
+        <IconTile emoji={item.category_emoji} name={item.category_name} size={36} />
         <div className="nm">{item.name}</div>
         {editingQty === item.id ? (
           <input
@@ -120,7 +121,7 @@ export default function Stock() {
     return (
       <SwipeToDelete onDelete={() => deleteMutation.mutate(item.id)}>
         <div className="row">
-          <div className="ic">{item.category_emoji || '🛒'}</div>
+          <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
           <div className="nm"><div className="t">{item.name}</div></div>
           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => updateMutation.mutate({ id: item.id, quantity: Math.max(0, item.quantity - 1) })}
@@ -235,7 +236,10 @@ export default function Stock() {
         {/* Category view */}
         {view === 'category' && Object.values(grouped).map((group) => (
           <div key={group.category.id}>
-            <p className="sh">{group.category.emoji} {translateCategoryName(group.category.name, t)}</p>
+            <p className="sh flex items-center gap-1.5">
+              <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={13} />
+              {translateCategoryName(group.category.name, t)}
+            </p>
             <div className="grp">
               {group.items.map((item) => <StockRow key={item.id} item={item} />)}
             </div>
@@ -293,9 +297,9 @@ export default function Stock() {
                     });
                     return available.length > 0 ? available.map((item) => (
                       <div key={item.name} className="row" onClick={() => addExistingMutation.mutate({ name: item.name, category_id: item.category_id ?? undefined })}>
-                        <div className="ic">{item.category_emoji || '🛒'}</div>
+                        <IconTile emoji={item.category_emoji} size={40} />
                         <div className="nm"><div className="t">{item.name}</div></div>
-                        <Plus size={14} className="text-forest-500" />
+                        <Plus size={16} className="text-forest-500" />
                       </div>
                     )) : (
                       <p className="text-center text-muted text-sm py-6 px-4">{t('stock.noExisting')}</p>
@@ -331,7 +335,8 @@ export default function Stock() {
                       {categories.map((c) => (
                         <button key={c.id} onClick={() => setNewCategoryId(newCategoryId === c.id ? null : c.id)}
                           className={`chip ${newCategoryId === c.id ? 'on' : ''}`}>
-                          <span>{c.emoji}</span><span>{translateCategoryName(c.name, t)}</span>
+                          <CategoryGlyph emoji={c.emoji} name={c.name} size={14} />
+                          <span>{translateCategoryName(c.name, t)}</span>
                         </button>
                       ))}
                     </div>

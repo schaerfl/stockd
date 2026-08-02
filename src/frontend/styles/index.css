@@ -1,44 +1,63 @@
 @import "tailwindcss";
 
-/* === Stockd minimal · Apple-flavored design tokens =========================
-   Inspired by iOS 18 grouped-inset surfaces with a quiet sage tint.
+/* === Stockd · "SOFT" design tokens =========================================
+   Warm neutral ground, white cards on layered soft shadows, sage accent and
+   pastel category tints. Ported from the Penpot SOFT mockups.
    Re-pointing the existing forest-* / warm-* scales keeps every page in the
-   codebase wired up — pages now read as the new palette automatically. */
+   codebase wired up — pages read as the new palette automatically. */
 @theme {
-  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  /* System font stack: picks up Segoe UI on Windows, SF on Apple, Roboto on
+     Android. Referencing a locally installed font needs no webfont licence. */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, 'Helvetica Neue', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, monospace;
 
-  /* sage tint */
-  --color-forest-50:  #e6efe9;   /* tint-soft / icon backgrounds */
-  --color-forest-100: #d4e3da;
-  --color-forest-200: #a4c0af;   /* inactive tab icon, soft text */
-  --color-forest-300: #7da992;
-  --color-forest-400: #4f8a68;
-  --color-forest-500: #2f6b4a;   /* primary tint */
-  --color-forest-600: #244f37;
-  --color-forest-700: #1a3a28;
-  --color-forest-800: #10241a;
+  /* sage accent */
+  --color-forest-50:  #e8f0ea;   /* tint-soft / icon backgrounds */
+  --color-forest-100: #d3e3d8;
+  --color-forest-200: #a9a399;   /* inactive tab icon, soft text */
+  --color-forest-300: #7fa98d;
+  --color-forest-400: #5c8f6c;
+  --color-forest-500: #4a7c59;   /* primary tint */
+  --color-forest-600: #3d6a4a;
+  --color-forest-700: #356044;
+  --color-forest-800: #24402f;
 
-  /* iOS-ish neutrals */
-  --color-warm-50:  #f2f2f7;     /* systemGroupedBackground */
-  --color-warm-100: #ffffff;     /* card / list */
-  --color-warm-200: #e5e5ea;
+  /* warm neutrals */
+  --color-warm-50:  #f4f2ee;     /* app background */
+  --color-warm-100: #ffffff;     /* card / list surface */
+  --color-warm-200: #edeae4;     /* sunk / track */
 
-  --color-muted:      #8a8a8e;
-  --color-muted-dark: #3c3c43;
+  --color-muted:      #8b857c;
+  --color-muted-dark: #3b3833;
 
   /* extra design-system tokens (used by utility classes below) */
-  --color-tint:        #2f6b4a;
-  --color-tint-2:      #3f8c61;
-  --color-tint-soft:   #e6efe9;
-  --color-warn:        #d97757;
-  --color-separator:   rgba(60, 60, 67, 0.12);
-  --color-line:        rgba(60, 60, 67, 0.10);
-  --color-fill:        rgba(120, 120, 128, 0.12);
-  --color-fill-2:      rgba(120, 120, 128, 0.16);
-  --color-label:       #3c3c43;
-  --color-label-2:     rgba(60, 60, 67, 0.60);
-  --color-label-3:     rgba(60, 60, 67, 0.30);
+  --color-tint:        #4a7c59;
+  --color-tint-2:      #5c8f6c;
+  --color-tint-soft:   #e8f0ea;
+  --color-on-tint:     #ffffff;
+  --color-warn:        #c4643f;
+  --color-separator:   #e4e0d9;
+  --color-line:        #e9e6e0;
+  --color-fill:        #edeae4;
+  --color-fill-2:      #e2ded7;
+  --color-label:       #1f1d1a;
+  --color-label-2:     #8b857c;
+  --color-label-3:     #a9a399;
+
+  /* category tones — fg / bg pairs used by .tile and category chips */
+  --cat-produce-fg: #4a7c59;  --cat-produce-bg: #e8f0ea;
+  --cat-dairy-fg:   #5b7fa8;  --cat-dairy-bg:   #eaf0f6;
+  --cat-bakery-fg:  #b8862a;  --cat-bakery-bg:  #fbf2df;
+  --cat-meat-fg:    #c4643f;  --cat-meat-bg:    #fbede7;
+  --cat-pantry-fg:  #8b6f9e;  --cat-pantry-bg:  #f2edf6;
+  --cat-care-fg:    #5b7fa8;  --cat-care-bg:    #eaf0f6;
+  --cat-house-fg:   #8b6f9e;  --cat-house-bg:   #f2edf6;
+  --cat-neutral-fg: #8b857c;  --cat-neutral-bg: #edeae4;
+
+  /* elevation */
+  --shadow-soft: 0 1px 2px rgba(42, 37, 32, .05), 0 8px 24px -6px rgba(42, 37, 32, .10);
+  --shadow-lift: 0 2px 4px rgba(42, 37, 32, .06), 0 16px 36px -8px rgba(42, 37, 32, .16);
+  --shadow-tint: 0 10px 26px -6px rgba(74, 124, 89, .45);
 }
 
 * {
@@ -50,10 +69,9 @@ html, body {
   margin: 0;
   padding: 0;
   background: var(--color-warm-50);
-  color: #1c1c1e;
+  color: var(--color-label);
   font-family: var(--font-sans);
-  font-feature-settings: "ss01", "cv11";
-  letter-spacing: -0.011em;
+  letter-spacing: -0.004em;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
   overflow: hidden;
@@ -67,38 +85,54 @@ html, body {
   overflow: hidden;
 }
 
-/* === Dark mode =========================================================== */
+/* === Dark mode — warm dark, not inverted light ============================ */
 html.dark {
-  /* sage stays readable on black; brighten slightly */
-  --color-forest-50:  #1f2d26;
-  --color-forest-100: #243a30;
-  --color-forest-200: #4f7a64;
-  --color-forest-300: #5a9676;
-  --color-forest-400: #6cb189;
-  --color-forest-500: #5db585;   /* dark-tint */
-  --color-forest-600: #80c89e;
-  --color-forest-700: #a4dab9;
-  --color-forest-800: #d0eedb;
+  /* sage brightened so it stays legible on a dark warm ground */
+  --color-forest-50:  #1e2e23;
+  --color-forest-100: #24382b;
+  --color-forest-200: #7a746a;
+  --color-forest-300: #5c9670;
+  --color-forest-400: #63a179;
+  --color-forest-500: #6faf84;   /* dark-tint */
+  --color-forest-600: #8cc39d;
+  --color-forest-700: #a9d8b9;
+  --color-forest-800: #cde9d6;
 
-  --color-warm-50:  #000000;     /* iOS dark grouped bg */
-  --color-warm-100: #1c1c1e;     /* card / list surface */
-  --color-warm-200: #2c2c2e;
+  --color-warm-50:  #121110;     /* app background */
+  --color-warm-100: #1d1b19;     /* card / list surface */
+  --color-warm-200: #282522;     /* sunk / track */
 
-  --color-muted:      #98989f;
-  --color-muted-dark: #ebebf0;
+  --color-muted:      #a09a8f;
+  --color-muted-dark: #ddd7cd;
 
-  --color-tint:        #5db585;
-  --color-tint-2:      #80c89e;
-  --color-tint-soft:   rgba(93, 181, 133, 0.18);
-  --color-separator:   rgba(255, 255, 255, 0.10);
-  --color-line:        rgba(255, 255, 255, 0.08);
-  --color-fill:        rgba(120, 120, 128, 0.24);
-  --color-fill-2:      rgba(120, 120, 128, 0.32);
-  --color-label:       #ebebf0;
-  --color-label-2:     rgba(235, 235, 245, 0.60);
-  --color-label-3:     rgba(235, 235, 245, 0.30);
+  --color-tint:        #6faf84;
+  --color-tint-2:      #8cc39d;
+  --color-tint-soft:   #1e2e23;
+  --color-on-tint:     #102016;
+  --color-warn:        #e08a63;
+  --color-separator:   #312d29;
+  --color-line:        #2b2825;
+  --color-fill:        #282522;
+  --color-fill-2:      #332f2a;
+  --color-label:       #f5f1ea;
+  --color-label-2:     #a09a8f;
+  --color-label-3:     #7a746a;
+
+  --cat-produce-fg: #6faf84;  --cat-produce-bg: #1e2e23;
+  --cat-dairy-fg:   #83a9d2;  --cat-dairy-bg:   #1c2733;
+  --cat-bakery-fg:  #e5b45f;  --cat-bakery-bg:  #2f2718;
+  --cat-meat-fg:    #e08a63;  --cat-meat-bg:    #33221b;
+  --cat-pantry-fg:  #b694c8;  --cat-pantry-bg:  #271f2e;
+  --cat-care-fg:    #83a9d2;  --cat-care-bg:    #1c2733;
+  --cat-house-fg:   #b694c8;  --cat-house-bg:   #271f2e;
+  --cat-neutral-fg: #a09a8f;  --cat-neutral-bg: #282522;
+
+  /* shadows barely read on dark — cards get a hairline edge instead */
+  --shadow-soft: 0 2px 6px rgba(0, 0, 0, .35);
+  --shadow-lift: 0 10px 28px -6px rgba(0, 0, 0, .5);
+  --shadow-tint: 0 10px 26px -6px rgba(0, 0, 0, .55);
 }
-html.dark body { color-scheme: dark; color: #f2f2f7; }
+html.dark body { color-scheme: dark; color: #f5f1ea; }
 
 /* Tailwind-class dark fixups for the classes pages reach for */
 html.dark .bg-white,
@@ -147,16 +181,41 @@ input, textarea, select {
   -webkit-user-select: none;
 }
 
-/* === Tab bar — frosted glass over the new neutral surface ================ */
+/* === Tab bar ============================================================= */
 .tab-bar {
   padding-bottom: env(safe-area-inset-bottom);
-  background: rgba(248, 248, 250, 0.85);
-  backdrop-filter: saturate(180%) blur(30px);
-  -webkit-backdrop-filter: saturate(180%) blur(30px);
-  border-top: 0.5px solid var(--color-separator);
+  background: color-mix(in srgb, var(--color-warm-100) 92%, transparent);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border-top: 1px solid var(--color-separator);
 }
-html.dark .tab-bar {
-  background: rgba(20, 20, 22, 0.85);
+/* Pill behind the active tab's icon — icon and label are centred as one group
+   so all five tabs share a baseline (see the nav fix in the mockups). */
+.tab-pill {
+  display: flex; align-items: center; justify-content: center;
+  width: 48px; height: 32px; border-radius: 16px;
+  background: var(--color-tint-soft);
+}
+
+/* === Category icon tile ================================================== */
+.tile {
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; line-height: 1;
+}
+.tile-produce { background: var(--cat-produce-bg); color: var(--cat-produce-fg); }
+.tile-dairy   { background: var(--cat-dairy-bg);   color: var(--cat-dairy-fg); }
+.tile-bakery  { background: var(--cat-bakery-bg);  color: var(--cat-bakery-fg); }
+.tile-meat    { background: var(--cat-meat-bg);    color: var(--cat-meat-fg); }
+.tile-pantry  { background: var(--cat-pantry-bg);  color: var(--cat-pantry-fg); }
+.tile-care    { background: var(--cat-care-bg);    color: var(--cat-care-fg); }
+.tile-house   { background: var(--cat-house-bg);   color: var(--cat-house-fg); }
+.tile-neutral { background: var(--cat-neutral-bg); color: var(--cat-neutral-fg); }
+
+/* Category pill (icon + label) used above grouped item lists */
+.cat-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px 5px 10px; border-radius: 13px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .01em;
 }
 
 /* === iOS-style toggle ==================================================== */
@@ -179,52 +238,51 @@ html.dark .tab-bar {
    ========================================================================== */
 
 /* Large title block */
-.lt-block { padding: 4px 18px 10px; }
-.lt-block h1 { font-size: 32px; font-weight: 700; letter-spacing: -.03em; line-height: 1.06; color: inherit; }
-.lt-block .sub { font-size: 14px; color: var(--color-label-2); margin-top: 4px; letter-spacing: -.005em; }
+.lt-block { padding: 4px 24px 10px; }
+.lt-block h1 { font-size: 30px; font-weight: 700; letter-spacing: -.022em; line-height: 1.1; color: var(--color-label); }
+.lt-block .sub { font-size: 12.5px; color: var(--color-label-3); margin-top: 5px; }
 
 /* Section header above grouped lists */
 .sh {
   font-family: var(--font-sans);
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: .05em;
+  font-weight: 700;
+  letter-spacing: .08em;
   text-transform: uppercase;
-  color: var(--color-label-2);
-  margin: 18px 6px 6px;
+  color: var(--color-label-3);
+  margin: 22px 8px 8px;
 }
 
 /* Grouped inset list container */
 .grp {
   background: var(--color-warm-100);
-  border-radius: 14px;
+  border-radius: 26px;
   overflow: hidden;
+  box-shadow: var(--shadow-soft);
 }
-/* Slightly raised surface in dark — gives card edges a perceptible boundary
-   on top of the pure-black background so input cells don't feel painted-in. */
+/* Shadows don't read on a dark ground, so cards get a hairline edge instead. */
 html.dark .grp {
-  background: #1f1f22;
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator);
 }
 
 /* Row inside a .grp */
 .row {
-  display: flex; align-items: center; gap: 12px;
-  padding: 11px 14px; cursor: pointer;
+  display: flex; align-items: center; gap: 14px;
+  padding: 13px 16px; cursor: pointer;
   position: relative; transition: background .15s;
   color: inherit;
 }
-.row:hover { background: rgba(120, 120, 128, .06); }
+.row:hover { background: color-mix(in srgb, var(--color-fill) 55%, transparent); }
 .row + .row::before {
   content: ""; position: absolute;
-  top: 0; left: 50px; right: 0; height: .5px;
+  top: 0; left: 58px; right: 0; height: 1px;
   background: var(--color-separator);
 }
 /* Row icon tile */
 .row .ic, .ic-tile {
-  width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+  width: 40px; height: 40px; border-radius: 14px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 15px;
+  font-size: 17px;
   background: var(--color-tint-soft);
   color: var(--color-tint);
 }
@@ -233,16 +291,15 @@ html.dark .grp {
 .ic-tile.fill { background: var(--color-fill-2); color: var(--color-label); }
 .row .nm { flex: 1; min-width: 0; }
 .row .nm .t {
-  font-size: 15px; font-weight: 500; letter-spacing: -.005em;
+  font-size: 15.5px; font-weight: 600; letter-spacing: -.005em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: inherit;
+  color: var(--color-label);
 }
 .row .nm .s {
-  font-size: 12px; color: var(--color-label-2); margin-top: 1px;
-  letter-spacing: -.003em;
+  font-size: 11.5px; color: var(--color-label-3); margin-top: 2px;
 }
 .row .ac {
-  font-size: 14px; color: var(--color-label-2);
+  font-size: 20px; font-weight: 700; color: var(--color-label);
   font-feature-settings: "tnum";
 }
 .row .chev {
@@ -252,16 +309,16 @@ html.dark .grp {
 
 /* Circular checkbox */
 .cbx {
-  width: 22px; height: 22px; border-radius: 50%;
+  width: 26px; height: 26px; border-radius: 50%;
   flex-shrink: 0;
-  border: 1.5px solid var(--color-label-3);
+  border: 1.8px solid var(--color-label-3);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; background: transparent;
   transition: all .25s cubic-bezier(.2, 1.4, .4, 1);
 }
 .cbx.on { background: var(--color-tint); border-color: var(--color-tint); }
 .cbx svg {
-  width: 12px; height: 12px; stroke: #fff; stroke-width: 2.6;
+  width: 14px; height: 14px; stroke: var(--color-on-tint); stroke-width: 3;
   fill: none; stroke-linecap: round; stroke-linejoin: round;
   opacity: 0; transform: scale(.4);
   transition: all .25s cubic-bezier(.2, 1.4, .4, 1);
@@ -271,37 +328,40 @@ html.dark .grp {
 
 /* Pill chip */
 .chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border-radius: 980px;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 14px; border-radius: 980px;
   background: var(--color-fill);
-  font-size: 13px; font-weight: 500; letter-spacing: -.005em;
+  font-size: 12.5px; font-weight: 600; letter-spacing: -.003em;
   cursor: pointer; transition: all .2s;
-  color: inherit; border: none;
+  color: var(--color-label); border: none;
   font-family: inherit;
 }
 .chip:hover { transform: translateY(-1px); }
-.chip.on { background: var(--color-tint); color: #fff; }
+.chip.on { background: var(--color-tint); color: var(--color-on-tint); }
 
 /* Primary CTA */
 .cta {
-  width: 100%; padding: 14px; border-radius: 12px; border: none; cursor: pointer;
-  font-family: var(--font-sans); font-weight: 600; font-size: 15px;
+  width: 100%; padding: 17px; border-radius: 22px; border: none; cursor: pointer;
+  font-family: var(--font-sans); font-weight: 700; font-size: 16px;
   letter-spacing: -.005em;
-  background: var(--color-tint); color: #fff;
+  background: var(--color-tint); color: var(--color-on-tint);
+  box-shadow: var(--shadow-tint);
   transition: transform .15s, opacity .15s;
 }
 .cta:active { transform: scale(.98); opacity: .9; }
-.cta:disabled { opacity: .45; cursor: not-allowed; }
+.cta:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 
 /* Secondary / grey button */
 .gbtn {
-  width: 100%; padding: 14px; border-radius: 12px; cursor: pointer;
-  font-family: var(--font-sans); font-weight: 500; font-size: 15px;
+  width: 100%; padding: 17px; border-radius: 22px; cursor: pointer;
+  font-family: var(--font-sans); font-weight: 600; font-size: 15px;
   letter-spacing: -.005em;
-  background: var(--color-fill); color: inherit; border: none;
+  background: var(--color-warm-100); color: var(--color-label); border: none;
+  box-shadow: var(--shadow-soft);
   transition: background .15s;
 }
-.gbtn:hover { background: var(--color-fill-2); }
+html.dark .gbtn { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
+.gbtn:hover { background: var(--color-fill); }
 
 /* Field — labelled input cell living inside a .grp */
 .field {
@@ -324,9 +384,11 @@ html.dark .grp {
 
 /* Featured stat card */
 .feat {
-  background: var(--color-warm-100); border-radius: 14px;
-  padding: 14px 16px; position: relative; overflow: hidden;
+  background: var(--color-warm-100); border-radius: 30px;
+  padding: 20px; position: relative; overflow: hidden;
+  box-shadow: var(--shadow-lift);
 }
+html.dark .feat { box-shadow: var(--shadow-lift), inset 0 0 0 1px var(--color-separator); }
 .feat .lab {
   font-size: 11px; font-weight: 500; color: var(--color-label-2);
   text-transform: uppercase; letter-spacing: .04em;
@@ -371,20 +433,22 @@ html.dark .grp {
 html.dark .seg button.on { background: #48484a; box-shadow: none; }
 
 /* Stock grid cell */
-.sgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
 .scell {
-  background: var(--color-warm-100); border-radius: 14px;
-  padding: 13px 14px; cursor: pointer;
+  background: var(--color-warm-100); border-radius: 24px;
+  padding: 14px; cursor: pointer;
   display: flex; flex-direction: column; gap: 6px;
   position: relative;
+  box-shadow: var(--shadow-soft);
   transition: transform .25s cubic-bezier(.2,.7,.2,1);
   color: inherit;
 }
+html.dark .scell { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
 .scell:hover { transform: translateY(-2px); }
 .scell .em { font-size: 22px; }
-.scell .nm { font-size: 13px; font-weight: 500; letter-spacing: -.005em; line-height: 1.2; }
-.scell .qty { font-size: 20px; font-weight: 600; font-feature-settings: "tnum"; letter-spacing: -.015em; }
-.scell .qty small { font-size: 11px; font-weight: 500; color: var(--color-label-2); margin-left: 3px; }
+.scell .nm { font-size: 11px; font-weight: 500; color: var(--color-label-2); line-height: 1.2; text-align: right; }
+.scell .qty { font-size: 21px; font-weight: 700; font-feature-settings: "tnum"; letter-spacing: -.015em; }
+.scell .qty small { font-size: 10.5px; font-weight: 500; color: var(--color-label-3); margin-left: 4px; }
 .scell.low::after {
   content: ""; position: absolute; top: 12px; right: 12px;
   width: 7px; height: 7px; border-radius: 50%;
@@ -399,10 +463,10 @@ html.dark .seg button.on { background: #48484a; box-shadow: none; }
 
 /* Floating action button */
 .fab {
-  width: 52px; height: 52px; border-radius: 50%;
-  background: var(--color-tint); color: #fff; border: none; cursor: pointer;
+  width: 60px; height: 60px; border-radius: 50%;
+  background: var(--color-tint); color: var(--color-on-tint); border: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 8px 20px -6px rgba(47, 107, 74, 0.42);
+  box-shadow: var(--shadow-tint);
   transition: transform .25s cubic-bezier(.4, 1.4, .4, 1);
 }
 .fab:active { transform: scale(.92); }
@@ -410,21 +474,25 @@ html.dark .seg button.on { background: #48484a; box-shadow: none; }
 
 /* Header round button */
 .hbtn {
-  width: 34px; height: 34px; border-radius: 50%;
-  background: var(--color-fill); border: none; cursor: pointer;
+  width: 40px; height: 40px; border-radius: 20px;
+  background: var(--color-warm-100); border: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  color: inherit;
+  color: var(--color-label);
+  box-shadow: var(--shadow-soft);
   transition: transform .25s, background .25s;
 }
+html.dark .hbtn { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
 .hbtn:active { transform: scale(.92); }
-.hbtn:hover { background: var(--color-fill-2); }
+.hbtn:hover { background: var(--color-fill); }
 
 /* Inline pill search field */
 .search-pill {
-  display: flex; align-items: center; gap: 8px;
-  padding: 9px 12px; background: var(--color-fill);
-  border-radius: 10px; color: inherit;
+  display: flex; align-items: center; gap: 10px;
+  padding: 15px 16px; background: var(--color-warm-100);
+  border-radius: 20px; color: inherit;
+  box-shadow: var(--shadow-soft);
 }
+html.dark .search-pill { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
 .search-pill input {
   flex: 1; background: transparent; border: none; outline: none;
   font-family: var(--font-sans); font-size: 15px; color: inherit;
@@ -434,17 +502,18 @@ html.dark .seg button.on { background: #48484a; box-shadow: none; }
 
 /* Invite-code card */
 .inv {
-  background: var(--color-warm-100); border-radius: 14px;
-  padding: 20px 16px; text-align: center;
+  background: var(--color-tint-soft); border-radius: 30px;
+  padding: 22px 20px; text-align: center;
 }
 .inv .lbl {
-  font-size: 11px; font-weight: 500; color: var(--color-label-2);
-  letter-spacing: .04em; text-transform: uppercase;
+  font-size: 10.5px; font-weight: 700; color: var(--color-tint);
+  letter-spacing: .08em; text-transform: uppercase;
 }
 .inv .code {
-  font-family: var(--font-mono); font-size: 26px; font-weight: 500;
-  letter-spacing: .14em; margin: 8px 0 4px;
+  font-size: 30px; font-weight: 800; color: var(--color-forest-700);
+  letter-spacing: .05em; margin: 8px 0 4px;
 }
+html.dark .inv .code { color: var(--color-forest-700); }
 .inv .hint { font-size: 12px; color: var(--color-label-2); }
 
 /* Receipt rows */

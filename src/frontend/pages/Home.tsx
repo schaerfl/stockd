@@ -8,6 +8,7 @@ import { useI18n } from '../i18n/I18nContext';
 import TabBar from '../components/TabBar';
 import Avatar from '../components/Avatar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import { IconTile, CategoryGlyph } from '../lib/icons';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { useOfflineQueue } from '../hooks/useOfflineQueue';
 
@@ -97,7 +98,7 @@ export default function Home() {
               return (
                 <SwipeToDelete key={list.id} onDelete={() => deleteListMutation.mutate(list.id)}>
                   <div onClick={() => navigate(`/lists/${list.id}`)} className="row">
-                    <div className="ic">{list.emoji}</div>
+                    <IconTile emoji={list.emoji} name={list.name} size={40} />
                     <div className="nm">
                       <div className="t">{list.name}</div>
                       <div className="s flex items-center gap-1.5">
@@ -142,7 +143,7 @@ export default function Home() {
             <div className="flex gap-2 overflow-x-auto pb-1 -mx-3.5 px-3.5">
               {templates.map((tpl) => (
                 <button key={tpl.id} onClick={() => navigate(`/templates/${tpl.id}`)} className="chip flex-shrink-0">
-                  <span>{tpl.emoji}</span>
+                  <CategoryGlyph emoji={tpl.emoji} name={tpl.name} size={14} />
                   <span className="whitespace-nowrap">{tpl.name}</span>
                 </button>
               ))}
@@ -177,7 +178,7 @@ export default function Home() {
             <div className="flex flex-wrap gap-2">
               {history.slice(0, 6).map((item) => (
                 <span key={item.id} className="chip">
-                  <span>{item.category_emoji || '🛒'}</span>
+                  <CategoryGlyph emoji={item.category_emoji} size={14} />
                   <span>{item.name}</span>
                 </span>
               ))}
@@ -197,7 +198,7 @@ export default function Home() {
                 {archivedLists.map((list) => (
                   <SwipeToDelete key={list.id} onDelete={() => unarchiveMutation.mutate(list.id)} label={t('home.unarchive')} bgColor="bg-forest-500">
                     <div onClick={() => navigate(`/lists/${list.id}`)} className="row">
-                      <div className="ic">{list.emoji}</div>
+                      <IconTile emoji={list.emoji} name={list.name} size={40} />
                       <div className="nm">
                         <div className="t">{list.name}</div>
                         <div className="s">

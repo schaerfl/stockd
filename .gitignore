@@ -6,3 +6,4 @@ dist/
 *.crt
 .DS_Store
 bun.lockb
+.claude

@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Plus, Play, X, Search, Minus } from 'lucide-react';
 import { api } from '../lib/api';
+import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
 import { translateCategoryName } from '../lib/categoryNames';
@@ -254,7 +255,7 @@ export default function TemplateDetail() {
                 <div className="grp">
                   {filteredHistory.map((item) => (
                     <div key={item.name} className="row" onClick={() => addExistingItem(item)}>
-                      <div className="ic">{item.category_emoji || '🛒'}</div>
+                      <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
                       <div className="nm"><div className="t">{item.name}</div></div>
                       <Plus size={14} className="text-forest-500" />
                     </div>

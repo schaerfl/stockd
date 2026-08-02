@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Share2, Check, Loader2, LogOut, Shield, UserMinus, Settings } from 'lucide-react';
 import { api } from '../lib/api';
+import { IconTile } from '../lib/icons';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
 import Avatar from '../components/Avatar';
@@ -175,7 +176,7 @@ export default function Family() {
             <div className="grp">
               {lists.map((list) => (
                 <div key={list.id} onClick={() => navigate(`/lists/${list.id}`)} className="row">
-                  <div className="ic">{list.emoji}</div>
+                  <IconTile emoji={list.emoji} name={list.name} size={40} />
                   <div className="nm">
                     <div className="t">{list.name}</div>
                     <div className="s">{list.members.length === 1 ? t('family.justYou') : t('family.allMembers', { count: list.members.length })}</div>

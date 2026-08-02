@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { ChevronLeft, Plus, Play, X, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
+import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
 
@@ -75,7 +76,7 @@ export default function Templates() {
             {templates.map((tpl) => (
               <SwipeToDelete key={tpl.id} onDelete={() => deleteMutation.mutate(tpl.id)}>
                 <div className="row" onClick={() => navigate(`/templates/${tpl.id}`)}>
-                  <div className="ic">{tpl.emoji}</div>
+                  <IconTile emoji={tpl.emoji} name={tpl.name} size={40} />
                   <div className="nm">
                     <div className="t">{tpl.name}</div>
                     <div className="s">
