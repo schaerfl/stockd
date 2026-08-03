@@ -1,0 +1,22 @@
+# Demo instance — no database, no login.
+#
+#   docker compose -f docker-compose.demo.yml up --build
+#   open https://localhost
+#
+# DEMO_MODE disables authentication and serves in-memory fixture data, so this
+# stack has no MySQL service at all. Use it for UI work, screenshots and
+# throwaway demos — never point it at real data.
+services:
+  app:
+    build: .
+    ports:
+      - "8080:80"
+      - "8443:443"
+    environment:
+      NODE_ENV: development
+      DEMO_MODE: "true"
+      PORT: 443
+      # Still required by the config loader even though nothing reads the DB.
+      SESSION_SECRET: ${SESSION_SECRET:-demosecretdemosecretdemosecretdemosecretdemosecretdemosecret0000}
+    volumes:
+      - ./src:/app/src

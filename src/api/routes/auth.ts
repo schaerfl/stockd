@@ -1,5 +1,6 @@
 import { hash, verify } from '@node-rs/argon2';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
+import { mkdirSync } from 'fs';
 import pool from '../db/connection';
 import { parseBody, registerSchema, loginSchema, deleteAccountSchema, updateProfileSchema, changePasswordSchema, totpVerifySchema, totpChallengeSchema, totpDisableSchema, forgotPasswordSchema, resetPasswordSchema } from '../middleware/validate';
 import { sendPasswordResetEmail } from '../lib/email';
@@ -344,7 +345,25 @@ export async function handleChangePassword(req: Request, user: SessionUser): Pro
   return Response.json({ ok: true });
 }
 
-const AVATAR_DIR = import.meta.dir + '/../../uploads/avatars';
+// UPLOAD_DIR lets the deployment point this at a mounted volume. Without it the
+// path falls back inside the image, where uploads do not survive a restart.
+const AVATAR_DIR = process.env.UPLOAD_DIR
+  ? `${process.env.UPLOAD_DIR}/avatars`
+  : import.meta.dir + '/../../uploads/avatars';
+
+// Bun.write() creates the file but NOT its parent directories, and the image
+// only copies src/api — so this directory does not exist in a fresh container
+// and every upload failed with ENOENT. Creating it is idempotent and also
+// covers a volume that was mounted empty after startup.
+function ensureAvatarDir(): string | null {
+  try {
+    mkdirSync(AVATAR_DIR, { recursive: true });
+    return null;
+  } catch (err) {
+    console.error('[avatar] Cannot create upload directory', AVATAR_DIR, err);
+    return (err as NodeJS.ErrnoException).code ?? 'UNKNOWN';
+  }
+}
 
 export async function handleUploadAvatar(req: Request, user: SessionUser): Promise<Response> {
   const contentType = req.headers.get('content-type') || '';
@@ -357,6 +376,11 @@ export async function handleUploadAvatar(req: Request, user: SessionUser): Promi
   const body = await req.arrayBuffer();
   if (body.byteLength > maxSize) {
     return Response.json({ error: 'Image too large (max 5MB)' }, { status: 413 });
+  }
+
+  const dirErr = ensureAvatarDir();
+  if (dirErr) {
+    return Response.json({ error: 'Avatar storage is unavailable on the server' }, { status: 500 });
   }
 
   const filename = `${user.id}.${ext}`;

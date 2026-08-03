@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search as SearchIcon, ChevronLeft, Plus, Check, Trash2, ChevronDown, Pencil } from 'lucide-react';
 import { api } from '../lib/api';
-import { IconTile, CategoryGlyph } from '../lib/icons';
+import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import ViewTransition from '../components/ViewTransition';
@@ -698,38 +698,43 @@ export default function SearchPage() {
               </div>
             )}
 
-            {/* Category grid */}
+            {/* Category filter chips — a horizontal strip, per the mockup */}
             {categories.length > 0 && (
-              <>
-                <p className="sh">{t('search.categories')}</p>
-                <div className="sgrid stagger-in">
-                  {categories.map((cat) => (
-                    <div key={cat.id} onClick={() => setSelectedCategory(cat)} className="scell">
-                      <IconTile emoji={cat.emoji} name={cat.name} size={36} />
-                      <div className="nm">{translateCategoryName(cat.name, t)}</div>
-                    </div>
-                  ))}
-                </div>
-              </>
+              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-6 px-6 mb-1">
+                {categories.map((cat) => {
+                  const tone = resolveTone(cat.emoji, cat.name);
+                  return (
+                    <button key={cat.id} onClick={() => setSelectedCategory(cat)}
+                      className={`chip tile-${tone} flex-shrink-0`}>
+                      <CategoryGlyph emoji={cat.emoji} name={cat.name} size={14} strokeWidth={2} />
+                      <span className="whitespace-nowrap">{translateCategoryName(cat.name, t)}</span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
 
             {/* All Items */}
             {allItems.length > 0 && (
               <>
                 <p className="sh">{t('search.allItems')} · {allItems.length}</p>
-                <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-                  {allItems.map((item, i) => (
-                    <div key={item.name}
-                      className={i < allItems.length - 1 ? 'border-b border-forest-500/7' : ''}>
-                      {item.history_id ? (
-                        <SwipeToDelete onDelete={() => deleteHistoryMutation.mutate(item.history_id!)}>
-                          <ItemRow item={item} />
-                        </SwipeToDelete>
-                      ) : (
-                        <ItemRow item={item} />
-                      )}
-                    </div>
-                  ))}
+                {/* 2-up card grid; the tinted tile carries the category and the
+                    status line says where the item currently is. */}
+                <div className="sgrid stagger-in">
+                  {allItems.map((item) => {
+                    const onLists = item.lists?.length ?? 0;
+                    return (
+                      <div key={item.name} className="scell" onClick={() => openEditModal(item)}>
+                        <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
+                        <div className="itm-nm">{item.name}</div>
+                        <div className={`itm-st ${onLists > 0 ? 'on' : ''}`}>
+                          {onLists > 0
+                            ? t('search.onLists', { count: String(onLists) })
+                            : t('search.notOnAnyList')}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </>
             )}

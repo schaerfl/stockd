@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Minus, Plus, X, Search as SearchIcon } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { Minus, Plus, X, Search as SearchIcon, AlertTriangle, Target } from 'lucide-react';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
-import { IconTile, CategoryGlyph } from '../lib/icons';
+import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 
 type StockItem = {
   id: string;
   name: string;
   quantity: number;
+  /** Household's "full" level for this item; null when unset. */
+  target_quantity: number | null;
   unit: string | null;
   category_id: string | null;
   category_name: string | null;
@@ -21,6 +24,7 @@ type StockItem = {
 const LOW_THRESHOLD = 1;
 
 export default function Stock() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const { t } = useI18n();
   const [search, setSearch] = useState('');
@@ -34,6 +38,8 @@ export default function Stock() {
   const [newCategoryId, setNewCategoryId] = useState<string | null>(null);
   const [editingQty, setEditingQty] = useState<string | null>(null);
   const [editQtyVal, setEditQtyVal] = useState('');
+  const [targetFor, setTargetFor] = useState<StockItem | null>(null);
+  const [targetVal, setTargetVal] = useState('');
 
   const { data: stockItems = [], isLoading } = useQuery({ queryKey: ['stock'], queryFn: api.getStock });
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories });
@@ -43,6 +49,23 @@ export default function Stock() {
     mutationFn: ({ id, quantity }: { id: string; quantity: number }) => api.updateStock(id, { quantity }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['stock'] }); },
   });
+
+  const targetMutation = useMutation({
+    mutationFn: ({ id, target_quantity }: { id: string; target_quantity: number | null }) =>
+      api.updateStock(id, { target_quantity }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['stock'] }); setTargetFor(null); },
+  });
+
+  function openTargetEditor(item: StockItem) {
+    setTargetFor(item);
+    setTargetVal(item.target_quantity !== null ? String(item.target_quantity) : '');
+  }
+
+  function commitTarget() {
+    if (!targetFor) return;
+    const val = targetVal.trim() === '' ? null : Math.max(0, Number(targetVal) || 0);
+    targetMutation.mutate({ id: targetFor.id, target_quantity: val });
+  }
 
   const addMutation = useMutation({
     mutationFn: () => api.addStock({
@@ -78,6 +101,17 @@ export default function Stock() {
     ? stockItems.filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
     : stockItems;
 
+  // Fill level against the household's target for that item. Items without a
+  // target have no meaningful "full" level, so the bar degrades to a plain
+  // low/ok indicator rather than inventing a denominator.
+  const fillPct = (s: StockItem) => {
+    if (s.target_quantity && s.target_quantity > 0) {
+      return Math.min(100, Math.max(4, Math.round((s.quantity / s.target_quantity) * 100)));
+    }
+    return s.quantity <= LOW_THRESHOLD ? 12 : 100;
+  };
+  const hasTarget = (s: StockItem) => !!s.target_quantity && s.target_quantity > 0;
+
   const lowItems = filtered.filter((s) => s.quantity <= LOW_THRESHOLD);
   const wellItems = filtered.filter((s) => s.quantity > LOW_THRESHOLD);
 
@@ -96,6 +130,7 @@ export default function Stock() {
   function StockCell({ item, low }: { item: StockItem; low: boolean }) {
     return (
       <div className={`scell ${low ? 'low' : ''}`} onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}>
+        {/* The "running low" dot comes from .scell.low::after — don't add one. */}
         <IconTile emoji={item.category_emoji} name={item.category_name} size={36} />
         <div className="nm">{item.name}</div>
         {editingQty === item.id ? (
@@ -113,6 +148,13 @@ export default function Stock() {
         ) : (
           <div className="qty">{item.quantity}<small>{item.unit || 'pcs'}</small></div>
         )}
+        {/* Fill against target_quantity when the household has set one. Tap
+            the bar to set or change the target for this item. */}
+        <div className="pbar mt-1 cursor-pointer" role="button" aria-label={t('stock.setTarget')}
+          title={hasTarget(item) ? `${item.quantity} / ${item.target_quantity} ${item.unit ?? ''}` : t('stock.setTarget')}
+          onClick={(e) => { e.stopPropagation(); openTargetEditor(item); }}>
+          <i className={low ? 'is-low' : ''} style={{ width: `${fillPct(item)}%` }} />
+        </div>
       </div>
     );
   }
@@ -149,6 +191,11 @@ export default function Stock() {
               <Plus size={11} strokeWidth={2.2} />
             </button>
             <span className="text-[12px] text-[var(--color-label-2)] ml-1 min-w-[2rem]">{item.unit || 'pcs'}</span>
+            <button onClick={() => openTargetEditor(item)} aria-label={t('stock.setTarget')}
+              title={hasTarget(item) ? `${item.quantity} / ${item.target_quantity} ${item.unit ?? ''}` : t('stock.setTarget')}
+              className={`w-6 h-6 rounded-full flex items-center justify-center hover:bg-[var(--color-tint-soft)] ${hasTarget(item) ? 'text-forest-500' : 'text-[var(--color-label-3)]'}`}>
+              <Target size={11} strokeWidth={2.2} />
+            </button>
           </div>
         </div>
       </SwipeToDelete>
@@ -173,9 +220,21 @@ export default function Stock() {
         </p>
       </div>
 
-      <div className="px-3.5">
+      <div className="px-6">
+        {/* Low-stock banner — the mockup's call to action for restocking */}
+        {lowItems.length > 0 && (
+          <div className="lowbar mb-3">
+            <span className="lowbar-ic"><AlertTriangle size={18} strokeWidth={2} /></span>
+            <div className="min-w-0 flex-1">
+              <p className="lowbar-t">{t('stock.runningLowSummary', { count: String(lowItems.length) })}</p>
+              <p className="lowbar-s">{lowItems.slice(0, 4).map((i) => i.name).join(' · ')}</p>
+            </div>
+            <button className="lowbar-btn" onClick={() => navigate('/search')}>{t('stock.addAll')}</button>
+          </div>
+        )}
+
         <div className="search-pill mb-3">
-          <SearchIcon size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
+          <SearchIcon size={16} className="text-[var(--color-label-3)]" strokeWidth={1.8} />
           <input type="text" placeholder={t('stock.searchPlaceholder')} value={search}
             onChange={(e) => setSearch(e.target.value)} />
         </div>
@@ -186,7 +245,7 @@ export default function Stock() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32 scroll-container">
+      <div className="flex-1 overflow-y-auto px-6 pt-1 pb-32 scroll-container">
         {isLoading && <div className="text-center text-muted py-8 text-sm">{t('common.loading')}</div>}
 
         {/* Grid view */}
@@ -261,6 +320,42 @@ export default function Stock() {
         style={{ bottom: 'calc(74px + env(safe-area-inset-bottom) + 12px)' }}>
         <Plus size={20} strokeWidth={2.2} />
       </button>
+
+      {/* Target quantity editor — the "full" level the fill bar measures against */}
+      {targetFor && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop"
+          onClick={() => setTargetFor(null)}>
+          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-semibold text-forest-500">
+                {t('stock.targetTitle', { name: targetFor.name })}
+              </h3>
+              <button onClick={() => setTargetFor(null)} aria-label={t('common.cancel')}>
+                <X size={20} className="text-muted" />
+              </button>
+            </div>
+            <p className="text-sm text-muted mb-3">{t('stock.targetHint')}</p>
+            <div className="grp mb-3">
+              <div className="field">
+                <label>{t('addItem.qty')}{targetFor.unit ? ` (${targetFor.unit})` : ''}</label>
+                <input type="number" value={targetVal} onChange={(e) => setTargetVal(e.target.value)}
+                  min={0} step="any" autoFocus
+                  onKeyDown={(e) => { if (e.key === 'Enter') commitTarget(); }} />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => { setTargetVal(''); targetMutation.mutate({ id: targetFor.id, target_quantity: null }); }}
+                disabled={targetMutation.isPending}
+                className="flex-1 p-3 rounded-xl bg-transparent border-1.5 border-forest-500 text-forest-500 text-[13px] font-bold disabled:opacity-50">
+                {t('stock.noTarget')}
+              </button>
+              <button onClick={commitTarget} disabled={targetVal.trim() === '' || targetMutation.isPending} className="cta flex-1">
+                {t('common.save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add stock modal */}
       {showAdd && (

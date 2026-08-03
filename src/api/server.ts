@@ -5,6 +5,7 @@ import { wsHandler, canUpgrade, trackWsConnect } from './routes/ws';
 import { getSessionUser } from './middleware/auth';
 import { getClientIP } from './middleware/ddos';
 import { generateSelfSignedCert } from './lib/selfSigned';
+import { DEMO_MODE, logDemoBanner } from './demo';
 
 function loadTLS(): { cert: string | Buffer; key: string | Buffer } {
   const certPath = process.env.TLS_CERT_PATH;
@@ -42,6 +43,13 @@ function handleRequest(req: Request, server: any): Response | Promise<Response> 
       return new Response('Too many connections', { status: 429 });
     }
 
+    // Live updates need a session lookup, which needs the database. Demo mode
+    // has neither, so the upgrade is refused and the client falls back to
+    // plain polling instead of erroring on every reconnect.
+    if (DEMO_MODE) {
+      return new Response('WebSocket disabled in demo mode', { status: 503 });
+    }
+
     return (async () => {
       const user = await getSessionUser(req);
       if (!user || !user.household_id) {
@@ -62,11 +70,16 @@ function handleRequest(req: Request, server: any): Response | Promise<Response> 
 }
 
 async function start() {
-  try {
-    await runMigrations();
-  } catch (err) {
-    console.error('[startup] Migration failed:', err);
-    console.warn('[startup] Continuing without DB — migrations will retry on first request');
+  if (DEMO_MODE) {
+    // No migrations: demo mode never touches the database.
+    logDemoBanner();
+  } else {
+    try {
+      await runMigrations();
+    } catch (err) {
+      console.error('[startup] Migration failed:', err);
+      console.warn('[startup] Continuing without DB — migrations will retry on first request');
+    }
   }
 
   const tls = loadTLS();

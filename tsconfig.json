@@ -12,6 +12,7 @@
     "isolatedModules": true,
     "noEmit": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite-plugin-pwa/client"],
     "paths": {
       "@/*": ["./src/frontend/*"],
       "@api/*": ["./src/api/*"]

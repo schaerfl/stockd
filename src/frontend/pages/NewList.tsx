@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, X, FileText, Check, ChevronRight } from 'lucide-react';
+import { Plus, X, FileText, Check, ChevronRight, Store } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
@@ -133,7 +133,7 @@ export default function NewList() {
           {stores.map((s) => (
             <button key={s.id} onClick={() => toggleStore(s.id)}
               className={`chip ${selectedStoreIds.includes(s.id) ? 'on' : ''}`}>
-              🛒 {s.name}
+              <Store size={13} strokeWidth={2} /> {s.name}
             </button>
           ))}
           {!showNewStore && (
