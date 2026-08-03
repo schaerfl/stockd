@@ -1,14 +1,31 @@
 const BASE = '/api';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    ...options,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...options?.headers },
+      ...options,
+    });
+  } catch (err) {
+    // fetch only rejects when the request never completed: expired/invalid TLS
+    // cert, DNS failure, offline, connection refused. The server logs nothing
+    // in this case because nothing reached it — so say so, rather than letting
+    // callers fall through to a generic "<action> failed".
+    console.error(`[api] ${path} — request did not reach the server:`, err);
+    throw { status: 0, error: 'Cannot reach the server. Check your connection.' };
+  }
+
   if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw { status: res.status, ...body };
+    // Guards in ddos.ts reply with a plain-text body, and HTTP/2 has no
+    // statusText, so neither reliably yields an `error` field. Fall back to
+    // the status code so the message is never empty.
+    const body = await res.json().catch(() => ({}));
+    const error = (body as { error?: string }).error
+      || res.statusText
+      || `Request failed (HTTP ${res.status})`;
+    throw { status: res.status, ...body, error };
   }
   return res.json();
 }
@@ -75,7 +92,7 @@ export const api = {
     request('/households/join', { method: 'POST', body: JSON.stringify({ invite_code }) }),
 
   getHousehold: () =>
-    request<{ id: string; name: string; list_mode: string; archive_days: number; invite_code?: string; members: { id: string; username: string; role: string; joined_at: string }[] }>('/households/me'),
+    request<{ id: string; name: string; list_mode: string; archive_days: number; currency: string; invite_code?: string; members: { id: string; username: string; role: string; joined_at: string }[] }>('/households/me'),
 
   rotateInvite: () =>
     request<{ invite_code: string }>('/households/invite/rotate', { method: 'POST' }),
@@ -97,12 +114,12 @@ export const api = {
 
   // Stock
   getStock: () =>
-    request<Array<{ id: string; name: string; quantity: number; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
+    request<Array<{ id: string; name: string; quantity: number; target_quantity: number | null; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
 
   addStock: (data: { name: string; quantity?: number; unit?: string; category_id?: string }) =>
     request<{ id: string; name: string; quantity: number }>('/stock', { method: 'POST', body: JSON.stringify(data) }),
 
-  updateStock: (id: string, data: { quantity?: number; unit?: string; category_id?: string | null }) =>
+  updateStock: (id: string, data: { quantity?: number; target_quantity?: number | null; unit?: string; category_id?: string | null }) =>
     request(`/stock/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
   deleteStock: (id: string) =>
@@ -192,8 +209,30 @@ export const api = {
   clearList: (listId: string) =>
     request(`/lists/${listId}/clear`, { method: 'POST' }),
 
+  // Receipts — image upload is multipart, so it bypasses the JSON helper like
+  // the avatar upload does.
+  uploadReceipt: (file: File, data: { items?: Array<{ name: string; quantity: number; unit: string | null; price: number }>; total?: number | null; list_id?: string }) => {
+    const form = new FormData();
+    form.append('image', file);
+    if (data.items) form.append('items', JSON.stringify(data.items));
+    if (data.total !== undefined && data.total !== null) form.append('total', String(data.total));
+    if (data.list_id) form.append('list_id', data.list_id);
+    return fetch('/api/receipts', { method: 'POST', credentials: 'include', body: form }).then(async (res) => {
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: res.statusText }));
+        throw { status: res.status, ...body };
+      }
+      return res.json() as Promise<{ id: string; total: number | null; items: unknown[] }>;
+    });
+  },
+
+  getReceipts: (listId?: string) =>
+    request<Array<{ id: string; list_id: string | null; total: number | null; items: Array<{ name: string; quantity: number; unit: string | null; price: number }>; created_at: string }>>(`/receipts${listId ? `?list_id=${listId}` : ''}`),
+
+  receiptImageUrl: (id: string) => `/api/receipts/${id}/image`,
+
   // Household settings
-  updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string }) =>
+  updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string; currency?: string }) =>
     request('/households/me', { method: 'PATCH', body: JSON.stringify(data) }),
 
   // Templates

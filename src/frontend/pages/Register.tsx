@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
 import PasswordInput from '../components/PasswordInput';
+import { ShoppingBasket } from 'lucide-react';
 
 export default function Register() {
   const [username, setUsername] = useState('');
@@ -31,9 +32,12 @@ export default function Register() {
   return (
     <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
       <div className="w-full max-w-sm">
-        <div className="text-center mb-12">
-          <h1 className="wordmark">stock<span>'d</span></h1>
-          <p className="text-muted text-sm mt-3">{t('register.subtitle')}</p>
+        {/* Matches the Login brand block so the two screens feel continuous */}
+        <div className="mb-9">
+          <div className="auth-mark"><ShoppingBasket size={30} strokeWidth={1.9} /></div>
+          <h1 className="text-[34px] font-bold leading-tight tracking-[-0.025em] mt-6">
+            {t('register.subtitle')}
+          </h1>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">

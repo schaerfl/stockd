@@ -25,6 +25,8 @@ export async function handleGetStock(req: Request, user: SessionUser): Promise<R
     id: r.id,
     name: r.name,
     quantity: Number(r.quantity),
+    // NULL when the household hasn't set a "full" level for this item.
+    target_quantity: r.target_quantity === null ? null : Number(r.target_quantity),
     unit: r.unit,
     category_id: r.category_id,
     category_name: r.category_name,
@@ -47,6 +49,11 @@ export async function handleUpdateStock(req: Request, user: SessionUser, stockId
   const values: any[] = [];
 
   if (body.quantity !== undefined) { updates.push('quantity = ?'); values.push(Math.max(0, Number(body.quantity))); }
+  // null clears the target and returns the item to the low/ok indicator.
+  if (body.target_quantity !== undefined) {
+    updates.push('target_quantity = ?');
+    values.push(body.target_quantity === null ? null : Math.max(0, Number(body.target_quantity)));
+  }
   if (body.unit !== undefined) { updates.push('unit = ?'); values.push(body.unit); }
   if (body.category_id !== undefined) { updates.push('category_id = ?'); values.push(body.category_id); }
 

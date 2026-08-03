@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Share2, Check, Loader2, LogOut, Shield, UserMinus, Settings } from 'lucide-react';
+import { Share2, Check, Loader2, LogOut, Shield, UserMinus, Settings, Coins, Copy } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
+import { SUPPORTED_CURRENCIES, CURRENCY_SYMBOL, DEFAULT_CURRENCY, type Currency } from '../../shared/currency';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
 import Avatar from '../components/Avatar';
@@ -23,6 +24,7 @@ export default function Family() {
   const [listMode, setListMode] = useState<string>('rotating');
   const [archiveDays, setArchiveDays] = useState<number>(30);
   const [householdName, setHouseholdName] = useState('');
+  const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY);
   const [settingsSaved, setSettingsSaved] = useState(false);
 
   const isAdmin = user?.household_role === 'admin';
@@ -32,6 +34,7 @@ export default function Family() {
       setListMode(household.list_mode ?? 'rotating');
       setArchiveDays(household.archive_days ?? 30);
       setHouseholdName(household.name ?? '');
+      setCurrency(household.currency ?? DEFAULT_CURRENCY);
     }
   }, [household]);
 
@@ -55,7 +58,7 @@ export default function Family() {
   });
 
   const settingsMutation = useMutation({
-    mutationFn: () => api.updateHouseholdSettings({ list_mode: listMode, archive_days: archiveDays, name: householdName }),
+    mutationFn: () => api.updateHouseholdSettings({ list_mode: listMode, archive_days: archiveDays, name: householdName, currency }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['household'] });
       setSettingsSaved(true);
@@ -129,10 +132,24 @@ export default function Family() {
       <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-3 scroll-container">
         {/* Invite Code */}
         {household?.invite_code && (
-          <div className="inv mb-2 cursor-pointer" onClick={handleShare}>
+          <div className="inv mb-2">
             <div className="lbl">{t('family.inviteCode')}</div>
             <div className="code">{household.invite_code}</div>
-            <div className="hint">{copied ? t('family.linkCopied') : sharing ? t('family.generatingLink') : t('family.tapToShare')}</div>
+            <div className="hint mb-3">
+              {copied ? t('family.linkCopied') : sharing ? t('family.generatingLink') : t('family.tapToShare')}
+            </div>
+            {/* Explicit actions rather than a whole-card tap: the mockup gives
+                copy and share separate affordances. */}
+            <div className="flex gap-2 justify-center">
+              <button onClick={handleShare} disabled={sharing} className="inv-btn primary">
+                {copied ? <Check size={16} strokeWidth={2.2} /> : <Copy size={16} strokeWidth={2} />}
+                {copied ? t('family.linkCopied') : t('family.copyLink')}
+              </button>
+              <button onClick={handleShare} disabled={sharing} className="inv-btn">
+                {sharing ? <Loader2 size={16} className="animate-spin" /> : <Share2 size={16} strokeWidth={2} />}
+                {t('family.share')}
+              </button>
+            </div>
           </div>
         )}
 
@@ -143,14 +160,12 @@ export default function Family() {
             <div key={m.id} className="row">
               <Avatar name={m.username} size={30} />
               <div className="nm">
+                {/* Role lives in the badge on the right — no second copy here. */}
                 <div className="t">{m.username}{m.id === user?.id ? ` ${t('family.you')}` : ''}</div>
-                <div className="s">{m.role === 'admin' ? t('family.admin') : t('family.member')}</div>
               </div>
-              {m.role === 'admin' ? (
-                <span className="text-[12px] text-forest-500">{t('family.adminBadge')}</span>
-              ) : (
-                <span className="text-[12px] text-[var(--color-label-2)]">{t('family.member')}</span>
-              )}
+              <span className={`role-badge ${m.role === 'admin' ? '' : 'muted'}`}>
+                {m.role === 'admin' ? t('family.adminBadge') : t('family.member')}
+              </span>
               {isAdmin && m.id !== user?.id && (
                 <div className="flex gap-1 ml-2" onClick={(e) => e.stopPropagation()}>
                   <button
@@ -212,6 +227,19 @@ export default function Family() {
                 </div>
               </div>
             )}
+            {/* Currency is household-wide: the same basket must not render in
+                two different currencies for two members. */}
+            <div className="grp mb-3">
+              <div className="row">
+                <div className="ic ic-tile"><Coins size={16} strokeWidth={1.8} /></div>
+                <div className="nm"><div className="t">{t('family.currency')}</div></div>
+                <select value={currency} onChange={(e) => setCurrency(e.target.value)} aria-label={t('family.currency')}>
+                  {SUPPORTED_CURRENCIES.map((c) => (
+                    <option key={c} value={c}>{c} {CURRENCY_SYMBOL[c as Currency]}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
             <button onClick={() => settingsMutation.mutate()} disabled={settingsMutation.isPending} className="cta">
               {settingsSaved ? t('family.settingsSaved') : t('family.saveSettings')}
             </button>

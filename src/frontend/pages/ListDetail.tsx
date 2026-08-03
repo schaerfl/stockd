@@ -9,9 +9,13 @@ import TabBar from '../components/TabBar';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
+import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
+import ProgressRing from '../components/ProgressRing';
+import { useCurrency } from '../hooks/useCurrency';
 
 export default function ListDetail() {
   const { t } = useI18n();
+  const { money } = useCurrency();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -20,6 +24,9 @@ export default function ListDetail() {
   const [showCompletionPopup, setShowCompletionPopup] = useState(false);
   const [completionStep, setCompletionStep] = useState<'main' | 'receipt' | 'template'>('main');
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptAttaching, setReceiptAttaching] = useState(false);
+  const [receiptAttached, setReceiptAttached] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [templateSaved, setTemplateSaved] = useState(false);
   const [editingQty, setEditingQty] = useState<string | null>(null);
@@ -152,20 +159,40 @@ export default function ListDetail() {
 
       {/* Large title + meta */}
       <div className="lt-block">
-        <h1>{list?.name ?? 'List'}</h1>
-        <div className="flex items-center gap-3 mt-2.5">
-          <div className="flex -space-x-1.5">
-            {list?.members.slice(0, 3).map((m) => (
-              <Avatar key={m.id} name={m.username} size={20} />
-            ))}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate">{list?.name ?? 'List'}</h1>
+            <div className="flex items-center gap-2 mt-2">
+              <div className="flex -space-x-1.5">
+                {list?.members.slice(0, 3).map((m) => (
+                  <Avatar key={m.id} name={m.username} size={18} />
+                ))}
+              </div>
+              <span className="text-[12px] text-[var(--color-label-3)] truncate">
+                {list?.stores && list.stores.length > 0 ? list.stores.map((s) => s.name).join(' · ') : ''}
+              </span>
+            </div>
           </div>
-          <span className="text-[13px] text-[var(--color-label-2)]">
-            {t('listDetail.progress', { checked: String(checkedItems), total: String(totalItems) })}
-            {list?.stores && list.stores.length > 0 && ` · ${list.stores.map((s) => s.name).join(', ')}`}
-            {totalPrice > 0 && ` · ${totalPrice.toFixed(2)}`}
-          </span>
+          {list && <IconTile emoji={list.emoji} name={list.name} size={44} className="mt-1" />}
         </div>
-        <div className="pbar mt-3"><i style={{ width: `${progress}%` }} /></div>
+      </div>
+
+      {/* Progress card — collected count, running total and completion ring */}
+      <div className="px-6 pt-1">
+        <div className="feat flex items-center gap-4">
+          <div className="flex-1 min-w-0">
+            <p className="text-[16px] font-bold">
+              {t('listDetail.collected', { checked: String(checkedItems), total: String(totalItems) })}
+            </p>
+            {totalPrice > 0 && (
+              <p className="text-[12px] text-muted mt-1">
+                {t('listDetail.spentSoFar', { amount: money(totalPrice) })}
+              </p>
+            )}
+            <div className="pbar mt-3 max-w-[210px]"><i style={{ width: `${progress}%` }} /></div>
+          </div>
+          <ProgressRing pct={progress} />
+        </div>
       </div>
 
       {/* Pull to refresh indicator */}
@@ -181,7 +208,13 @@ export default function ListDetail() {
 
         {groups.map((group) => (
           <div key={group.category.id}>
-            <p className="sh">{group.category.emoji} {translateCategoryName(group.category.name, t)}</p>
+            {/* Tinted category pill, colour-matched to the item tiles */}
+            <div className="mt-5 mb-2">
+              <span className={`cat-chip tile-${resolveTone(group.category.emoji, group.category.name)}`}>
+                <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={13} strokeWidth={2.1} />
+                {translateCategoryName(group.category.name, t)}
+              </span>
+            </div>
             <div className="grp">
               {group.items.map((item) => (
                 <SwipeToDelete key={item.id} onDelete={() => deleteMutation.mutate(item.id)}>
@@ -280,9 +313,12 @@ export default function ListDetail() {
       {/* Hidden file input for receipt */}
       <input ref={fileInputRef} type="file" accept="image/*" capture="environment" className="hidden"
         onChange={(e) => { if (e.target.files?.[0]) {
+          const file = e.target.files[0];
+          setReceiptFile(file);
+          setReceiptAttached(false);
           const reader = new FileReader();
           reader.onload = () => setReceiptPreview(reader.result as string);
-          reader.readAsDataURL(e.target.files[0]);
+          reader.readAsDataURL(file);
         }}} />
 
       {/* Completion popup — multi-step */}
@@ -296,7 +332,7 @@ export default function ListDetail() {
               <>
                 <h3 className="text-lg font-bold text-forest-500 mb-1">{t('listDetail.allDone')}</h3>
                 <p className="text-sm text-muted mb-4">
-                  {totalPrice > 0 && <span className="font-semibold">{t('listDetail.totalSpent', { amount: totalPrice.toFixed(2) })} · </span>}
+                  {totalPrice > 0 && <span className="font-semibold">{t('listDetail.totalSpent', { amount: money(totalPrice) })} · </span>}
                   {listMode === 'static' ? t('listDetail.archivePrompt') : t('listDetail.clearPrompt')}
                 </p>
 
@@ -357,16 +393,35 @@ export default function ListDetail() {
                       <Upload size={20} className="text-forest-500" />
                       <span className="text-[14px] font-semibold text-forest-500">{t('receipt.upload')}</span>
                     </button>
-                    <p className="text-xs text-muted text-center mt-2">{t('receipt.comingSoon')}</p>
                   </div>
                 ) : (
                   <div className="mb-4">
                     <img src={receiptPreview} alt="Receipt" className="w-full rounded-xl max-h-48 object-cover mb-2" />
-                    <p className="text-xs text-muted text-center">{t('receipt.comingSoonFull')}</p>
+                    {receiptAttached ? (
+                      <p className="text-xs text-forest-500 font-semibold text-center flex items-center justify-center gap-1">
+                        <Check size={13} strokeWidth={2.4} /> {t('receipt.attached')}
+                      </p>
+                    ) : (
+                      <button
+                        onClick={async () => {
+                          if (!receiptFile || !id) return;
+                          setReceiptAttaching(true);
+                          try {
+                            await api.uploadReceipt(receiptFile, { list_id: id });
+                            setReceiptAttached(true);
+                          } finally {
+                            setReceiptAttaching(false);
+                          }
+                        }}
+                        disabled={receiptAttaching}
+                        className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
+                        {receiptAttaching ? t('common.loading') : t('receipt.attach')}
+                      </button>
+                    )}
                   </div>
                 )}
                 <button onClick={() => setCompletionStep('main')}
-                  className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm">
+                  className="w-full p-3 rounded-xl bg-warm-100 text-forest-500 font-bold text-sm">
                   {t('listDetail.backToSummary')}
                 </button>
               </>

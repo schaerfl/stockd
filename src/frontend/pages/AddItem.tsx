@@ -230,14 +230,16 @@ export default function AddItem() {
                         <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
                         <div className="nm">
                           <div className="t">{item.name}</div>
-                          {item.category_name && <div className="s">{translateCategoryName(item.category_name, t)}{inStock && inStock.quantity > 0 ? ` · in stock ${inStock.quantity} ${inStock.unit || ''}` : ''}</div>}
+                          {item.category_name && <div className="s">{translateCategoryName(item.category_name, t)}{inStock && inStock.quantity > 0 ? ` · ${t('stock.inStock', { qty: String(inStock.quantity) })}${inStock.unit ? ` ${inStock.unit}` : ''}` : ''}</div>}
                         </div>
+                        {/* Pill affordances: filled once on the list, an
+                            outlined "+" while it can still be added. */}
                         {onList ? (
-                          <span className="flex items-center gap-1 text-forest-500 text-[12px] font-medium">
-                            <Check size={12} /> {t('addItem.onList')}
+                          <span className="add-pill on">
+                            <Check size={13} strokeWidth={2.6} /> {t('addItem.onList')}
                           </span>
                         ) : (
-                          <span className="text-forest-500 text-[14px] shrink-0">{t('addItem.addButton')}</span>
+                          <span className="add-pill"><Plus size={15} strokeWidth={2.6} /></span>
                         )}
                       </div>
                     );

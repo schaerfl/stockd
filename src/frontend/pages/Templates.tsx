@@ -71,28 +71,42 @@ export default function Templates() {
           </div>
         )}
 
-        {templates.length > 0 && (
-          <div className="grp">
-            {templates.map((tpl) => (
-              <SwipeToDelete key={tpl.id} onDelete={() => deleteMutation.mutate(tpl.id)}>
-                <div className="row" onClick={() => navigate(`/templates/${tpl.id}`)}>
-                  <IconTile emoji={tpl.emoji} name={tpl.name} size={40} />
-                  <div className="nm">
-                    <div className="t">{tpl.name}</div>
-                    <div className="s">
-                      {t('templates.itemCount', { count: String(tpl.item_count) })}
-                      {tpl.items.length > 0 && ` · ${tpl.items.slice(0, 3).map((i) => i.name).join(', ')}${tpl.items.length > 3 ? '…' : ''}`}
-                    </div>
+        {/* One card per template, with a preview of its contents as chips —
+            the list rows gave no sense of what a template actually holds. */}
+        {templates.map((tpl) => (
+          <SwipeToDelete key={tpl.id} onDelete={() => deleteMutation.mutate(tpl.id)}>
+            <div className="grp mb-3 p-4" onClick={() => navigate(`/templates/${tpl.id}`)}>
+              <div className="flex items-center gap-3.5">
+                <IconTile emoji={tpl.emoji} name={tpl.name} size={52} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[17px] font-bold truncate">{tpl.name}</div>
+                  <div className="text-[11.5px] text-[var(--color-label-3)] mt-0.5">
+                    {t('templates.itemCount', { count: String(tpl.item_count) })}
                   </div>
-                  <button onClick={(e) => { e.stopPropagation(); createListMutation.mutate(tpl.id); }} className="hbtn shrink-0">
-                    <Play size={13} strokeWidth={1.8} />
-                  </button>
-                  <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
                 </div>
-              </SwipeToDelete>
-            ))}
-          </div>
-        )}
+                <button onClick={(e) => { e.stopPropagation(); createListMutation.mutate(tpl.id); }}
+                  className="tpl-use shrink-0">
+                  <Play size={13} strokeWidth={2.2} />
+                  {t('templates.use')}
+                </button>
+              </div>
+
+              {tpl.items.length > 0 && (
+                <>
+                  <div className="h-px bg-[var(--color-separator)] my-3.5" />
+                  <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                    {tpl.items.slice(0, 3).map((i) => (
+                      <span key={i.id} className="tpl-chip">{i.name}</span>
+                    ))}
+                    {tpl.item_count > 3 && (
+                      <span className="tpl-chip more">+{tpl.item_count - 3}</span>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </SwipeToDelete>
+        ))}
       </div>
 
       {templates.length > 0 && (

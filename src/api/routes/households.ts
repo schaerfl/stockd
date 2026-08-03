@@ -5,6 +5,7 @@ import { nanoid } from 'nanoid';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 import crypto from 'crypto';
+import { SUPPORTED_CURRENCIES } from '../../shared/currency';
 
 function generateInviteCode(): string {
   return nanoid(8).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
@@ -98,6 +99,7 @@ export async function handleGetHousehold(req: Request, user: SessionUser): Promi
     name: hh.name,
     list_mode: hh.list_mode,
     archive_days: hh.archive_days,
+    currency: hh.currency ?? 'EUR',
     created_at: hh.created_at,
     members: members.map((m) => ({
       id: m.id,
@@ -176,6 +178,12 @@ export async function handleUpdateHouseholdSettings(req: Request, user: SessionU
   if (body.name !== undefined && typeof body.name === 'string' && body.name.trim().length > 0) {
     updates.push('name = ?');
     values.push(body.name.trim());
+  }
+  // Allow-list rather than free text: the code is rendered straight into the
+  // UI and is used to pick a formatter, so it must be one we support.
+  if (body.currency !== undefined && SUPPORTED_CURRENCIES.includes(body.currency)) {
+    updates.push('currency = ?');
+    values.push(body.currency);
   }
 
   if (updates.length === 0) return Response.json({ error: 'No fields to update' }, { status: 400 });

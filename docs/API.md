@@ -489,6 +489,78 @@ Return all categories available to the authenticated user (global + household-sp
 
 ---
 
+## Receipts
+
+Receipt photos captured at checkout. The image bytes are stored on the server
+under `UPLOAD_DIR/receipts/`; the database row holds the OCR-parsed,
+human-corrected line items and the total spent.
+
+### POST /api/receipts
+
+Upload a receipt photo with the confirmed scan results. This is a
+`multipart/form-data` request, not JSON, and is exempt from the 64KB body cap
+(images up to 8MB).
+
+**Requires:** authentication
+
+**Form fields**
+
+| Field   | Type   | Required | Description                                                        |
+|---------|--------|----------|--------------------------------------------------------------------|
+| image   | file   | yes      | Receipt photo (jpeg, png or webp, max 8MB)                          |
+| items   | string | no       | JSON array of `{ name, quantity, unit, price }` (unit may be null)  |
+| total   | number | no       | Total spent, as confirmed by the user                               |
+| list_id | string | no       | Attach the receipt to a list (must belong to the household)         |
+
+**Responses**
+
+| Status | Description                              |
+|--------|------------------------------------------|
+| 201    | Returns `{ id, total, items }`           |
+| 400    | Not an image / invalid items payload     |
+| 401    | Not authenticated                        |
+| 404    | `list_id` not found in this household    |
+| 413    | Image larger than 8MB                    |
+
+---
+
+### GET /api/receipts
+
+List receipt metadata for the household, newest first.
+
+**Requires:** authentication
+
+**Query parameters**
+
+| Parameter | Type   | Required | Description                        |
+|-----------|--------|----------|------------------------------------|
+| list_id   | string | no       | Only receipts attached to this list |
+
+**Responses**
+
+| Status | Description                                        |
+|--------|----------------------------------------------------|
+| 200    | Returns array of `{ id, list_id, total, items, created_at }` |
+| 401    | Not authenticated                                  |
+
+---
+
+### GET /api/receipts/:id/image
+
+Serve the receipt photo itself. Scoped to the caller's household.
+
+**Requires:** authentication
+
+**Responses**
+
+| Status | Description                |
+|--------|----------------------------|
+| 200    | Image bytes (image/*)      |
+| 401    | Not authenticated          |
+| 404    | Receipt not found          |
+
+---
+
 ## WebSocket
 
 ### /api/ws

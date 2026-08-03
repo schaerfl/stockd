@@ -67,6 +67,7 @@ A household groups users together for shared list access.
 | id          | BIGINT UNSIGNED | PK, AUTO_INCREMENT       | Surrogate primary key                     |
 | name        | VARCHAR(128)    | NOT NULL                 | Household display name                    |
 | invite_code | VARCHAR(32)     | NOT NULL, UNIQUE         | Current invite code (rotatable)           |
+| currency    | CHAR(3)         | NOT NULL, DEFAULT 'EUR'  | Household-wide currency for prices (EUR, CHF, USD, GBP) |
 | created_at  | DATETIME        | NOT NULL, DEFAULT NOW()  | Creation timestamp                        |
 
 ---
@@ -178,6 +179,25 @@ Index: `(household_id, purchased_at)`, `(household_id, item_name)` (for search).
 
 ---
 
+### receipts
+
+Receipt photos captured at checkout. The image bytes live on disk under
+`UPLOAD_DIR/receipts/<id>.<ext>`; this table holds the OCR-parsed,
+human-corrected results.
+
+| Column      | Type         | Constraints                     | Description                                          |
+|-------------|--------------|---------------------------------|------------------------------------------------------|
+| id          | CHAR(36)     | PK (UUID)                       | Receipt ID — also the image filename stem            |
+| household_id| CHAR(36)     | NOT NULL, FK → households.id    | Owning household (CASCADE on delete)                 |
+| list_id     | CHAR(36)     | NULL, FK → lists.id             | List the receipt was attached to (SET NULL on delete)|
+| uploaded_by | CHAR(36)     | NOT NULL, FK → users.id         | User who uploaded the receipt                        |
+| image_ext   | VARCHAR(4)   | NOT NULL, DEFAULT 'jpg'         | Image file extension (jpg, png, webp)                |
+| total       | DECIMAL(10,2)| NULL                            | Total spent, as confirmed by the user                |
+| items       | JSON         | NULL                            | Array of `{ name, quantity, unit, price }`           |
+| created_at  | DATETIME     | NOT NULL, DEFAULT NOW()         | Upload timestamp                                     |
+
+---
+
 ## Relationships Summary
 
 ```
@@ -192,4 +212,7 @@ categories ──< items
 households ──< categories
 households ──< item_history
 users ──< item_history
+households ──< receipts
+lists ──< receipts
+users ──< receipts
 ```

@@ -164,11 +164,9 @@ export default function Account() {
 
   return (
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-end min-h-[38px]">
-          <button onClick={() => logout.mutate()} className="text-forest-500 text-[15px]">{t('account.signOut')}</button>
-        </div>
-      </div>
+      {/* Sign out lives in the Account group at the bottom — a second copy up
+          here was two controls for one action. */}
+      <div style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }} />
 
       <div className="lt-block">
         <h1>{t('account.title')}</h1>
@@ -192,8 +190,14 @@ export default function Account() {
               <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
             </button>
             <div className="nm">
-              <div className="t" style={{ fontSize: 17, fontWeight: 600 }}>{user.username}</div>
+              <div className="t" style={{ fontSize: 18, fontWeight: 700 }}>{user.username}</div>
               <div className="s">{user.email}</div>
+              {/* Role badge — mirrors the household role shown in Family */}
+              {user.household_role && (
+                <span className="role-badge mt-1.5">
+                  {t(user.household_role === 'admin' ? 'family.admin' : 'family.member')}
+                </span>
+              )}
             </div>
             <button onClick={openEditProfile} className="hbtn shrink-0">
               <UserPen size={14} strokeWidth={1.7} />
@@ -212,12 +216,12 @@ export default function Account() {
           <div className="row">
             <div className="ic ic-tile fill"><Globe size={14} strokeWidth={1.7} /></div>
             <div className="nm"><div className="t">{t('account.language')}</div></div>
-            <select value={locale} onChange={(e) => setLocale(e.target.value)}
-              className="bg-transparent text-[14px] text-[var(--color-label-2)] outline-none">
+            {/* The select's own caret is the affordance here — a ChevronRight
+                as well read as two competing controls in one row. */}
+            <select value={locale} onChange={(e) => setLocale(e.target.value)} aria-label={t('account.language')}>
               <option value="en">English</option>
               <option value="de">Deutsch</option>
             </select>
-            <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
           </div>
           <div className="row" onClick={() => navigate('/setup/categories')}>
             <div className="ic ic-tile fill"><Grid3X3 size={14} strokeWidth={1.7} /></div>
@@ -387,16 +391,21 @@ export default function Account() {
         )}
 
         {/* Sign Out & Delete */}
-        <div className="grp mt-6">
+        <p className="sh">{t('account.title')}</p>
+        <div className="grp">
           <div className="row" onClick={() => logout.mutate()}>
-            <div className="ic ic-tile warn"><LogOut size={14} strokeWidth={1.7} /></div>
-            <div className="nm"><div className="t" style={{ color: 'var(--color-warn)' }}>{t('account.signOut')}</div></div>
+            <div className="ic ic-tile"><LogOut size={16} strokeWidth={1.8} /></div>
+            <div className="nm"><div className="t">{t('account.signOut')}</div></div>
           </div>
           <div className="row" onClick={() => setShowDeleteAccount(true)}>
-            <div className="ic ic-tile warn"><Trash2 size={14} strokeWidth={1.7} /></div>
+            <div className="ic ic-tile warn"><Trash2 size={16} strokeWidth={1.8} /></div>
             <div className="nm"><div className="t" style={{ color: 'var(--color-warn)' }}>{t('account.deleteAccount')}</div></div>
           </div>
         </div>
+
+        <p className="text-center text-[10.5px] text-[var(--color-label-3)] mt-6">
+          {t('account.version', { version: __APP_VERSION__ })}
+        </p>
 
         {/* Delete Account Modal */}
         {showDeleteAccount && (
