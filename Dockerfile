@@ -17,6 +17,7 @@ RUN apk add --no-cache openssl \
 WORKDIR /app
 COPY --from=builder /app/dist         ./dist
 COPY --from=builder /app/src/api      ./src/api
+COPY --from=builder /app/src/shared   ./src/shared
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
 # Only src/api is copied above, so the uploads tree does not exist yet. It must
