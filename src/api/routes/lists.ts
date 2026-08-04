@@ -156,11 +156,15 @@ export async function handleUpdateList(req: Request, user: SessionUser, listId: 
 export async function handleDeleteList(req: Request, user: SessionUser, listId: string): Promise<Response> {
   if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
 
-  await exec(
-    'DELETE FROM lists WHERE id = ? AND household_id = ?',
+  const [rows] = await query(
+    'SELECT id FROM lists WHERE id = ? AND household_id = ?',
     [listId, user.household_id]
   );
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
 
+  await exec('DELETE FROM lists WHERE id = ? AND household_id = ?', [listId, user.household_id]);
+
+  broadcast(user.household_id, { type: 'LIST_DELETED', payload: { id: listId } });
   return Response.json({ ok: true });
 }
 

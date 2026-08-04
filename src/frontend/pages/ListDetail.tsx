@@ -40,8 +40,14 @@ export default function ListDetail() {
   const prevAllChecked = useRef(false);
 
   const { data: household } = useQuery({ queryKey: ['household'], queryFn: api.getHousehold });
-  const { data: lists = [] } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
+  const { data: lists = [], isLoading: listsLoading } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
   const list = lists.find((l) => l.id === id);
+
+  useEffect(() => {
+    if (!listsLoading && lists.length > 0 && !list) {
+      navigate('/', { replace: true });
+    }
+  }, [listsLoading, lists, list, navigate]);
 
   const { data: groups = [], isLoading } = useQuery({
     queryKey: ['items', id],
@@ -80,8 +86,8 @@ export default function ListDetail() {
 
   const deleteListMutation = useMutation({
     mutationFn: () => api.deleteList(id!),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['lists'] });
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['lists'] });
       navigate('/');
     },
   });
@@ -528,7 +534,9 @@ export default function ListDetail() {
                 {t('listDetail.cancel')}
               </button>
               <button onClick={() => deleteListMutation.mutate()}
-                className="flex-1 p-3 rounded-xl bg-red-500 text-white font-bold text-sm">
+                disabled={deleteListMutation.isPending}
+                className="flex-1 p-3 rounded-xl bg-red-500 text-white font-bold text-sm disabled:opacity-60 flex items-center justify-center gap-1.5">
+                {deleteListMutation.isPending && <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
                 {t('listDetail.delete')}
               </button>
             </div>

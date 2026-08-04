@@ -44,7 +44,18 @@ export default function Home() {
 
   const deleteListMutation = useMutation({
     mutationFn: (listId: string) => api.deleteList(listId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['lists'] }),
+    onMutate: async (listId) => {
+      await qc.cancelQueries({ queryKey: ['lists'] });
+      const previous = qc.getQueryData(['lists']);
+      qc.setQueryData(['lists'], (old: typeof lists | undefined) =>
+        old ? old.filter((l) => l.id !== listId) : old
+      );
+      return { previous };
+    },
+    onError: (_err, _listId, context) => {
+      if (context?.previous) qc.setQueryData(['lists'], context.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['lists'] }),
   });
 
   const unarchiveMutation = useMutation({

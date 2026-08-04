@@ -22,13 +22,15 @@ const podId = crypto.randomUUID();
 // TTL is refreshed on every connect, so an idle leaked counter expires.
 const WS_IP_COUNTER_TTL = 3600;
 
-// @types/bun lags the runtime: psubscribe() exists on Bun.RedisClient
-// (verified on Bun 1.3.x) but is missing from the type definitions.
-type PatternSubscriber = Bun.RedisClient & {
-  psubscribe(pattern: string, listener: (message: string, channel: string) => void): Promise<number>;
-};
-
+// Dedicated subscriber connection. A Redis client in subscriber mode cannot
+// run regular commands, so we duplicate the main client once at startup.
 let subscriber: Bun.RedisClient | null = null;
+
+// Reference count for concrete channel subscriptions. We subscribe to
+// `hh:${householdId}` only while at least one local connection for that
+// household exists. This avoids the brittle psubscribe API and only receives
+// messages we actually need to fan out.
+const subscriptionCount = new Map<string, number>();
 
 /**
  * Bridge WS broadcasts across pods via Redis pub/sub. Called once at startup
@@ -40,23 +42,54 @@ export async function initRedisPubSub(): Promise<void> {
   if (!redis) return;
 
   try {
-    // A dedicated connection is required: a client in subscriber mode cannot
-    // run regular commands.
-    const sub = (await redis.duplicate()) as PatternSubscriber;
-    await sub.psubscribe('hh:*', (message, channel) => {
-      try {
-        const envelope = JSON.parse(message) as { podId: string; type: string; payload: unknown };
-        if (envelope.podId === podId) return; // own publish — already delivered locally
-        fanoutLocal(channel.slice('hh:'.length), JSON.stringify({ type: envelope.type, payload: envelope.payload }));
-      } catch {
-        // Malformed message — ignore.
-      }
-    });
-    subscriber = sub;
+    subscriber = await redis.duplicate();
     console.log('[ws] Redis pub/sub enabled (cross-pod broadcasts)');
   } catch (err) {
     console.warn('[ws] Redis pub/sub unavailable — falling back to local broadcasts only:', err);
     subscriber = null;
+  }
+}
+
+function onRedisMessage(message: string, channel: string) {
+  try {
+    const envelope = JSON.parse(message) as { podId: string; type: string; payload: unknown };
+    if (envelope.podId === podId) return; // own publish — already delivered locally
+    if (!channel.startsWith('hh:')) return;
+    fanoutLocal(channel.slice('hh:'.length), JSON.stringify({ type: envelope.type, payload: envelope.payload }));
+  } catch {
+    // Malformed message — ignore.
+  }
+}
+
+async function ensureSubscribed(householdId: string) {
+  if (!subscriber) return;
+  const channel = `hh:${householdId}`;
+  const count = (subscriptionCount.get(householdId) ?? 0) + 1;
+  subscriptionCount.set(householdId, count);
+
+  if (count === 1) {
+    try {
+      await subscriber.subscribe(channel, onRedisMessage);
+    } catch (err) {
+      // Subscription failed; the next broadcast will retry via the count path.
+      subscriptionCount.delete(householdId);
+      console.warn(`[ws] Failed to subscribe to ${channel}:`, err);
+    }
+  }
+}
+
+async function maybeUnsubscribe(householdId: string) {
+  if (!subscriber) return;
+  const count = (subscriptionCount.get(householdId) ?? 1) - 1;
+  if (count <= 0) {
+    subscriptionCount.delete(householdId);
+    try {
+      await subscriber.unsubscribe(`hh:${householdId}`);
+    } catch {
+      // Ignore unsubscribe errors; the channel will be cleaned up on reconnect.
+    }
+  } else {
+    subscriptionCount.set(householdId, count);
   }
 }
 
@@ -93,13 +126,17 @@ export function addConnection(householdId: string, ws: ServerWebSocket<WSData>) 
     connections.set(householdId, new Set());
   }
   connections.get(householdId)!.add(ws);
+  void ensureSubscribed(householdId);
 }
 
 export function removeConnection(householdId: string, ws: ServerWebSocket<WSData>) {
   const set = connections.get(householdId);
   if (set) {
     set.delete(ws);
-    if (set.size === 0) connections.delete(householdId);
+    if (set.size === 0) {
+      connections.delete(householdId);
+      void maybeUnsubscribe(householdId);
+    }
   }
 }
 

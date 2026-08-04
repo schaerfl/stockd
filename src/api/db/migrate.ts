@@ -5,7 +5,7 @@ import pool from './connection';
 const MIGRATIONS_DIR = path.join(import.meta.dir, 'migrations');
 
 async function ensureMigrationsTable() {
-  await pool.execute(`
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT,
       filename VARCHAR(255) NOT NULL,
@@ -17,7 +17,7 @@ async function ensureMigrationsTable() {
 }
 
 async function getAppliedMigrations(): Promise<Set<string>> {
-  const [rows] = await pool.execute('SELECT filename FROM schema_migrations ORDER BY id');
+  const [rows] = await pool.query('SELECT filename FROM schema_migrations ORDER BY id');
   return new Set((rows as { filename: string }[]).map((r) => r.filename));
 }
 
@@ -35,9 +35,9 @@ export async function runMigrations() {
       .map((s) => s.trim())
       .filter(Boolean);
     for (const stmt of statements) {
-      await pool.execute(stmt);
+      await pool.query(stmt);
     }
-    await pool.execute('INSERT INTO schema_migrations (filename) VALUES (?)', [file]);
+    await pool.query('INSERT INTO schema_migrations (filename) VALUES (?)', [file]);
     console.log(`[migrate] Applied ${file}`);
   }
   console.log('[migrate] All migrations up to date.');

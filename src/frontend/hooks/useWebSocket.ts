@@ -32,6 +32,12 @@ export function useWebSocket() {
             break;
           case 'LIST_UPDATED':
             qc.invalidateQueries({ queryKey: ['lists'] });
+            qc.invalidateQueries({ queryKey: ['archivedLists'] });
+            break;
+          case 'LIST_DELETED':
+            qc.invalidateQueries({ queryKey: ['lists'] });
+            qc.invalidateQueries({ queryKey: ['archivedLists'] });
+            qc.invalidateQueries({ queryKey: ['items', msg.payload.id] });
             break;
         }
       } catch { /* ignore */ }

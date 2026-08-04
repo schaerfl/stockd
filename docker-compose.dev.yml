@@ -13,14 +13,16 @@ services:
       DB_USER: stockd_app
       DB_PASSWORD: ${DB_PASSWORD:-devpassword}
       SESSION_SECRET: ${SESSION_SECRET:-devsecretdevsecretdevsecretdevsecretdevsecretdevsecretdevsecret00}
-      REDIS_URL: redis://redis:6379/0
+      # Redis is optional. Set REDIS_URL= (empty) or remove the redis service to
+      # run without it; the app degrades to in-memory/MySQL fallbacks.
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
     volumes:
       - ./src:/app/src
     depends_on:
       mysql:
         condition: service_healthy
       redis:
-        condition: service_healthy
+        condition: service_started
 
   mysql:
     image: mysql:8.0
