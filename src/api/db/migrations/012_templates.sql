@@ -8,7 +8,6 @@ CREATE TABLE templates (
   FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE,
   FOREIGN KEY (created_by) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE template_items (
   id CHAR(36) PRIMARY KEY,
   template_id CHAR(36) NOT NULL,

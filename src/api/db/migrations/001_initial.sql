@@ -12,7 +12,6 @@ CREATE TABLE IF NOT EXISTS users (
   UNIQUE KEY uq_username (username),
   UNIQUE KEY uq_email    (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS households (
   id                CHAR(36)     NOT NULL,
   name              VARCHAR(100) NOT NULL,
@@ -24,7 +23,6 @@ CREATE TABLE IF NOT EXISTS households (
   UNIQUE KEY uq_invite (invite_code),
   CONSTRAINT fk_hh_user FOREIGN KEY (created_by) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS household_members (
   household_id CHAR(36)              NOT NULL,
   user_id      CHAR(36)              NOT NULL,
@@ -35,7 +33,6 @@ CREATE TABLE IF NOT EXISTS household_members (
   CONSTRAINT fk_hm_hh   FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE,
   CONSTRAINT fk_hm_user FOREIGN KEY (user_id)      REFERENCES users(id)      ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS lists (
   id           CHAR(36)                       NOT NULL,
   household_id CHAR(36)                       NOT NULL,
@@ -52,7 +49,6 @@ CREATE TABLE IF NOT EXISTS lists (
   CONSTRAINT fk_lists_hh   FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE,
   CONSTRAINT fk_lists_user FOREIGN KEY (created_by)   REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS list_members (
   list_id  CHAR(36) NOT NULL,
   user_id  CHAR(36) NOT NULL,
@@ -61,7 +57,6 @@ CREATE TABLE IF NOT EXISTS list_members (
   CONSTRAINT fk_lm_list FOREIGN KEY (list_id) REFERENCES lists(id) ON DELETE CASCADE,
   CONSTRAINT fk_lm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS categories (
   id           CHAR(36)    NOT NULL,
   household_id CHAR(36),
@@ -72,7 +67,6 @@ CREATE TABLE IF NOT EXISTS categories (
   INDEX idx_cat_hh (household_id),
   CONSTRAINT fk_cat_hh FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS items (
   id          CHAR(36)      NOT NULL,
   list_id     CHAR(36)      NOT NULL,
@@ -96,7 +90,6 @@ CREATE TABLE IF NOT EXISTS items (
   CONSTRAINT fk_items_added   FOREIGN KEY (added_by)    REFERENCES users(id),
   CONSTRAINT fk_items_checked FOREIGN KEY (checked_by)  REFERENCES users(id)      ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS item_history (
   id             CHAR(36)     NOT NULL,
   household_id   CHAR(36)     NOT NULL,
