@@ -222,7 +222,13 @@ export const api = {
         const body = await res.json().catch(() => ({ error: res.statusText }));
         throw { status: res.status, ...body };
       }
-      return res.json() as Promise<{ id: string; total: number | null; items: unknown[] }>;
+      return res.json() as Promise<{
+        id: string; total: number | null; items: unknown[];
+        // Auto-tick result, only present when the receipt was saved with a
+        // list_id and scanned items: which lines checked off a list item and
+        // which matched nothing.
+        matches: { matched: Array<{ line: string; item_id: string; item_name: string }>; unmatched: string[] } | null;
+      }>;
     });
   },
 

@@ -1,42 +1,50 @@
 import { Routes, Route, Navigate } from 'react-router';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from './lib/api';
 import { useAuth } from './hooks/useAuth';
 import { useWebSocket } from './hooks/useWebSocket';
 import Home from './pages/Home';
-import ListDetail from './pages/ListDetail';
-import NewList from './pages/NewList';
-import EditList from './pages/EditList';
-import AddItem from './pages/AddItem';
-import Family from './pages/Family';
-import SearchPage from './pages/Search';
-import Account from './pages/Account';
-import Stock from './pages/Stock';
-import Templates from './pages/Templates';
-import TemplateDetail from './pages/TemplateDetail';
-import Receipt from './pages/Receipt';
-import CategorySetup from './pages/CategorySetup';
 import Login from './pages/Login';
-import Register from './pages/Register';
-import Setup from './pages/Setup';
-import TwoFactorChallenge from './pages/TwoFactorChallenge';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
-import InviteLanding from './pages/InviteLanding';
 import PageTransition from './components/PageTransition';
 import { useDarkMode } from './hooks/useDarkMode';
+
+// Route-based code splitting: only the start routes (Login, Home) stay in the
+// main bundle; every other page loads on demand.
+const ListDetail = lazy(() => import('./pages/ListDetail'));
+const NewList = lazy(() => import('./pages/NewList'));
+const EditList = lazy(() => import('./pages/EditList'));
+const AddItem = lazy(() => import('./pages/AddItem'));
+const Family = lazy(() => import('./pages/Family'));
+const SearchPage = lazy(() => import('./pages/Search'));
+const Account = lazy(() => import('./pages/Account'));
+const Stock = lazy(() => import('./pages/Stock'));
+const Templates = lazy(() => import('./pages/Templates'));
+const TemplateDetail = lazy(() => import('./pages/TemplateDetail'));
+const Receipt = lazy(() => import('./pages/Receipt'));
+const CategorySetup = lazy(() => import('./pages/CategorySetup'));
+const Register = lazy(() => import('./pages/Register'));
+const Setup = lazy(() => import('./pages/Setup'));
+const TwoFactorChallenge = lazy(() => import('./pages/TwoFactorChallenge'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const InviteLanding = lazy(() => import('./pages/InviteLanding'));
+
+// Shared loading state (auth check + lazy route fallback)
+function LoadingScreen() {
+  return (
+    <div className="flex flex-col h-lvh bg-warm-50">
+      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+        <h1 className="text-xl font-bold text-white">Stockd</h1>
+      </div>
+    </div>
+  );
+}
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   if (isLoading) {
-    return (
-      <div className="flex flex-col h-lvh bg-warm-50">
-        <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-          <h1 className="text-xl font-bold text-white">Stockd</h1>
-        </div>
-      </div>
-    );
+    return <LoadingScreen />;
   }
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <>{children}</>;
@@ -47,19 +55,21 @@ export default function App() {
   useDarkMode();
 
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
-      <Route path="/2fa" element={<TwoFactorChallenge />} />
-      <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/invite/:token" element={<InviteLanding />} />
-      <Route path="/*" element={
-        <AuthGuard>
-          <AppShell />
-        </AuthGuard>
-      } />
-    </Routes>
+    <Suspense fallback={<LoadingScreen />}>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/2fa" element={<TwoFactorChallenge />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/invite/:token" element={<InviteLanding />} />
+        <Route path="/*" element={
+          <AuthGuard>
+            <AppShell />
+          </AuthGuard>
+        } />
+      </Routes>
+    </Suspense>
   );
 }
 
@@ -70,12 +80,12 @@ function AppShell() {
 
   // Warm tab caches so cross-tab navigation has content ready and the slide
   // animation lands on populated screens (otherwise tabs visited for the first
-  // time appear to "just load" without an animation).
+  // time appear to "just load" without an animation). The full item catalogue
+  // (searchItems) is deliberately not prefetched — it only loads on Stock/Search.
   useEffect(() => {
     if (!user?.household_id) return;
     qc.prefetchQuery({ queryKey: ['categories'], queryFn: api.getCategories });
     qc.prefetchQuery({ queryKey: ['stores'], queryFn: api.getStores });
-    qc.prefetchQuery({ queryKey: ['searchItems', ''], queryFn: () => api.searchItems({}) });
     qc.prefetchQuery({ queryKey: ['stock'], queryFn: api.getStock });
   }, [user?.household_id, qc]);
 
@@ -87,22 +97,24 @@ function AppShell() {
   // Everything else is route-based — no conditional loading screens
   return (
     <PageTransition>
-      <Routes>
-        <Route path="/setup/categories" element={<CategorySetup />} />
-        <Route path="/" element={<Home />} />
-        <Route path="/lists/:id" element={<ListDetail />} />
-        <Route path="/lists/:id/edit" element={<EditList />} />
-        <Route path="/lists/new" element={<NewList />} />
-        <Route path="/lists/:id/items/new" element={<AddItem />} />
-        <Route path="/family" element={<Family />} />
-        <Route path="/search" element={<SearchPage />} />
-        <Route path="/stock" element={<Stock />} />
-        <Route path="/templates" element={<Templates />} />
-        <Route path="/templates/:id" element={<TemplateDetail />} />
-        <Route path="/receipt" element={<Receipt />} />
-        <Route path="/account" element={<Account />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          <Route path="/setup/categories" element={<CategorySetup />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/lists/:id" element={<ListDetail />} />
+          <Route path="/lists/:id/edit" element={<EditList />} />
+          <Route path="/lists/new" element={<NewList />} />
+          <Route path="/lists/:id/items/new" element={<AddItem />} />
+          <Route path="/family" element={<Family />} />
+          <Route path="/search" element={<SearchPage />} />
+          <Route path="/stock" element={<Stock />} />
+          <Route path="/templates" element={<Templates />} />
+          <Route path="/templates/:id" element={<TemplateDetail />} />
+          <Route path="/receipt" element={<Receipt />} />
+          <Route path="/account" element={<Account />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </PageTransition>
   );
 }

@@ -46,7 +46,7 @@ function addHeaders(res: Response, req?: Request): Response {
 
 export async function router(req: Request): Promise<Response> {
   // DDoS guard
-  const blocked = ddosGuard(req);
+  const blocked = await ddosGuard(req);
   if (blocked) return blocked;
 
   const url = new URL(req.url);

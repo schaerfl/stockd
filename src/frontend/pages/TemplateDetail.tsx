@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Plus, Play, X, Search, Minus } from 'lucide-react';
+import { Plus, Play, X, Search, Minus } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
+import PageHeader from '../components/PageHeader';
 import { translateCategoryName } from '../lib/categoryNames';
 
 type LocalItem = { name: string; quantity: number; unit?: string; category_id?: string; category_name?: string; category_emoji?: string };
@@ -154,28 +155,21 @@ export default function TemplateDetail() {
 
   return (
     <div className="flex flex-col h-lvh bg-warm-50">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-between min-h-[38px]">
-          <button onClick={() => navigate('/templates')} className="flex items-center gap-0.5 text-forest-500 text-[15px]">
-            <ChevronLeft size={18} strokeWidth={2.2} /> {t('templates.back')}
-          </button>
-          <div className="flex gap-1.5">
+      <PageHeader
+        title={<><span className="mr-2">{tplEmoji}</span>{tplName}</>}
+        sub={t('templates.itemCount', { count: String(items.length) })}
+        back={{ label: t('templates.back'), onClick: () => navigate('/templates') }}
+        backActions={
+          <>
             <button onClick={() => { setShowAddItem(true); setAddTab('existing'); setExistingSearch(''); }} className="hbtn">
               <Plus size={15} strokeWidth={2} />
             </button>
             <button onClick={() => createListMutation.mutate()} className="hbtn">
-              <Play size={13} strokeWidth={1.8} />
+              <Play size={15} strokeWidth={2} />
             </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="lt-block">
-        <h1>
-          <span className="mr-2">{tplEmoji}</span>{tplName}
-        </h1>
-        <p className="sub">{t('templates.itemCount', { count: String(items.length) })}</p>
-      </div>
+          </>
+        }
+      />
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-6 scroll-container">
         {items.length === 0 && (

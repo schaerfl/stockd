@@ -13,10 +13,13 @@ services:
       DB_USER: stockd_app
       DB_PASSWORD: ${DB_PASSWORD:-devpassword}
       SESSION_SECRET: ${SESSION_SECRET:-devsecretdevsecretdevsecretdevsecretdevsecretdevsecretdevsecret00}
+      REDIS_URL: redis://redis:6379/0
     volumes:
       - ./src:/app/src
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   mysql:
@@ -32,6 +35,19 @@ services:
       - mysql_dev_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Cache/coordination only (session cache, WS pub/sub, rate limiting, query
+  # cache) — deliberately no volume: losing it is harmless, the app falls
+  # back to plain MySQL/in-memory behavior.
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5

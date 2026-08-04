@@ -516,11 +516,20 @@ Upload a receipt photo with the confirmed scan results. This is a
 
 | Status | Description                              |
 |--------|------------------------------------------|
-| 201    | Returns `{ id, total, items }`           |
+| 201    | Returns `{ id, total, items, matches }`  |
 | 400    | Not an image / invalid items payload     |
 | 401    | Not authenticated                        |
 | 404    | `list_id` not found in this household    |
 | 413    | Image larger than 8MB                    |
+
+When both `list_id` and `items` are present, the receipt lines are matched
+against the list's unchecked items (conservative normalized name match;
+ambiguous lines are skipped). Matched items are checked off through the same
+code path as the manual toggle (stock increment, history upsert, realtime
+broadcast) and the scanned unit price (line total ÷ quantity) is written back
+to the item and its `item_history` entry. `matches` is then
+`{ matched: [{ line, item_id, item_name }], unmatched: [line names] }`,
+otherwise `null`.
 
 ---
 

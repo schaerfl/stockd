@@ -24,6 +24,7 @@ All variables are read at startup. The server will refuse to start if a required
 | TLS_KEY_PATH              | no            |              | Path to TLS private key file (PEM). Falls back to self-signed if absent     |
 | RATE_LIMIT_RPS            | no            | `60`         | Sliding-window rate limit: maximum requests per minute per IP               |
 | RATE_LIMIT_BLOCK_SECS     | no            | `300`        | Duration in seconds an IP is blocked after exceeding the rate limit         |
+| REDIS_URL                 | no            |              | `redis://[:password@]host:6379/db`. Unset = all Redis features off, app behaves exactly as without it |
 | LOGIN_MAX_PER_15MIN       | no            | `5`          | Maximum failed login attempts per user per 15-minute window                 |
 | LOGIN_MAX_PER_HOUR        | no            | `10`         | Maximum failed login attempts per user per hour                             |
 | LOGIN_MAX_PER_DAY         | no            | `20`         | Maximum failed login attempts per user per 24 hours                         |

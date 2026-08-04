@@ -7,7 +7,7 @@ import { sendPasswordResetEmail } from '../lib/email';
 import { sanitiseStrings } from '../middleware/sanitise';
 import { checkLoginLockout, logLoginAttempt } from '../middleware/rateLimit';
 import { getClientIP } from '../middleware/ddos';
-import { getSessionUser, type SessionUser } from '../middleware/auth';
+import { getSessionUser, invalidateSessionCache, invalidateUserSessionCache, type SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 
 const ARGON2_OPTIONS = { memoryCost: 65536, timeCost: 3, parallelism: 1 };
@@ -140,6 +140,7 @@ export async function handleLogout(req: Request): Promise<Response> {
       ?.trim();
     if (sessionId) {
       await pool.execute('DELETE FROM sessions WHERE id = ?', [sessionId]);
+      await invalidateSessionCache(sessionId);
     }
   }
   return Response.json({ ok: true }, {
@@ -287,6 +288,7 @@ export async function handleDeleteAccount(req: Request, user: SessionUser): Prom
     // Migration 013 changed items.added_by, lists.created_by, households.created_by,
     // templates.created_by to ON DELETE SET NULL — MySQL handles FK cleanup automatically.
     await pool.execute('DELETE FROM sessions WHERE user_id = ?', [user.id]);
+    await invalidateUserSessionCache(user.id);
     await pool.execute('DELETE FROM users WHERE id = ?', [user.id]);
   } catch (err) {
     console.error('[deleteAccount] Failed:', err);
@@ -485,6 +487,7 @@ export async function handleResetPassword(req: Request): Promise<Response> {
 
   // Invalidate all sessions for this user (force re-login)
   await pool.execute('DELETE FROM sessions WHERE user_id = ?', [userId]);
+  await invalidateUserSessionCache(userId);
 
   return Response.json({ ok: true });
 }

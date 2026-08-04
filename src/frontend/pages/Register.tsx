@@ -22,7 +22,8 @@ export default function Register() {
     try {
       await register.mutateAsync({ username, email, password });
       await login.mutateAsync({ email, password });
-      await qc.invalidateQueries({ queryKey: ['auth'] });
+      // Fire-and-forget: navigate immediately (same pattern as Login).
+      void qc.invalidateQueries({ queryKey: ['auth'] });
       navigate('/');
     } catch (err: any) {
       setError(err.error || 'Registration failed');

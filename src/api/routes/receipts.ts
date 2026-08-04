@@ -2,6 +2,9 @@ import { mkdirSync } from 'fs';
 import pool from '../db/connection';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
+import { checkOffItem } from './items';
+import { matchReceiptLines } from '../lib/receiptMatch';
+import { redisInvalidateQueryCache } from '../lib/redis';
 
 const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
 
@@ -88,7 +91,32 @@ export async function handleUploadReceipt(req: Request, user: SessionUser): Prom
     [id, user.household_id, listId, user.id, ext, total, items ? JSON.stringify(items) : null]
   );
 
-  return Response.json({ id, total, items: items ?? [] }, { status: 201 });
+  // Auto-tick: a receipt attached to a list checks off the items its lines
+  // matched (same code path as the manual toggle) and writes the scanned
+  // prices back into the item/price history. Unmatched lines stay untouched.
+  let matches: { matched: { line: string; item_id: string; item_name: string }[]; unmatched: string[] } | null = null;
+  if (listId && items && items.length > 0) {
+    const [rows] = await query('SELECT * FROM items WHERE list_id = ? AND is_checked = 0', [listId]);
+    const listItems = rows as (RowDataPacket & { id: string; name: string })[];
+    const result = matchReceiptLines(items, listItems);
+
+    for (const m of result.matched) {
+      // Receipt lines carry a line total (qty × unit price); items.price is a
+      // unit price, so divide back before writing it into the price history.
+      const unitPrice = m.line.quantity > 0
+        ? Math.round((m.line.price / m.line.quantity) * 100) / 100
+        : m.line.price;
+      await checkOffItem(user, listId, m.item, unitPrice > 0 ? unitPrice : undefined);
+    }
+    if (result.matched.length > 0) await redisInvalidateQueryCache(user.household_id);
+
+    matches = {
+      matched: result.matched.map((m) => ({ line: m.line.name, item_id: m.item.id, item_name: m.item.name })),
+      unmatched: result.unmatched,
+    };
+  }
+
+  return Response.json({ id, total, items: items ?? [], matches }, { status: 201 });
 }
 
 /**

@@ -78,11 +78,11 @@ export default function Home() {
   return (
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
       {/* Greeting + avatar, matching the mockup header */}
-      <div className="px-6 pb-1" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+      <div className="px-6 pb-1" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[12px] text-[var(--color-label-3)]">{today}</p>
-            <h1 className="text-[28px] font-bold tracking-[-0.022em] leading-tight mt-0.5 truncate">
+            <h1 className="text-[30px] font-bold tracking-[-0.022em] leading-tight mt-0.5 truncate">
               {t('home.greeting', { name: user?.username ?? '' })}
             </h1>
           </div>

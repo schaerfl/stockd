@@ -5,6 +5,7 @@ import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 import { broadcast } from './ws';
 import { upsertStock, subtractStock } from './stock';
+import { redisCachedJson, redisInvalidateQueryCache } from '../lib/redis';
 
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
 const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
@@ -77,6 +78,7 @@ export async function handleAddItem(req: Request, user: SessionUser, listId: str
 
   const item = { id, list_id: listId, name: data.name, quantity: data.quantity, unit: data.unit, is_checked: false };
   broadcast(user.household_id, { type: 'ITEM_ADDED', payload: item });
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json(item, { status: 201 });
 }
 
@@ -105,40 +107,69 @@ export async function handleUpdateItem(req: Request, user: SessionUser, listId: 
   if (data.price !== undefined) { updates.push('price = ?'); values.push(data.price); }
   if (data.sort_order !== undefined) { updates.push('sort_order = ?'); values.push(data.sort_order); }
 
-  if (data.is_checked !== undefined) {
-    updates.push('is_checked = ?'); values.push(data.is_checked ? 1 : 0);
-    updates.push('checked_by = ?'); values.push(data.is_checked ? user.id : null);
-    updates.push('checked_at = ?'); values.push(data.is_checked ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null);
+  if (data.is_checked === false) {
+    updates.push('is_checked = ?'); values.push(0);
+    updates.push('checked_by = ?'); values.push(null);
+    updates.push('checked_at = ?'); values.push(null);
 
     const item = items[0];
-    if (data.is_checked) {
-      await exec(
-        `INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit, store_id, price)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), name = VALUES(name), quantity = VALUES(quantity), unit = VALUES(unit),
-           store_id = VALUES(store_id), price = VALUES(price), bought_count = bought_count + 1, last_bought_at = NOW()`,
-        [crypto.randomUUID(), user.household_id, user.id, item.name.trim(), item.category_id, item.quantity, item.unit, item.store_id ?? null, Number(item.price) || 0]
-      );
-      // Add to household stock
-      await upsertStock(user.household_id!, item.name, Number(item.quantity), item.unit, item.category_id);
-    } else {
-      // Subtract from household stock
-      await subtractStock(user.household_id!, item.name, Number(item.quantity));
-    }
+    // Subtract from household stock
+    await subtractStock(user.household_id!, item.name, Number(item.quantity));
   }
 
-  if (updates.length === 0) return Response.json({ error: 'No fields to update' }, { status: 400 });
+  if (updates.length === 0 && data.is_checked !== true) return Response.json({ error: 'No fields to update' }, { status: 400 });
 
-  values.push(itemId);
-  await exec(`UPDATE items SET ${updates.join(', ')} WHERE id = ?`, values);
+  if (updates.length > 0) {
+    values.push(itemId);
+    await exec(`UPDATE items SET ${updates.join(', ')} WHERE id = ?`, values);
+  }
 
-  if (data.is_checked !== undefined) {
+  if (data.is_checked === true) {
+    // Same code path as the receipt auto-tick (checkOffItem): item row,
+    // history upsert, stock increment, broadcast.
+    await checkOffItem(user, listId, items[0], data.price);
+  } else if (data.is_checked === false) {
     broadcast(user.household_id, {
-      type: 'ITEM_TOGGLED', payload: { itemId, listId, is_checked: data.is_checked, checked_by: user.username },
+      type: 'ITEM_TOGGLED', payload: { itemId, listId, is_checked: false, checked_by: user.username },
     });
   }
 
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true });
+}
+
+/**
+ * Check an item off its list — the single code path shared by the manual
+ * toggle (handleUpdateItem) and the receipt auto-tick: the item row is marked
+ * checked, the price is written back to the item and to item_history, the
+ * household stock is incremented and the change is broadcast. Cache
+ * invalidation is left to the caller so bulk callers invalidate once.
+ *
+ * `price` overrides the item's stored price (receipt write-back); pass
+ * undefined to keep the existing price.
+ */
+export async function checkOffItem(user: SessionUser, listId: string, item: RowDataPacket, price?: number): Promise<void> {
+  const effectivePrice = price ?? (Number(item.price) || 0);
+
+  await exec(
+    'UPDATE items SET is_checked = 1, checked_by = ?, checked_at = ?, price = ? WHERE id = ?',
+    [user.id, new Date().toISOString().slice(0, 19).replace('T', ' '), effectivePrice, item.id]
+  );
+
+  await exec(
+    `INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit, store_id, price)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), name = VALUES(name), quantity = VALUES(quantity), unit = VALUES(unit),
+       store_id = VALUES(store_id), price = VALUES(price), bought_count = bought_count + 1, last_bought_at = NOW()`,
+    [crypto.randomUUID(), user.household_id, user.id, item.name.trim(), item.category_id, item.quantity, item.unit, item.store_id ?? null, effectivePrice]
+  );
+
+  // Add to household stock
+  await upsertStock(user.household_id!, item.name, Number(item.quantity), item.unit, item.category_id);
+
+  broadcast(user.household_id!, {
+    type: 'ITEM_TOGGLED', payload: { itemId: item.id, listId, is_checked: true, checked_by: user.username },
+  });
 }
 
 export async function handleDeleteItem(req: Request, user: SessionUser, listId: string, itemId: string): Promise<Response> {
@@ -166,6 +197,7 @@ export async function handleDeleteItem(req: Request, user: SessionUser, listId: 
   );
 
   broadcast(user.household_id, { type: 'ITEM_DELETED', payload: { itemId, listId } });
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true });
 }
 
@@ -175,19 +207,21 @@ export async function handleGetHistory(req: Request, user: SessionUser): Promise
   const url = new URL(req.url);
   const q = url.searchParams.get('q') || '';
 
-  let sql = 'SELECT ih.*, c.name as category_name, c.emoji as category_emoji FROM item_history ih LEFT JOIN categories c ON c.id = ih.category_id WHERE ih.household_id = ?';
-  const params: any[] = [user.household_id];
+  return redisCachedJson(`cache:${user.household_id}:history:${encodeURIComponent(q)}`, async () => {
+    let sql = 'SELECT ih.*, c.name as category_name, c.emoji as category_emoji FROM item_history ih LEFT JOIN categories c ON c.id = ih.category_id WHERE ih.household_id = ?';
+    const params: any[] = [user.household_id];
 
-  if (q) { sql += ' AND ih.name LIKE ?'; params.push(`%${q}%`); }
-  sql += ' ORDER BY ih.bought_count DESC, ih.last_bought_at DESC LIMIT 20';
+    if (q) { sql += ' AND ih.name LIKE ?'; params.push(`%${q}%`); }
+    sql += ' ORDER BY ih.bought_count DESC, ih.last_bought_at DESC LIMIT 20';
 
-  const [rows] = await query(sql, params);
+    const [rows] = await query(sql, params);
 
-  return Response.json(rows.map((r) => ({
-    id: r.id, name: r.name, category_id: r.category_id, category_name: r.category_name,
-    category_emoji: r.category_emoji, quantity: Number(r.quantity), unit: r.unit,
-    bought_count: r.bought_count, last_bought_at: r.last_bought_at,
-  })));
+    return rows.map((r) => ({
+      id: r.id, name: r.name, category_id: r.category_id, category_name: r.category_name,
+      category_emoji: r.category_emoji, quantity: Number(r.quantity), unit: r.unit,
+      bought_count: r.bought_count, last_bought_at: r.last_bought_at,
+    }));
+  });
 }
 
 export async function handleSearchItems(req: Request, user: SessionUser): Promise<Response> {
@@ -197,6 +231,12 @@ export async function handleSearchItems(req: Request, user: SessionUser): Promis
   const q = url.searchParams.get('q') || '';
   const categoryId = url.searchParams.get('category_id') || '';
 
+  return redisCachedJson(`cache:${user.household_id}:search:${encodeURIComponent(q)}:${categoryId}`, async () => {
+    return searchItems(user.household_id!, q, categoryId);
+  });
+}
+
+async function searchItems(householdId: string, q: string, categoryId: string): Promise<unknown> {
   let sql = `SELECT i.id, i.name, i.quantity, i.unit, i.is_checked, i.list_id,
                     l.name as list_name, l.emoji as list_emoji,
                     c.name as category_name, c.emoji as category_emoji, c.id as category_id
@@ -204,7 +244,7 @@ export async function handleSearchItems(req: Request, user: SessionUser): Promis
              JOIN lists l ON l.id = i.list_id
              LEFT JOIN categories c ON c.id = i.category_id
              WHERE l.household_id = ? AND l.is_archived = 0`;
-  const params: any[] = [user.household_id];
+  const params: any[] = [householdId];
 
   if (q) { sql += ' AND i.name LIKE ?'; params.push(`%${q}%`); }
   if (categoryId) { sql += ' AND i.category_id = ?'; params.push(categoryId); }
@@ -239,7 +279,7 @@ export async function handleSearchItems(req: Request, user: SessionUser): Promis
   if (allKeys.length > 0) {
     const [histIds] = await query(
       `SELECT id, name, description, quantity, unit, store_id, price FROM item_history WHERE household_id = ? AND LOWER(TRIM(name)) IN (${allKeys.map(() => '?').join(',')})`,
-      [user.household_id, ...allKeys]
+      [householdId, ...allKeys]
     );
     for (const h of histIds) {
       const k = h.name.toLowerCase().trim();
@@ -260,7 +300,7 @@ export async function handleSearchItems(req: Request, user: SessionUser): Promis
                     FROM item_history ih
                     LEFT JOIN categories c ON c.id = ih.category_id
                     WHERE ih.household_id = ?`;
-  const historyParams: any[] = [user.household_id];
+  const historyParams: any[] = [householdId];
 
   if (existingKeys.length > 0) {
     historySql += ` AND LOWER(TRIM(ih.name)) NOT IN (${existingKeys.map(() => '?').join(',')})`;
@@ -283,7 +323,7 @@ export async function handleSearchItems(req: Request, user: SessionUser): Promis
     }
   }
 
-  return Response.json(Object.values(grouped));
+  return Object.values(grouped);
 }
 
 export async function handleCreateHistoryItem(req: Request, user: SessionUser): Promise<Response> {
@@ -302,6 +342,7 @@ export async function handleCreateHistoryItem(req: Request, user: SessionUser): 
     [id, user.household_id, user.id, data.name.trim(), data.description ?? null, data.category_id ?? null, data.quantity, data.unit ?? null, data.store_id ?? null, data.price]
   );
 
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ id, name: data.name, category_id: data.category_id ?? null }, { status: 201 });
 }
 
@@ -331,6 +372,7 @@ export async function handleUpdateHistoryItem(req: Request, user: SessionUser, i
   values.push(itemId);
   await exec(`UPDATE item_history SET ${updates.join(', ')} WHERE id = ?`, values);
 
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true });
 }
 
@@ -338,17 +380,20 @@ export async function handleDeleteHistoryItem(req: Request, user: SessionUser, i
   if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
 
   await exec('DELETE FROM item_history WHERE id = ? AND household_id = ?', [itemId, user.household_id]);
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true });
 }
 
 export async function handleGetCategories(req: Request, user: SessionUser): Promise<Response> {
   if (!user.household_id) return Response.json([], { status: 200 });
 
-  const [rows] = await query(
-    'SELECT * FROM categories WHERE household_id = ? ORDER BY sort_order',
-    [user.household_id]
-  );
-  return Response.json(rows.map((r) => ({ id: r.id, name: r.name, emoji: r.emoji, sort_order: r.sort_order })));
+  return redisCachedJson(`cache:${user.household_id}:categories`, async () => {
+    const [rows] = await query(
+      'SELECT * FROM categories WHERE household_id = ? ORDER BY sort_order',
+      [user.household_id]
+    );
+    return rows.map((r) => ({ id: r.id, name: r.name, emoji: r.emoji, sort_order: r.sort_order }));
+  });
 }
 
 export async function handleCreateCategory(req: Request, user: SessionUser): Promise<Response> {
@@ -370,6 +415,7 @@ export async function handleCreateCategory(req: Request, user: SessionUser): Pro
     [id, name, emoji, user.household_id, sortOrder]
   );
 
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ id, name, emoji, sort_order: sortOrder }, { status: 201 });
 }
 
@@ -400,6 +446,7 @@ export async function handleSetupCategories(req: Request, user: SessionUser): Pr
     );
   }
 
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true }, { status: 201 });
 }
 
@@ -424,5 +471,6 @@ export async function handleUpdateCategory(req: Request, user: SessionUser, cate
   values.push(categoryId, user.household_id);
   await exec(`UPDATE categories SET ${updates.join(', ')} WHERE id = ? AND household_id = ?`, values);
 
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true });
 }

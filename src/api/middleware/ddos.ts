@@ -1,3 +1,5 @@
+import { redisGet, redisIncr, redisExpire, redisSetEx, redisDel, redisTtl } from '../lib/redis';
+
 const WINDOW_MS = 60_000;
 const MAX_RPS = Number(process.env.RATE_LIMIT_RPS ?? 200);
 const BLOCK_SECS = Number(process.env.RATE_LIMIT_BLOCK_SECS ?? 30);
@@ -24,8 +26,36 @@ export function getClientIP(req: Request): string {
   return '127.0.0.1';
 }
 
-export function ddosGuard(req: Request): Response | null {
+export async function ddosGuard(req: Request): Promise<Response | null> {
   const ip = getClientIP(req);
+
+  // Redis-backed window + block: shared across pods and restarts. Any Redis
+  // problem (null returns from the safe helpers) falls through to the
+  // in-memory path below — the pre-Redis behavior.
+  const redisBlocked = await redisGet(`block:${ip}`);
+  if (redisBlocked !== null) {
+    const ttl = await redisTtl(`block:${ip}`);
+    return new Response('Too Many Requests', {
+      status: 429,
+      headers: { 'Retry-After': String(ttl && ttl > 0 ? ttl : BLOCK_SECS) },
+    });
+  }
+
+  const count = await redisIncr(`rl:${ip}`);
+  if (count !== null) {
+    if (count === 1) await redisExpire(`rl:${ip}`, Math.ceil(WINDOW_MS / 1000));
+    if (count > MAX_RPS) {
+      await redisSetEx(`block:${ip}`, BLOCK_SECS, '1');
+      await redisDel(`rl:${ip}`);
+      return new Response('Too Many Requests', {
+        status: 429,
+        headers: { 'Retry-After': String(BLOCK_SECS) },
+      });
+    }
+    return null;
+  }
+  // count === null → no Redis or Redis error: in-memory fallback below.
+
   const now = Date.now();
 
   const blockUntil = blocked.get(ip);

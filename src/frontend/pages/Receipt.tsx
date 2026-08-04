@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Camera, Upload, Loader2, ScanLine, Share, Plus, Trash2, PackagePlus, Check } from 'lucide-react';
 import { api } from '../lib/api';
@@ -35,6 +35,10 @@ export default function Receipt() {
   const qc = useQueryClient();
   const { money } = useCurrency();
   const fileRef = useRef<HTMLInputElement>(null);
+  // When opened from a list (/receipt?list=<id>) the saved receipt is attached
+  // to that list and its lines auto-tick matching list items.
+  const [searchParams] = useSearchParams();
+  const listId = searchParams.get('list');
 
   const [phase, setPhase] = useState<Phase>('capture');
   const [preview, setPreview] = useState<string | null>(null);
@@ -45,6 +49,7 @@ export default function Receipt() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [addedToStock, setAddedToStock] = useState(false);
+  const [matchInfo, setMatchInfo] = useState<{ matched: number; total: number } | null>(null);
 
   async function handleFile(file: File) {
     const reader = new FileReader();
@@ -84,10 +89,17 @@ export default function Receipt() {
     if (!photo) return;
     setSaving(true);
     try {
-      await api.uploadReceipt(photo, {
-        items: items.filter((i) => i.name.trim()),
+      const confirmed = items.filter((i) => i.name.trim());
+      const res = await api.uploadReceipt(photo, {
+        items: confirmed,
         total: total ?? (items.length > 0 ? itemsSum : null),
+        list_id: listId ?? undefined,
       });
+      if (res.matches) {
+        setMatchInfo({ matched: res.matches.matched.length, total: confirmed.length });
+        qc.invalidateQueries({ queryKey: ['items', listId] });
+        qc.invalidateQueries({ queryKey: ['lists'] });
+      }
       setSaved(true);
     } catch (err) {
       console.error('[receipt] save failed:', err);
@@ -128,6 +140,7 @@ export default function Receipt() {
     setScanFailed(false);
     setSaved(false);
     setAddedToStock(false);
+    setMatchInfo(null);
   }
 
   const canShare = photo && typeof navigator.canShare === 'function' && navigator.canShare({ files: [photo] });
@@ -260,8 +273,16 @@ export default function Receipt() {
             </div>
 
             {saved ? (
-              <div className="flex items-center justify-center gap-2 py-3 text-forest-500 text-sm font-semibold">
-                <Check size={16} strokeWidth={2.4} /> {t('receipt.saved')}
+              <div className="py-3">
+                <div className="flex items-center justify-center gap-2 text-forest-500 text-sm font-semibold">
+                  <Check size={16} strokeWidth={2.4} /> {t('receipt.saved')}
+                </div>
+                {/* Auto-tick summary — only for list-attached receipts. */}
+                {matchInfo && (
+                  <p className="text-center text-xs text-muted mt-1.5">
+                    {t('receipt.matchedChecked', { matched: matchInfo.matched, total: matchInfo.total })}
+                  </p>
+                )}
               </div>
             ) : (
               <button onClick={handleSave} disabled={saving || !photo} className="cta">

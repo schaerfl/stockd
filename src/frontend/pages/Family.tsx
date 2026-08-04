@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
 import Avatar from '../components/Avatar';
 import TabBar from '../components/TabBar';
+import PageHeader from '../components/PageHeader';
 
 export default function Family() {
   const navigate = useNavigate();
@@ -116,18 +117,15 @@ export default function Family() {
 
   return (
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-end min-h-[38px]">
+      <PageHeader
+        title={t('family.title')}
+        sub={t('family.memberCount', { name: household?.name ?? '', count: household?.members.length ?? 0 })}
+        actions={
           <button onClick={handleShare} disabled={sharing} className="hbtn">
-            {sharing ? <Loader2 size={15} className="animate-spin" /> : copied ? <Check size={15} /> : <Share2 size={15} strokeWidth={1.7} />}
+            {sharing ? <Loader2 size={15} className="animate-spin" /> : copied ? <Check size={15} /> : <Share2 size={15} strokeWidth={2} />}
           </button>
-        </div>
-      </div>
-
-      <div className="lt-block">
-        <h1>{t('family.title')}</h1>
-        <p className="sub">{t('family.memberCount', { name: household?.name ?? '', count: household?.members.length ?? 0 })}</p>
-      </div>
+        }
+      />
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-3 scroll-container">
         {/* Invite Code */}

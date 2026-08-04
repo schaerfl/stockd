@@ -24,7 +24,9 @@ export default function Login() {
         navigate('/2fa', { state: { tempToken: result.tempToken }, replace: true });
         return;
       }
-      await qc.invalidateQueries({ queryKey: ['auth'] });
+      // Fire-and-forget: navigate immediately, let the auth refetch settle in
+      // the background instead of blocking the transition on it.
+      void qc.invalidateQueries({ queryKey: ['auth'] });
       navigate('/');
     } catch (err: any) {
       setError(err.error || 'Login failed');

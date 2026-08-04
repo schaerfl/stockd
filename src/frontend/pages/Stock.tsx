@@ -5,6 +5,7 @@ import { Minus, Plus, X, Search as SearchIcon, AlertTriangle, Target } from 'luc
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import PageHeader from '../components/PageHeader';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
@@ -204,21 +205,20 @@ export default function Stock() {
 
   return (
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-end min-h-[38px]">
+      <PageHeader
+        title={t('stock.title')}
+        sub={
+          <>
+            {t(stockItems.length === 1 ? 'stock.itemCount' : 'stock.itemsCount', { count: String(stockItems.length) })}
+            {lowItems.length > 0 ? ` · ${t('stock.runningLowSummary', { count: String(lowItems.length) })}` : ''}
+          </>
+        }
+        actions={
           <button onClick={() => setShowAdd(true)} className="hbtn">
             <Plus size={15} strokeWidth={2} />
           </button>
-        </div>
-      </div>
-
-      <div className="lt-block">
-        <h1>{t('stock.title')}</h1>
-        <p className="sub">
-          {t(stockItems.length === 1 ? 'stock.itemCount' : 'stock.itemsCount', { count: String(stockItems.length) })}
-          {lowItems.length > 0 ? ` · ${t('stock.runningLowSummary', { count: String(lowItems.length) })}` : ''}
-        </p>
-      </div>
+        }
+      />
 
       <div className="px-6">
         {/* Low-stock banner — the mockup's call to action for restocking */}

@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { router } from './router';
 import { runMigrations } from './db/migrate';
-import { wsHandler, canUpgrade, trackWsConnect } from './routes/ws';
+import { wsHandler, canUpgrade, trackWsConnect, initRedisPubSub } from './routes/ws';
 import { getSessionUser } from './middleware/auth';
 import { getClientIP } from './middleware/ddos';
 import { generateSelfSignedCert } from './lib/selfSigned';
@@ -38,19 +38,19 @@ function handleRequest(req: Request, server: any): Response | Promise<Response> 
 
   // WebSocket upgrade
   if (url.pathname === '/api/ws') {
-    const ip = getClientIP(req);
-    if (!canUpgrade(ip)) {
-      return new Response('Too many connections', { status: 429 });
-    }
-
-    // Live updates need a session lookup, which needs the database. Demo mode
-    // has neither, so the upgrade is refused and the client falls back to
-    // plain polling instead of erroring on every reconnect.
-    if (DEMO_MODE) {
-      return new Response('WebSocket disabled in demo mode', { status: 503 });
-    }
-
     return (async () => {
+      const ip = getClientIP(req);
+      if (!(await canUpgrade(ip))) {
+        return new Response('Too many connections', { status: 429 });
+      }
+
+      // Live updates need a session lookup, which needs the database. Demo mode
+      // has neither, so the upgrade is refused and the client falls back to
+      // plain polling instead of erroring on every reconnect.
+      if (DEMO_MODE) {
+        return new Response('WebSocket disabled in demo mode', { status: 503 });
+      }
+
       const user = await getSessionUser(req);
       if (!user || !user.household_id) {
         return new Response('Unauthorized', { status: 401 });
@@ -59,7 +59,7 @@ function handleRequest(req: Request, server: any): Response | Promise<Response> 
         data: { userId: user.id, householdId: user.household_id, ip },
       });
       if (upgraded) {
-        trackWsConnect(ip);
+        await trackWsConnect(ip);
         return undefined as unknown as Response;
       }
       return new Response('WebSocket upgrade failed', { status: 500 });
@@ -81,6 +81,10 @@ async function start() {
       console.warn('[startup] Continuing without DB — migrations will retry on first request');
     }
   }
+
+  // Cross-pod WebSocket bridge. No-op without REDIS_URL and in demo mode
+  // (getRedis() returns null in both cases).
+  await initRedisPubSub();
 
   const tls = loadTLS();
 

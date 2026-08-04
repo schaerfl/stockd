@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Plus, Check, Trash2, Pencil, Archive, RotateCcw, Receipt, FileText, Camera, Upload, Minus } from 'lucide-react';
+import { Plus, Check, Trash2, Pencil, Archive, RotateCcw, Receipt, FileText, Camera, Upload, Minus, Store, ScanLine } from 'lucide-react';
 import { api } from '../lib/api';
 import Avatar from '../components/Avatar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import TabBar from '../components/TabBar';
+import PageHeader from '../components/PageHeader';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
@@ -32,6 +33,9 @@ export default function ListDetail() {
   const [editingQty, setEditingQty] = useState<string | null>(null);
   const [editQtyVal, setEditQtyVal] = useState('');
   const [editingUnit, setEditingUnit] = useState<string | null>(null);
+  const [grouping, setGrouping] = useState<'category' | 'store'>(() =>
+    localStorage.getItem('listGrouping') === 'store' ? 'store' : 'category'
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const prevAllChecked = useRef(false);
 
@@ -134,48 +138,154 @@ export default function ListDetail() {
     prevAllChecked.current = allChecked;
   }, [allChecked]);
 
+  const changeGrouping = (mode: 'category' | 'store') => {
+    setGrouping(mode);
+    localStorage.setItem('listGrouping', mode);
+  };
+
+  type ListItem = (typeof groups)[number]['items'][number];
+
+  // Store grouping — a pure re-grouping of the already loaded items.
+  // Stores sorted alphabetically, items without a store ("No store") last.
+  const storeGroups: { key: string; name: string | null; items: ListItem[] }[] = [];
+  if (grouping === 'store') {
+    const byStore = new Map<string, { key: string; name: string | null; items: ListItem[] }>();
+    for (const group of groups) {
+      for (const item of group.items) {
+        const key = item.store_id ?? 'none';
+        let sg = byStore.get(key);
+        if (!sg) {
+          sg = { key, name: item.store_id ? item.store_name : null, items: [] };
+          byStore.set(key, sg);
+        }
+        sg.items.push(item);
+      }
+    }
+    storeGroups.push(...[...byStore.values()].sort((a, b) => {
+      if (a.name === null) return 1;
+      if (b.name === null) return -1;
+      return a.name.localeCompare(b.name);
+    }));
+  }
+
+  // Single item row — shared by both groupings so checkbox, qty stepper,
+  // unit picker and swipe-to-delete behave identically either way.
+  const renderItem = (item: ListItem) => (
+    <SwipeToDelete key={item.id} onDelete={() => deleteMutation.mutate(item.id)}>
+      <div
+        onClick={() => toggleMutation.mutate({ itemId: item.id, checked: !item.is_checked })}
+        className={`row ${item.is_checked ? 'dn' : ''}`}>
+        <div className={`cbx ${item.is_checked ? 'on' : ''}`}>
+          <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg>
+        </div>
+        <div className="nm">
+          <div className="t">{item.name}</div>
+          {(() => {
+            const stock = stockByName.get(item.name.toLowerCase());
+            return stock && stock.quantity > 0 ? (
+              <div className="s text-amber-600">
+                {t('stock.inStock', { qty: String(stock.quantity) })}{stock.unit ? ` ${stock.unit}` : ''}
+              </div>
+            ) : null;
+          })()}
+        </div>
+        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+          <button
+            onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: Math.max(1, item.quantity - 1) })}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
+            <Minus size={11} strokeWidth={2.2} />
+          </button>
+          {editingQty === item.id ? (
+            <input
+              type="number"
+              value={editQtyVal}
+              onChange={(e) => setEditQtyVal(e.target.value)}
+              onBlur={() => {
+                const val = Math.max(1, Number(editQtyVal) || 1);
+                updateQtyMutation.mutate({ itemId: item.id, quantity: val });
+                setEditingQty(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const val = Math.max(1, Number(editQtyVal) || 1);
+                  updateQtyMutation.mutate({ itemId: item.id, quantity: val });
+                  setEditingQty(null);
+                }
+              }}
+              className="w-10 text-center text-[14px] font-medium text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 outline-none"
+              autoFocus
+            />
+          ) : (
+            <button
+              onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
+              className="min-w-[1.5rem] text-center text-[14px] font-medium text-[var(--color-label)] py-0.5"
+              style={{ fontFeatureSettings: '"tnum"' }}>
+              {item.quantity}
+            </button>
+          )}
+          <button
+            onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity + 1 })}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
+            <Plus size={11} strokeWidth={2.2} />
+          </button>
+          {editingUnit === item.id ? (
+            <select
+              value={item.unit || 'pcs'}
+              onChange={(e) => {
+                updateQtyMutation.mutate({ itemId: item.id, unit: e.target.value });
+                setEditingUnit(null);
+              }}
+              onBlur={() => setEditingUnit(null)}
+              autoFocus
+              className="w-16 text-xs text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 px-1 outline-none font-sans">
+              {['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'].map((u) => <option key={u} value={u}>{u}</option>)}
+            </select>
+          ) : (
+            <button onClick={() => setEditingUnit(item.id)}
+              className="text-[12px] text-[var(--color-label-2)] ml-1 min-w-[2.25rem] text-left">
+              {item.unit || 'pcs'}
+            </button>
+          )}
+        </div>
+      </div>
+    </SwipeToDelete>
+  );
+
   return (
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      {/* iOS nav row */}
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-between min-h-[38px]">
-          <button onClick={() => navigate('/')} className="flex items-center gap-0.5 text-forest-500 text-[15px]">
-            <ChevronLeft size={18} strokeWidth={2.2} />
-            <span>{t('listDetail.back')}</span>
-          </button>
-          <div className="flex gap-1.5">
+      <PageHeader
+        title={list?.name ?? 'List'}
+        sub={
+          <div className="flex items-center gap-2 mt-0.5">
+            <div className="flex -space-x-1.5">
+              {list?.members.slice(0, 3).map((m) => (
+                <Avatar key={m.id} name={m.username} size={18} />
+              ))}
+            </div>
+            <span className="text-[12px] text-[var(--color-label-3)] truncate">
+              {list?.stores && list.stores.length > 0 ? list.stores.map((s) => s.name).join(' · ') : ''}
+            </span>
+          </div>
+        }
+        actions={list && <IconTile emoji={list.emoji} name={list.name} size={44} />}
+        back={{ label: t('listDetail.back'), onClick: () => navigate('/') }}
+        backActions={
+          <>
             <button onClick={() => navigate(`/lists/${id}/edit`)} className="hbtn">
-              <Pencil size={14} strokeWidth={1.7} />
+              <Pencil size={15} strokeWidth={2} />
             </button>
             <button onClick={() => setShowDeleteConfirm(true)} className="hbtn">
-              <Trash2 size={14} strokeWidth={1.7} />
+              <Trash2 size={15} strokeWidth={2} />
+            </button>
+            <button onClick={() => navigate(`/receipt?list=${id}`)} className="hbtn" aria-label={t('receipt.title')}>
+              <ScanLine size={15} strokeWidth={2} />
             </button>
             <button onClick={() => navigate(`/lists/${id}/items/new`)} className="hbtn">
               <Plus size={15} strokeWidth={2} />
             </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Large title + meta */}
-      <div className="lt-block">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="truncate">{list?.name ?? 'List'}</h1>
-            <div className="flex items-center gap-2 mt-2">
-              <div className="flex -space-x-1.5">
-                {list?.members.slice(0, 3).map((m) => (
-                  <Avatar key={m.id} name={m.username} size={18} />
-                ))}
-              </div>
-              <span className="text-[12px] text-[var(--color-label-3)] truncate">
-                {list?.stores && list.stores.length > 0 ? list.stores.map((s) => s.name).join(' · ') : ''}
-              </span>
-            </div>
-          </div>
-          {list && <IconTile emoji={list.emoji} name={list.name} size={44} className="mt-1" />}
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Progress card — collected count, running total and completion ring */}
       <div className="px-6 pt-1">
@@ -195,6 +305,18 @@ export default function ListDetail() {
         </div>
       </div>
 
+      {/* Grouping toggle — category (default) or store */}
+      <div className="px-6 pt-2">
+        <div className="seg">
+          <button className={grouping === 'category' ? 'on' : ''} onClick={() => changeGrouping('category')}>
+            {t('listDetail.groupByCategory')}
+          </button>
+          <button className={grouping === 'store' ? 'on' : ''} onClick={() => changeGrouping('store')}>
+            {t('listDetail.groupByStore')}
+          </button>
+        </div>
+      </div>
+
       {/* Pull to refresh indicator */}
       {pullDistance > 0 && (
         <div className="flex items-center justify-center py-2 text-muted text-xs">
@@ -206,99 +328,34 @@ export default function ListDetail() {
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3 scroll-container">
         {isLoading && <div className="text-center text-muted py-8">{t('home.loading')}</div>}
 
-        {groups.map((group) => (
-          <div key={group.category.id}>
-            {/* Tinted category pill, colour-matched to the item tiles */}
-            <div className="mt-5 mb-2">
-              <span className={`cat-chip tile-${resolveTone(group.category.emoji, group.category.name)}`}>
-                <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={13} strokeWidth={2.1} />
-                {translateCategoryName(group.category.name, t)}
-              </span>
+        {grouping === 'category'
+          ? groups.map((group) => (
+            <div key={group.category.id}>
+              {/* Tinted category pill, colour-matched to the item tiles */}
+              <div className="mt-5 mb-2">
+                <span className={`cat-chip tile-${resolveTone(group.category.emoji, group.category.name)}`}>
+                  <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={13} strokeWidth={2.1} />
+                  {translateCategoryName(group.category.name, t)}
+                </span>
+              </div>
+              <div className="grp">
+                {group.items.map(renderItem)}
+              </div>
             </div>
-            <div className="grp">
-              {group.items.map((item) => (
-                <SwipeToDelete key={item.id} onDelete={() => deleteMutation.mutate(item.id)}>
-                  <div
-                    onClick={() => toggleMutation.mutate({ itemId: item.id, checked: !item.is_checked })}
-                    className={`row ${item.is_checked ? 'dn' : ''}`}>
-                    <div className={`cbx ${item.is_checked ? 'on' : ''}`}>
-                      <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg>
-                    </div>
-                    <div className="nm">
-                      <div className="t">{item.name}</div>
-                      {(() => {
-                        const stock = stockByName.get(item.name.toLowerCase());
-                        return stock && stock.quantity > 0 ? (
-                          <div className="s text-amber-600">
-                            {t('stock.inStock', { qty: String(stock.quantity) })}{stock.unit ? ` ${stock.unit}` : ''}
-                          </div>
-                        ) : null;
-                      })()}
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: Math.max(1, item.quantity - 1) })}
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
-                        <Minus size={11} strokeWidth={2.2} />
-                      </button>
-                      {editingQty === item.id ? (
-                        <input
-                          type="number"
-                          value={editQtyVal}
-                          onChange={(e) => setEditQtyVal(e.target.value)}
-                          onBlur={() => {
-                            const val = Math.max(1, Number(editQtyVal) || 1);
-                            updateQtyMutation.mutate({ itemId: item.id, quantity: val });
-                            setEditingQty(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              const val = Math.max(1, Number(editQtyVal) || 1);
-                              updateQtyMutation.mutate({ itemId: item.id, quantity: val });
-                              setEditingQty(null);
-                            }
-                          }}
-                          className="w-10 text-center text-[14px] font-medium text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 outline-none"
-                          autoFocus
-                        />
-                      ) : (
-                        <button
-                          onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
-                          className="min-w-[1.5rem] text-center text-[14px] font-medium text-[var(--color-label)] py-0.5"
-                          style={{ fontFeatureSettings: '"tnum"' }}>
-                          {item.quantity}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity + 1 })}
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
-                        <Plus size={11} strokeWidth={2.2} />
-                      </button>
-                      {editingUnit === item.id ? (
-                        <select
-                          value={item.unit || 'pcs'}
-                          onChange={(e) => {
-                            updateQtyMutation.mutate({ itemId: item.id, unit: e.target.value });
-                            setEditingUnit(null);
-                          }}
-                          onBlur={() => setEditingUnit(null)}
-                          autoFocus
-                          className="w-16 text-xs text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 px-1 outline-none font-sans">
-                          {['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'].map((u) => <option key={u} value={u}>{u}</option>)}
-                        </select>
-                      ) : (
-                        <button onClick={() => setEditingUnit(item.id)}
-                          className="text-[12px] text-[var(--color-label-2)] ml-1 min-w-[2.25rem] text-left">
-                          {item.unit || 'pcs'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </SwipeToDelete>
-              ))}
+          ))
+          : storeGroups.map((sg) => (
+            <div key={sg.key}>
+              <div className="mt-5 mb-2">
+                <span className="cat-chip tile-neutral">
+                  <Store size={13} strokeWidth={2.1} />
+                  {sg.name ?? t('listDetail.noStore')}
+                </span>
+              </div>
+              <div className="grp">
+                {sg.items.map(renderItem)}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
 
         {!isLoading && groups.length === 0 && (
           <div className="text-center py-12">

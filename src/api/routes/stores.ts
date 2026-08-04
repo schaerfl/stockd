@@ -3,6 +3,7 @@ import { parseBody, createStoreSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
+import { redisCachedJson, redisInvalidateQueryCache } from '../lib/redis';
 
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
 const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
@@ -10,12 +11,13 @@ const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>
 export async function handleGetStores(req: Request, user: SessionUser): Promise<Response> {
   if (!user.household_id) return Response.json([]);
 
-  const [rows] = await query(
-    'SELECT id, name, created_at FROM stores WHERE household_id = ? ORDER BY name',
-    [user.household_id]
-  );
-
-  return Response.json(rows);
+  return redisCachedJson(`cache:${user.household_id}:stores`, async () => {
+    const [rows] = await query(
+      'SELECT id, name, created_at FROM stores WHERE household_id = ? ORDER BY name',
+      [user.household_id]
+    );
+    return rows;
+  });
 }
 
 export async function handleCreateStore(req: Request, user: SessionUser): Promise<Response> {
@@ -43,6 +45,7 @@ export async function handleCreateStore(req: Request, user: SessionUser): Promis
     [id, user.household_id, data.name]
   );
 
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ id, name: data.name }, { status: 201 });
 }
 
@@ -54,5 +57,6 @@ export async function handleDeleteStore(req: Request, user: SessionUser, storeId
     [storeId, user.household_id]
   );
 
+  await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true });
 }

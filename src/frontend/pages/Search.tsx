@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, ChevronLeft, Plus, Check, Trash2, ChevronDown, Pencil } from 'lucide-react';
+import { Search as SearchIcon, Plus, Check, Trash2, ChevronDown, Pencil, SlidersHorizontal, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import ViewTransition from '../components/ViewTransition';
+import PageHeader from '../components/PageHeader';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 
@@ -15,6 +16,12 @@ const CATEGORY_EMOJIS = [
   '🐾', '🍫', '🍺', '🥩', '🐟', '🥛',
   '🍳', '🌮', '🍣', '👶', '🧀', '🥫',
 ];
+
+const UNITS = ['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'];
+// Matches the running-low threshold used on the Stock page.
+const LOW_STOCK_THRESHOLD = 1;
+
+type StockFilter = 'all' | 'in' | 'low' | 'out';
 
 type ListEntry = { item_id: string; list_id: string; list_name: string; list_emoji: string; is_checked: boolean; quantity: number; unit: string | null };
 
@@ -27,6 +34,7 @@ type SearchItem = {
   category_emoji: string | null;
   store_id?: string | null;
   price?: number;
+  unit?: string | null;
   lists: ListEntry[];
 };
 
@@ -59,6 +67,11 @@ export default function SearchPage() {
   const [editingCat, setEditingCat] = useState<{ id: string; name: string; emoji: string } | null>(null);
   const [editCatName, setEditCatName] = useState('');
   const [editCatEmoji, setEditCatEmoji] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [filterUnits, setFilterUnits] = useState<string[]>([]);
+  const [filterStock, setFilterStock] = useState<StockFilter>('all');
+  const [filterQtyMin, setFilterQtyMin] = useState('');
+  const [filterQtyMax, setFilterQtyMax] = useState('');
 
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories });
   const { data: lists = [] } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
@@ -80,6 +93,50 @@ export default function SearchPage() {
     queryFn: () => api.searchItems({ category_id: selectedCategory!.id }),
     enabled: !!selectedCategory,
   });
+
+  const { data: stockItems = [] } = useQuery({ queryKey: ['stock'], queryFn: api.getStock });
+
+  // Catalog filters run client-side: the full catalog and the full stock
+  // list are already loaded, so no extra API round-trips (and no new Redis
+  // cache keys) are needed.
+  const stockByName = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of stockItems) map[s.name.toLowerCase().trim()] = s.quantity;
+    return map;
+  }, [stockItems]);
+
+  const qtyMin = filterQtyMin.trim() === '' ? null : Number(filterQtyMin);
+  const qtyMax = filterQtyMax.trim() === '' ? null : Number(filterQtyMax);
+  const filtersActive = filterUnits.length > 0 || filterStock !== 'all' || qtyMin !== null || qtyMax !== null;
+  const activeFilterCount = filterUnits.length + (filterStock !== 'all' ? 1 : 0) + (qtyMin !== null || qtyMax !== null ? 1 : 0);
+
+  function resetFilters() {
+    setFilterUnits([]);
+    setFilterStock('all');
+    setFilterQtyMin('');
+    setFilterQtyMax('');
+  }
+
+  function applyFilters(items: SearchItem[]): SearchItem[] {
+    if (!filtersActive) return items;
+    return items.filter((item) => {
+      if (filterUnits.length > 0) {
+        const units = new Set([item.unit, ...item.lists.map((l) => l.unit)].filter(Boolean) as string[]);
+        if (units.size === 0) units.add('pcs');
+        if (!filterUnits.some((u) => units.has(u))) return false;
+      }
+      const stockQty = stockByName[item.name.toLowerCase().trim()] ?? 0;
+      if (filterStock === 'in' && stockQty <= LOW_STOCK_THRESHOLD) return false;
+      if (filterStock === 'low' && !(stockQty > 0 && stockQty <= LOW_STOCK_THRESHOLD)) return false;
+      if (filterStock === 'out' && stockQty > 0) return false;
+      if (qtyMin !== null && stockQty < qtyMin) return false;
+      if (qtyMax !== null && stockQty > qtyMax) return false;
+      return true;
+    });
+  }
+
+  const filteredResults = applyFilters(searchResults);
+  const filteredAll = applyFilters(allItems);
 
   const addItemMutation = useMutation({
     mutationFn: ({ listId, name, category_id, quantity, unit }: { listId: string; name: string; category_id?: string; quantity?: number; unit?: string }) =>
@@ -446,29 +503,21 @@ export default function SearchPage() {
     return (
       <ViewTransition viewKey={selectedCategory.id}>
       <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-          <div className="flex items-center justify-between min-h-[38px]">
-            <button onClick={() => { setSelectedCategory(null); setShowNewItemForm(false); setNewItemName(''); }}
-              className="flex items-center gap-0.5 text-forest-500 text-[15px]">
-              <ChevronLeft size={18} strokeWidth={2.2} /> {t('search.items')}
+      <PageHeader
+        title={<><span className="text-4xl mr-3">{selectedCategory.emoji}</span>{translateCategoryName(selectedCategory.name, t)}</>}
+        back={{ label: t('search.items'), onClick: () => { setSelectedCategory(null); setShowNewItemForm(false); setNewItemName(''); } }}
+        backActions={
+          <>
+            <button onClick={() => { setEditingCat(selectedCategory); setEditCatName(selectedCategory.name); setEditCatEmoji(selectedCategory.emoji); }}
+              className="hbtn">
+              <Pencil size={15} strokeWidth={2} />
             </button>
-            <div className="flex gap-1.5">
-              <button onClick={() => { setEditingCat(selectedCategory); setEditCatName(selectedCategory.name); setEditCatEmoji(selectedCategory.emoji); }}
-                className="hbtn">
-                <Pencil size={14} strokeWidth={1.7} />
-              </button>
-              <button onClick={() => setShowNewItemForm(true)} className="hbtn">
-                <Plus size={15} strokeWidth={2} />
-              </button>
-            </div>
-          </div>
-        </div>
-        <div className="lt-block">
-          <div className="flex items-center gap-3">
-            <span className="text-4xl">{selectedCategory.emoji}</span>
-            <h1>{translateCategoryName(selectedCategory.name, t)}</h1>
-          </div>
-        </div>
+            <button onClick={() => setShowNewItemForm(true)} className="hbtn">
+              <Plus size={15} strokeWidth={2} />
+            </button>
+          </>
+        }
+      />
         <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3">
           {/* New item form */}
           {showNewItemForm && (
@@ -568,32 +617,66 @@ export default function SearchPage() {
   return (
     <ViewTransition viewKey="root">
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-end min-h-[38px]">
+      <PageHeader
+        title={t('search.title')}
+        sub={t('search.catalogCount', { count: allItems.length })}
+        actions={
           <button onClick={() => setShowCreateChoice(true)} className="hbtn">
             <Plus size={15} strokeWidth={2} />
           </button>
-        </div>
-      </div>
-      <div className="lt-block">
-        <h1>{t('search.title')}</h1>
-        <p className="sub">{t('search.catalogCount', { count: allItems.length })}</p>
-      </div>
+        }
+      />
       <div className="px-3.5 pb-2">
         <div className="search-pill">
           <SearchIcon size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
           <input type="text" placeholder={t('search.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button onClick={() => setShowFilters(true)} aria-label={t('search.filters')}
+            className="relative -mr-1 p-1 text-[var(--color-label-2)]">
+            <SlidersHorizontal size={15} strokeWidth={1.8} />
+            {activeFilterCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-forest-500 text-white text-[9px] font-bold flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
         </div>
+        {/* Active filters — individually removable, plus a reset-all chip */}
+        {filtersActive && (
+          <div className="flex gap-1.5 flex-wrap mt-2">
+            {filterUnits.map((u) => (
+              <button key={u} onClick={() => setFilterUnits(filterUnits.filter((x) => x !== u))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-forest-500 text-white text-[11px] font-semibold">
+                {u} <X size={11} />
+              </button>
+            ))}
+            {filterStock !== 'all' && (
+              <button onClick={() => setFilterStock('all')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-forest-500 text-white text-[11px] font-semibold">
+                {t(filterStock === 'in' ? 'search.stockIn' : filterStock === 'low' ? 'search.stockLow' : 'search.stockOut')} <X size={11} />
+              </button>
+            )}
+            {(qtyMin !== null || qtyMax !== null) && (
+              <button onClick={() => { setFilterQtyMin(''); setFilterQtyMax(''); }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-forest-500 text-white text-[11px] font-semibold">
+                {t('search.filterQty')}: {qtyMin ?? 0}–{qtyMax ?? '∞'} <X size={11} />
+              </button>
+            )}
+            <button onClick={resetFilters}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-warm-100 text-muted text-[11px] font-semibold">
+              {t('search.resetFilters')}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3 scroll-container">
-        {query.length > 0 && searchResults.length > 0 ? (
+        {query.length > 0 && filteredResults.length > 0 ? (
           <>
-            <p className="sh">{t('search.results')} · {searchResults.length}</p>
+            <p className="sh">{t('search.results')} · {filteredResults.length}</p>
             <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-              {searchResults.map((item, i) => (
+              {filteredResults.map((item, i) => (
                 <div key={item.name}
-                  className={i < searchResults.length - 1 ? 'border-b border-forest-500/7' : ''}>
+                  className={i < filteredResults.length - 1 ? 'border-b border-forest-500/7' : ''}>
                   {item.history_id ? (
                     <SwipeToDelete onDelete={() => deleteHistoryMutation.mutate(item.history_id!)}>
                       <ItemRow item={item} />
@@ -607,7 +690,9 @@ export default function SearchPage() {
           </>
         ) : query.length > 0 ? (
           <div className="text-center py-12">
-            <p className="text-muted text-sm">{t('search.noResults', { query })}</p>
+            <p className="text-muted text-sm">
+              {searchResults.length > 0 ? t('search.noFilterResults') : t('search.noResults', { query })}
+            </p>
           </div>
         ) : (
           <>
@@ -715,13 +800,13 @@ export default function SearchPage() {
             )}
 
             {/* All Items */}
-            {allItems.length > 0 && (
+            {filteredAll.length > 0 && (
               <>
-                <p className="sh">{t('search.allItems')} · {allItems.length}</p>
+                <p className="sh">{t('search.allItems')} · {filteredAll.length}</p>
                 {/* 2-up card grid; the tinted tile carries the category and the
                     status line says where the item currently is. */}
                 <div className="sgrid stagger-in">
-                  {allItems.map((item) => {
+                  {filteredAll.map((item) => {
                     const onLists = item.lists?.length ?? 0;
                     return (
                       <div key={item.name} className="scell" onClick={() => openEditModal(item)}>
@@ -738,12 +823,71 @@ export default function SearchPage() {
                 </div>
               </>
             )}
+            {allItems.length > 0 && filteredAll.length === 0 && (
+              <p className="text-center text-muted text-sm py-8">{t('search.noFilterResults')}</p>
+            )}
           </>
         )}
       </div>
 
       {AddToListModal()}
       {EditItemModal()}
+      {showFilters && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => setShowFilters(false)}>
+          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-semibold text-forest-500">{t('search.filters')}</h3>
+              <button onClick={() => setShowFilters(false)} aria-label={t('common.cancel')}>
+                <X size={20} className="text-muted" />
+              </button>
+            </div>
+
+            <p className="sh m-0 mb-2">{t('search.filterUnits')}</p>
+            <div className="flex gap-2 flex-wrap mb-4">
+              {UNITS.map((u) => (
+                <button key={u}
+                  onClick={() => setFilterUnits(filterUnits.includes(u) ? filterUnits.filter((x) => x !== u) : [...filterUnits, u])}
+                  className={`chip ${filterUnits.includes(u) ? 'on' : ''}`}>
+                  {u}
+                </button>
+              ))}
+            </div>
+
+            <p className="sh m-0 mb-2">{t('search.filterStock')}</p>
+            <div className="seg mb-4">
+              <button className={filterStock === 'all' ? 'on' : ''} onClick={() => setFilterStock('all')}>{t('search.all')}</button>
+              <button className={filterStock === 'in' ? 'on' : ''} onClick={() => setFilterStock('in')}>{t('search.stockIn')}</button>
+              <button className={filterStock === 'low' ? 'on' : ''} onClick={() => setFilterStock('low')}>{t('search.stockLow')}</button>
+              <button className={filterStock === 'out' ? 'on' : ''} onClick={() => setFilterStock('out')}>{t('search.stockOut')}</button>
+            </div>
+
+            <p className="sh m-0 mb-2">{t('search.filterQty')}</p>
+            <div className="grp mb-4">
+              <div className="flex">
+                <div className="field flex-1">
+                  <label>{t('search.qtyMin')}</label>
+                  <input type="number" value={filterQtyMin} onChange={(e) => setFilterQtyMin(e.target.value)} min={0} placeholder="0" />
+                </div>
+                <div className="w-px bg-[var(--color-separator)] my-3" />
+                <div className="field flex-1">
+                  <label>{t('search.qtyMax')}</label>
+                  <input type="number" value={filterQtyMax} onChange={(e) => setFilterQtyMax(e.target.value)} min={0} placeholder="∞" />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button onClick={resetFilters} disabled={!filtersActive}
+                className="flex-1 p-3 rounded-xl bg-transparent border-1.5 border-forest-500 text-forest-500 text-[13px] font-bold disabled:opacity-50">
+                {t('search.resetFilters')}
+              </button>
+              <button onClick={() => setShowFilters(false)} className="cta flex-1">
+                {t('addItem.done')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {showCreateChoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setShowCreateChoice(false)}>
           <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>

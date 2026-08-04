@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import PasswordInput from '../components/PasswordInput';
+import PageHeader from '../components/PageHeader';
 import { Moon, Shield, ShieldCheck, LogOut, ChevronRight, Globe, Grid3X3, Trash2, Camera, KeyRound, UserPen } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -166,11 +167,7 @@ export default function Account() {
     <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
       {/* Sign out lives in the Account group at the bottom — a second copy up
           here was two controls for one action. */}
-      <div style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }} />
-
-      <div className="lt-block">
-        <h1>{t('account.title')}</h1>
-      </div>
+      <PageHeader title={t('account.title')} />
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-3 scroll-container">
         {/* Profile Card */}

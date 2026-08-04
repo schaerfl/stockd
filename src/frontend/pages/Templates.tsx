@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { ChevronLeft, Plus, Play, X, ChevronRight } from 'lucide-react';
+import { Plus, Play, X, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
+import PageHeader from '../components/PageHeader';
 
 const EMOJIS = ['📋', '🛒', '🍎', '🧹', '🎉', '🏠', '💊', '🐾', '🧳', '🎄', '🍳', '🥗'];
 
@@ -42,21 +43,16 @@ export default function Templates() {
 
   return (
     <div className="flex flex-col h-lvh bg-warm-50 relative">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-between min-h-[38px]">
-          <button onClick={() => navigate('/')} className="flex items-center gap-0.5 text-forest-500 text-[15px]">
-            <ChevronLeft size={18} strokeWidth={2.2} /> {t('templates.back')}
-          </button>
+      <PageHeader
+        title={t('templates.title')}
+        sub={t('templates.subtitle')}
+        back={{ label: t('templates.back'), onClick: () => navigate('/') }}
+        backActions={
           <button onClick={() => setShowCreate(true)} className="hbtn">
             <Plus size={15} strokeWidth={2} />
           </button>
-        </div>
-      </div>
-
-      <div className="lt-block">
-        <h1>{t('templates.title')}</h1>
-        <p className="sub">{t('templates.subtitle')}</p>
-      </div>
+        }
+      />
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-32 scroll-container">
         {isLoading && <div className="text-center text-muted py-8 text-sm">{t('home.loading')}</div>}
