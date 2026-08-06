@@ -8,6 +8,7 @@ import { useI18n } from '../i18n/I18nContext';
 import TabBar from '../components/TabBar';
 import Avatar from '../components/Avatar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import { useUndo } from '../components/UndoToast';
 import { IconTile, CategoryGlyph } from '../lib/icons';
 import ProgressRing from '../components/ProgressRing';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
@@ -34,6 +35,7 @@ export default function Home() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const { t } = useI18n();
+  const { deleteWithUndo, isPendingDelete } = useUndo();
   const { data: lists = [], isLoading } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
   const { data: history = [] } = useQuery({ queryKey: ['history'], queryFn: () => api.getHistory() });
   const { data: archivedLists = [] } = useQuery({ queryKey: ['archivedLists'], queryFn: api.getArchivedLists });
@@ -156,13 +158,13 @@ export default function Home() {
 
         {lists.length > 0 && (
           <div className="grp">
-            {lists.map((list) => {
+            {lists.filter((l) => !isPendingDelete(l.id)).map((list) => {
               const left = list.total_items - list.checked_items;
               const subtitle = list.stores && list.stores.length > 0
                 ? `${list.stores.map((s) => s.name).join(', ')} · ${list.checked_items}/${list.total_items}`
                 : t('home.members', { count: list.members.length });
               return (
-                <SwipeToDelete key={list.id} onDelete={() => deleteListMutation.mutate(list.id)}>
+                <SwipeToDelete key={list.id} onDelete={() => deleteWithUndo({ id: list.id, message: t('undo.listDeleted', { name: list.name }), onCommit: () => deleteListMutation.mutate(list.id) })}>
                   <div onClick={() => navigate(`/lists/${list.id}`)} className="row">
                     <IconTile emoji={list.emoji} name={list.name} size={40} />
                     <div className="nm">

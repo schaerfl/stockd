@@ -103,6 +103,7 @@
   "addItem.errorName": "Please enter an item name.",
   "addItem.errorQty": "Please enter a quantity (1 or more).",
   "addItem.addNamed": "Add \"{{name}}\"",
+  "addItem.categoryPrefilled": "Category filled in from your last purchase",
   "search.title": "Items",
   "search.catalogCount": "{{count}} in catalog",
   "search.searchPlaceholder": "Search items...",
@@ -428,5 +429,14 @@
   "common.delete": "Delete",
   "common.save": "Save",
   "common.loading": "Loading...",
-  "common.error": "Something went wrong"
+  "common.error": "Something went wrong",
+  "common.undo": "Undo",
+  "undo.itemDeleted": "{{name}} removed",
+  "undo.listDeleted": "List \"{{name}}\" deleted",
+  "undo.stockDeleted": "{{name}} removed from stock",
+  "undo.templateDeleted": "Template \"{{name}}\" deleted",
+  "undo.historyDeleted": "{{name}} removed from history",
+  "changelog.title": "What's new",
+  "changelog.version": "Version {{version}}",
+  "changelog.dismiss": "Got it"
 }

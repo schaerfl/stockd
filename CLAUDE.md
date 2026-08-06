@@ -3,6 +3,20 @@
 Application source. The container image is built and published to
 `ghcr.io/schaerfl/` by Jenkins.
 
+## Changelog
+
+`src/frontend/changelog.ts` is the app's version source of truth and drives the
+"what's new" modal shown once per rollout.
+
+**Any change a user would notice gets a changelog bullet.** Prepend an entry to
+`CHANGELOG` (newest first), bump `version` in `package.json` to match, and write
+the bullets in both `en` and `de` — plain user-facing language, no file paths or
+identifiers. Purely internal work (refactors, CI, dependency bumps) gets no
+entry.
+
+`bun test` fails on a malformed entry: wrong order, duplicate version, mismatched
+`en`/`de` length, or a version that disagrees with `package.json`.
+
 ## Build pipeline
 
 The `Jenkinsfile` runs as an ephemeral Kubernetes pod on an amd64

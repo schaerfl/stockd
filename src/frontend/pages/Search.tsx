@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import { useUndo } from '../components/UndoToast';
 import ViewTransition from '../components/ViewTransition';
 import PageHeader from '../components/PageHeader';
 import { useI18n } from '../i18n/I18nContext';
@@ -41,6 +42,7 @@ type SearchItem = {
 export default function SearchPage() {
   const qc = useQueryClient();
   const { t } = useI18n();
+  const { deleteWithUndo, isPendingDelete } = useUndo();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<{ id: string; name: string; emoji: string } | null>(null);
   const [addToListItem, setAddToListItem] = useState<{ name: string; category_id?: string } | null>(null);
@@ -580,11 +582,11 @@ export default function SearchPage() {
             <>
               <p className="sh">{t('search.items')} · {categoryItems.length}</p>
               <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-                {categoryItems.map((item, i) => (
+                {categoryItems.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item, i) => (
                   <div key={item.name}
                     className={i < categoryItems.length - 1 ? 'border-b border-forest-500/7' : ''}>
                     {item.history_id ? (
-                      <SwipeToDelete onDelete={() => deleteHistoryMutation.mutate(item.history_id!)}>
+                      <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.history_id!, message: t('undo.historyDeleted', { name: item.name }), onCommit: () => deleteHistoryMutation.mutate(item.history_id!) })}>
                         <ItemRow item={item} />
                       </SwipeToDelete>
                     ) : (
@@ -674,11 +676,11 @@ export default function SearchPage() {
           <>
             <p className="sh">{t('search.results')} · {filteredResults.length}</p>
             <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-              {filteredResults.map((item, i) => (
+              {filteredResults.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item, i) => (
                 <div key={item.name}
                   className={i < filteredResults.length - 1 ? 'border-b border-forest-500/7' : ''}>
                   {item.history_id ? (
-                    <SwipeToDelete onDelete={() => deleteHistoryMutation.mutate(item.history_id!)}>
+                    <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.history_id!, message: t('undo.historyDeleted', { name: item.name }), onCommit: () => deleteHistoryMutation.mutate(item.history_id!) })}>
                       <ItemRow item={item} />
                     </SwipeToDelete>
                   ) : (
@@ -806,7 +808,7 @@ export default function SearchPage() {
                 {/* 2-up card grid; the tinted tile carries the category and the
                     status line says where the item currently is. */}
                 <div className="sgrid stagger-in">
-                  {filteredAll.map((item) => {
+                  {filteredAll.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => {
                     const onLists = item.lists?.length ?? 0;
                     return (
                       <div key={item.name} className="scell" onClick={() => openEditModal(item)}>

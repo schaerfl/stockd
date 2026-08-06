@@ -7,3 +7,4 @@ dist/
 .DS_Store
 bun.lockb
 .claude
+.pi-task

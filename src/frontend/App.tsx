@@ -7,6 +7,8 @@ import { useWebSocket } from './hooks/useWebSocket';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import PageTransition from './components/PageTransition';
+import ChangelogModal from './components/ChangelogModal';
+import { UndoProvider } from './components/UndoToast';
 import { useDarkMode } from './hooks/useDarkMode';
 
 // Route-based code splitting: only the start routes (Login, Home) stay in the
@@ -96,25 +98,28 @@ function AppShell() {
 
   // Everything else is route-based — no conditional loading screens
   return (
-    <PageTransition>
-      <Suspense fallback={<LoadingScreen />}>
-        <Routes>
-          <Route path="/setup/categories" element={<CategorySetup />} />
-          <Route path="/" element={<Home />} />
-          <Route path="/lists/:id" element={<ListDetail />} />
-          <Route path="/lists/:id/edit" element={<EditList />} />
-          <Route path="/lists/new" element={<NewList />} />
-          <Route path="/lists/:id/items/new" element={<AddItem />} />
-          <Route path="/family" element={<Family />} />
-          <Route path="/search" element={<SearchPage />} />
-          <Route path="/stock" element={<Stock />} />
-          <Route path="/templates" element={<Templates />} />
-          <Route path="/templates/:id" element={<TemplateDetail />} />
-          <Route path="/receipt" element={<Receipt />} />
-          <Route path="/account" element={<Account />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-    </PageTransition>
+    <UndoProvider>
+      <PageTransition>
+        <Suspense fallback={<LoadingScreen />}>
+          <Routes>
+            <Route path="/setup/categories" element={<CategorySetup />} />
+            <Route path="/" element={<Home />} />
+            <Route path="/lists/:id" element={<ListDetail />} />
+            <Route path="/lists/:id/edit" element={<EditList />} />
+            <Route path="/lists/new" element={<NewList />} />
+            <Route path="/lists/:id/items/new" element={<AddItem />} />
+            <Route path="/family" element={<Family />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/stock" element={<Stock />} />
+            <Route path="/templates" element={<Templates />} />
+            <Route path="/templates/:id" element={<TemplateDetail />} />
+            <Route path="/receipt" element={<Receipt />} />
+            <Route path="/account" element={<Account />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </PageTransition>
+      <ChangelogModal />
+    </UndoProvider>
   );
 }

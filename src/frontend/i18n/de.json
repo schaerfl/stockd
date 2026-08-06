@@ -103,6 +103,7 @@
   "addItem.errorName": "Bitte gib einen Artikelnamen ein.",
   "addItem.errorQty": "Bitte gib eine Menge ein (1 oder mehr).",
   "addItem.addNamed": "„{{name}}\" hinzufügen",
+  "addItem.categoryPrefilled": "Kategorie aus deinem letzten Einkauf übernommen",
   "search.title": "Artikel",
   "search.catalogCount": "{{count}} im Katalog",
   "search.searchPlaceholder": "Artikel suchen...",
@@ -428,5 +429,14 @@
   "common.delete": "Löschen",
   "common.save": "Speichern",
   "common.loading": "Laden...",
-  "common.error": "Etwas ist schiefgelaufen"
+  "common.error": "Etwas ist schiefgelaufen",
+  "common.undo": "Rückgängig",
+  "undo.itemDeleted": "{{name}} entfernt",
+  "undo.listDeleted": "Liste „{{name}}\" gelöscht",
+  "undo.stockDeleted": "{{name}} aus dem Vorrat entfernt",
+  "undo.templateDeleted": "Vorlage „{{name}}\" gelöscht",
+  "undo.historyDeleted": "{{name}} aus dem Verlauf entfernt",
+  "changelog.title": "Was ist neu",
+  "changelog.version": "Version {{version}}",
+  "changelog.dismiss": "Alles klar"
 }

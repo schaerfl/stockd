@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { IconTile, CategoryGlyph } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
+import { fuzzyFilter, fuzzyScore } from '../lib/fuzzy';
 
 const CATEGORY_EMOJIS = [
   '🥦', '🍎', '🍖', '🧈', '🥐', '🧊',
@@ -31,6 +32,7 @@ export default function AddItem() {
   const [categoryId, setCategoryId] = useState<string | undefined>();
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState('');
+  const [categoryPrefilled, setCategoryPrefilled] = useState(false);
 
   const [storeId, setStoreId] = useState<string | undefined>();
   const [price, setPrice] = useState(0);
@@ -68,9 +70,16 @@ export default function AddItem() {
   });
 
   // Filter items based on search query
-  const filteredItems = query.length > 0
-    ? allItems.filter((item) => item.name.toLowerCase().includes(query.toLowerCase()))
-    : allItems;
+  const filteredItems = fuzzyFilter(allItems, query, (item) => item.name);
+
+  // Category prefill only fires on a confident catalog match (>= 0.7); a
+  // loose subsequence hit would guess wrong often enough to be a nuisance.
+  function bestMatch(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return undefined;
+    const [top] = fuzzyFilter(allItems, trimmed, (i) => i.name);
+    return top && fuzzyScore(trimmed, top.name) >= 0.7 ? top : undefined;
+  }
 
   const addMutation = useMutation({
     mutationFn: (data: { name: string; quantity: number; unit: string; category_id?: string; note?: string; store_id?: string; price?: number }) =>
@@ -121,7 +130,15 @@ export default function AddItem() {
 
   function switchToNew() {
     setMode('new');
-    if (query) setName(query);
+    if (query) {
+      setName(query);
+      const match = bestMatch(query);
+      // Never override a category the user already picked.
+      if (match?.category_id && categoryId === undefined) {
+        setCategoryId(match.category_id);
+        setCategoryPrefilled(true);
+      }
+    }
   }
 
   function handleNewAdd() {
@@ -149,6 +166,7 @@ export default function AddItem() {
     setQuantity('1');
     setUnit('pcs');
     setCategoryId(undefined);
+    setCategoryPrefilled(false);
     setNote('');
     setStoreId(undefined);
     setPrice(0);
@@ -271,7 +289,16 @@ export default function AddItem() {
             <div className="grp mt-3 mb-4">
               <div className="field">
                 <label>{t('addItem.itemName')}</label>
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+                <input type="text" value={name} onChange={(e) => { setName(e.target.value); if (!e.target.value) setCategoryPrefilled(false); }} autoFocus
+                  onBlur={() => {
+                    if (categoryId === undefined && name.trim()) {
+                      const match = bestMatch(name);
+                      if (match?.category_id) {
+                        setCategoryId(match.category_id);
+                        setCategoryPrefilled(true);
+                      }
+                    }
+                  }} />
               </div>
               <div className="h-px bg-[var(--color-separator)] mx-3.5" />
               <div className="flex">
@@ -294,7 +321,7 @@ export default function AddItem() {
             <p className="sh">{t('addItem.category')}</p>
             <div className="flex gap-2 flex-wrap mb-4">
               {categories.map((c) => (
-                <button key={c.id} onClick={() => setCategoryId(categoryId === c.id ? undefined : c.id)}
+                <button key={c.id} onClick={() => { setCategoryId(categoryId === c.id ? undefined : c.id); setCategoryPrefilled(false); }}
                   className={`chip ${categoryId === c.id ? 'on' : ''}`}>
                   <CategoryGlyph emoji={c.emoji} name={c.name} size={14} />
                   <span>{translateCategoryName(c.name, t)}</span>
@@ -305,6 +332,9 @@ export default function AddItem() {
                 <Plus size={13} /> {t('addItem.newCategory')}
               </button>
             </div>
+            {categoryPrefilled && (
+              <p className="text-xs text-muted -mt-2 mb-4">{t('addItem.categoryPrefilled')}</p>
+            )}
 
             {/* New category inline form */}
             {showNewCat && (

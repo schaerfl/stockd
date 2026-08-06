@@ -5,6 +5,7 @@ import { Minus, Plus, X, Search as SearchIcon, AlertTriangle, Target } from 'luc
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import { useUndo } from '../components/UndoToast';
 import PageHeader from '../components/PageHeader';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
@@ -28,6 +29,7 @@ export default function Stock() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { t } = useI18n();
+  const { deleteWithUndo, isPendingDelete } = useUndo();
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'grid' | 'list' | 'category'>('grid');
   const [showAdd, setShowAdd] = useState(false);
@@ -162,7 +164,7 @@ export default function Stock() {
 
   function StockRow({ item }: { item: StockItem }) {
     return (
-      <SwipeToDelete onDelete={() => deleteMutation.mutate(item.id)}>
+      <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
         <div className="row">
           <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
           <div className="nm"><div className="t">{item.name}</div></div>
@@ -277,7 +279,7 @@ export default function Stock() {
               <>
                 <p className="sh">{t('stock.runningLow')}</p>
                 <div className="grp mb-3">
-                  {lowItems.map((item) => <StockRow key={item.id} item={item} />)}
+                  {lowItems.filter((i) => !isPendingDelete(i.id)).map((item) => <StockRow key={item.id} item={item} />)}
                 </div>
               </>
             )}
@@ -285,7 +287,7 @@ export default function Stock() {
               <>
                 <p className="sh">{t('stock.wellStocked')}</p>
                 <div className="grp">
-                  {wellItems.map((item) => <StockRow key={item.id} item={item} />)}
+                  {wellItems.filter((i) => !isPendingDelete(i.id)).map((item) => <StockRow key={item.id} item={item} />)}
                 </div>
               </>
             )}
@@ -300,7 +302,7 @@ export default function Stock() {
               {translateCategoryName(group.category.name, t)}
             </p>
             <div className="grp">
-              {group.items.map((item) => <StockRow key={item.id} item={item} />)}
+              {group.items.filter((i) => !isPendingDelete(i.id)).map((item) => <StockRow key={item.id} item={item} />)}
             </div>
           </div>
         ))}

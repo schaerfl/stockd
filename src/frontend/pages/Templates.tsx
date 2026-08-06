@@ -6,12 +6,14 @@ import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
+import { useUndo } from '../components/UndoToast';
 import PageHeader from '../components/PageHeader';
 
 const EMOJIS = ['📋', '🛒', '🍎', '🧹', '🎉', '🏠', '💊', '🐾', '🧳', '🎄', '🍳', '🥗'];
 
 export default function Templates() {
   const { t } = useI18n();
+  const { deleteWithUndo, isPendingDelete } = useUndo();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
@@ -69,8 +71,8 @@ export default function Templates() {
 
         {/* One card per template, with a preview of its contents as chips —
             the list rows gave no sense of what a template actually holds. */}
-        {templates.map((tpl) => (
-          <SwipeToDelete key={tpl.id} onDelete={() => deleteMutation.mutate(tpl.id)}>
+        {templates.filter((tpl) => !isPendingDelete(tpl.id)).map((tpl) => (
+          <SwipeToDelete key={tpl.id} onDelete={() => deleteWithUndo({ id: tpl.id, message: t('undo.templateDeleted', { name: tpl.name }), onCommit: () => deleteMutation.mutate(tpl.id) })}>
             <div className="grp mb-3 p-4" onClick={() => navigate(`/templates/${tpl.id}`)}>
               <div className="flex items-center gap-3.5">
                 <IconTile emoji={tpl.emoji} name={tpl.name} size={52} />

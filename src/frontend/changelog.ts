@@ -1,0 +1,45 @@
+// The changelog is the app's version source of truth: CHANGELOG[0].version is
+// the running version, and the modal in components/ChangelogModal.tsx shows
+// every entry newer than the one a user last dismissed.
+//
+// To add a release:
+//   1. Prepend a new entry — newest first, the array is never re-sorted.
+//   2. Bump `version` in package.json to the same string.
+//   3. Write `en` and `de` bullets of equal length, in plain user-facing
+//      language: what changed for the person using the app, not which files
+//      moved. No internal identifiers, no file paths, no issue numbers.
+//
+// lib/changelog.test.ts enforces ordering, version uniqueness, en/de parity
+// and the package.json match, so a malformed entry fails `bun test`.
+
+export type ChangelogEntry = {
+  /** MAJOR.MINOR.PATCH, numeric parts only. Matches package.json `version`. */
+  version: string;
+  /** ISO date, YYYY-MM-DD. */
+  date: string;
+  /** User-facing bullets, English. One sentence each, no trailing period. */
+  en: string[];
+  /** The same bullets in German. Must have the same length as `en`. */
+  de: string[];
+};
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.1.0',
+    date: '2026-08-06',
+    en: [
+      'Deleting an item, list, template or stock entry can now be undone for five seconds',
+      'Item search in "Add item" tolerates typos and ignores accents',
+      'Creating a new item fills in the category from your purchase history',
+      'A "what\'s new" note appears once after each update',
+    ],
+    de: [
+      'Das Löschen von Artikeln, Listen, Vorlagen und Vorratseinträgen lässt sich fünf Sekunden lang rückgängig machen',
+      'Die Artikelsuche unter „Artikel hinzufügen" verzeiht Tippfehler und ignoriert Akzente',
+      'Beim Anlegen eines neuen Artikels wird die Kategorie aus dem Einkaufsverlauf übernommen',
+      'Nach jedem Update erscheint einmalig ein Hinweis „Was ist neu"',
+    ],
+  },
+];
+
+export const CURRENT_VERSION = CHANGELOG[0]?.version ?? '0.0.0';

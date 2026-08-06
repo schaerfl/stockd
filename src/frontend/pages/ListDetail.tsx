@@ -5,6 +5,7 @@ import { Plus, Check, Trash2, Pencil, Archive, RotateCcw, Receipt, FileText, Cam
 import { api } from '../lib/api';
 import Avatar from '../components/Avatar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import { useUndo } from '../components/UndoToast';
 import TabBar from '../components/TabBar';
 import PageHeader from '../components/PageHeader';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
@@ -16,6 +17,7 @@ import { useCurrency } from '../hooks/useCurrency';
 
 export default function ListDetail() {
   const { t } = useI18n();
+  const { deleteWithUndo, isPendingDelete } = useUndo();
   const { money } = useCurrency();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -177,7 +179,7 @@ export default function ListDetail() {
   // Single item row — shared by both groupings so checkbox, qty stepper,
   // unit picker and swipe-to-delete behave identically either way.
   const renderItem = (item: ListItem) => (
-    <SwipeToDelete key={item.id} onDelete={() => deleteMutation.mutate(item.id)}>
+    <SwipeToDelete key={item.id} onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.itemDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
       <div
         onClick={() => toggleMutation.mutate({ itemId: item.id, checked: !item.is_checked })}
         className={`row ${item.is_checked ? 'dn' : ''}`}>
@@ -345,7 +347,7 @@ export default function ListDetail() {
                 </span>
               </div>
               <div className="grp">
-                {group.items.map(renderItem)}
+                {group.items.filter((i) => !isPendingDelete(i.id)).map(renderItem)}
               </div>
             </div>
           ))
@@ -358,7 +360,7 @@ export default function ListDetail() {
                 </span>
               </div>
               <div className="grp">
-                {sg.items.map(renderItem)}
+                {sg.items.filter((i) => !isPendingDelete(i.id)).map(renderItem)}
               </div>
             </div>
           ))}
