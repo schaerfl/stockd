@@ -25,6 +25,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.3.0',
+    date: '2026-08-06',
+    en: [
+      'Stock items can now refill themselves — set a minimum and Stockd adds them to your chosen list when you run low',
+    ],
+    de: [
+      'Vorräte füllen sich jetzt von selbst nach — setze ein Minimum und Stockd packt den Artikel auf deine gewählte Liste, sobald er knapp wird',
+    ],
+  },
+  {
     version: '1.2.0',
     date: '2026-08-06',
     en: [

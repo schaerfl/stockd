@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { Minus, Plus, X, Search as SearchIcon, AlertTriangle, Target } from 'lucide-react';
+import { Minus, Plus, X, Search as SearchIcon, AlertTriangle, Target, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import SwipeToDelete from '../components/SwipeToDelete';
@@ -17,6 +17,9 @@ type StockItem = {
   quantity: number;
   /** Household's "full" level for this item; null when unset. */
   target_quantity: number | null;
+  /** Restock threshold; null disables the auto-replenish rule. */
+  min_quantity: number | null;
+  auto_replenish: boolean;
   unit: string | null;
   category_id: string | null;
   category_name: string | null;
@@ -43,10 +46,15 @@ export default function Stock() {
   const [editQtyVal, setEditQtyVal] = useState('');
   const [targetFor, setTargetFor] = useState<StockItem | null>(null);
   const [targetVal, setTargetVal] = useState('');
+  const [minVal, setMinVal] = useState('');
+  const [autoOn, setAutoOn] = useState(false);
 
   const { data: stockItems = [], isLoading } = useQuery({ queryKey: ['stock'], queryFn: api.getStock });
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories });
   const { data: historyItems = [] } = useQuery({ queryKey: ['searchItems', ''], queryFn: () => api.searchItems({}) });
+  const { data: household } = useQuery({ queryKey: ['household'], queryFn: api.getHousehold });
+  const { data: lists = [] } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
+  const replenishList = lists.find((l) => l.id === household?.replenish_list_id) ?? null;
 
   const updateMutation = useMutation({
     mutationFn: ({ id, quantity }: { id: string; quantity: number }) => api.updateStock(id, { quantity }),
@@ -54,20 +62,23 @@ export default function Stock() {
   });
 
   const targetMutation = useMutation({
-    mutationFn: ({ id, target_quantity }: { id: string; target_quantity: number | null }) =>
-      api.updateStock(id, { target_quantity }),
+    mutationFn: ({ id, target_quantity, min_quantity, auto_replenish }: { id: string; target_quantity: number | null; min_quantity: number | null; auto_replenish: boolean }) =>
+      api.updateStock(id, { target_quantity, min_quantity, auto_replenish }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['stock'] }); setTargetFor(null); },
   });
 
   function openTargetEditor(item: StockItem) {
     setTargetFor(item);
     setTargetVal(item.target_quantity !== null ? String(item.target_quantity) : '');
+    setMinVal(item.min_quantity !== null ? String(item.min_quantity) : '');
+    setAutoOn(item.auto_replenish);
   }
 
   function commitTarget() {
     if (!targetFor) return;
     const val = targetVal.trim() === '' ? null : Math.max(0, Number(targetVal) || 0);
-    targetMutation.mutate({ id: targetFor.id, target_quantity: val });
+    const min = minVal.trim() === '' ? null : Math.max(0, Number(minVal) || 0);
+    targetMutation.mutate({ id: targetFor.id, target_quantity: val, min_quantity: min, auto_replenish: autoOn });
   }
 
   const addMutation = useMutation({
@@ -121,6 +132,11 @@ export default function Stock() {
 
   const lowItems = filtered.filter((s) => s.quantity <= LOW_THRESHOLD);
   const wellItems = filtered.filter((s) => s.quantity > LOW_THRESHOLD);
+
+  const autoItems = visible.filter((s) => s.auto_replenish);
+  // Auto-enabled items currently at or below their minimum — the rule has
+  // already put them on the replenish list, so the banner reports a result.
+  const autoAddedItems = visible.filter((s) => s.auto_replenish && s.min_quantity !== null && s.quantity <= s.min_quantity);
 
   const grouped: Record<string, { category: { id: string; name: string; emoji: string }; items: StockItem[] }> = {};
   for (const item of filtered) {
@@ -217,6 +233,7 @@ export default function Stock() {
           <>
             {t(stockItems.length === 1 ? 'stock.itemCount' : 'stock.itemsCount', { count: String(stockItems.length) })}
             {lowItems.length > 0 ? ` · ${t('stock.runningLowSummary', { count: String(lowItems.length) })}` : ''}
+            {autoItems.length > 0 ? ` · ${t('stock.autoCount', { count: String(autoItems.length) })}` : ''}
           </>
         }
         actions={
@@ -227,8 +244,17 @@ export default function Stock() {
       />
 
       <div className="px-6">
-        {/* Low-stock banner — the mockup's call to action for restocking */}
-        {lowItems.length > 0 && (
+        {/* Auto-added banner — a result, not a warning, hence the forest tint */}
+        {autoAddedItems.length > 0 ? (
+          <div className="lowbar ok mb-3">
+            <span className="lowbar-ic"><Target size={18} strokeWidth={2} /></span>
+            <div className="min-w-0 flex-1">
+              <p className="lowbar-t">{t('stock.autoAddedTitle', { count: String(autoAddedItems.length) })}</p>
+              <p className="lowbar-s">{autoAddedItems.slice(0, 4).map((i) => i.name).join(' · ')}{replenishList ? ` → ${replenishList.name}` : ''}</p>
+            </div>
+            <button className="lowbar-btn" onClick={() => replenishList ? navigate(`/lists/${replenishList.id}`) : navigate('/family')}>{t('stock.autoAddedAction')}</button>
+          </div>
+        ) : lowItems.length > 0 && (
           <div className="lowbar mb-3">
             <span className="lowbar-ic"><AlertTriangle size={18} strokeWidth={2} /></span>
             <div className="min-w-0 flex-1">
@@ -343,19 +369,57 @@ export default function Stock() {
             <p className="text-sm text-muted mb-3">{t('stock.targetHint')}</p>
             <div className="grp mb-3">
               <div className="field">
-                <label>{t('addItem.qty')}{targetFor.unit ? ` (${targetFor.unit})` : ''}</label>
+                <label>{t('stock.fullAt')}{targetFor.unit ? ` (${targetFor.unit})` : ''}</label>
                 <input type="number" value={targetVal} onChange={(e) => setTargetVal(e.target.value)}
                   min={0} step="any" autoFocus
                   onKeyDown={(e) => { if (e.key === 'Enter') commitTarget(); }} />
               </div>
+              <div className="h-px bg-[var(--color-separator)] mx-3.5" />
+              <div className="field">
+                <label>{t('stock.restockBelow')}{targetFor.unit ? ` (${targetFor.unit})` : ''}</label>
+                <input type="number" value={minVal} onChange={(e) => setMinVal(e.target.value)}
+                  min={0} step="any"
+                  onKeyDown={(e) => { if (e.key === 'Enter') commitTarget(); }} />
+              </div>
             </div>
+            {/* Auto rule and its destination are separate cards in the mockup. */}
+            <div className="grp mb-3">
+              <div className="row">
+                <div className="nm"><div className="t">{t('stock.autoAdd')}</div></div>
+                <button role="switch" aria-checked={autoOn} aria-label={t('stock.autoAdd')}
+                  className={`toggle-track ${autoOn ? 'active' : ''}`} onClick={() => setAutoOn(!autoOn)}>
+                  <span className="toggle-knob" />
+                </button>
+              </div>
+            </div>
+            <div className="grp mb-3">
+              <div className="row" onClick={() => navigate('/family')}>
+                {/* Regular weight here — the mockup lets the list name, not the label, carry the emphasis. */}
+                <div className="nm"><div className="t font-normal">{t('stock.addTo')}</div></div>
+                <span className="text-[15px] font-bold text-forest-500">
+                  {replenishList ? replenishList.name : t('stock.noReplenishList')}
+                </span>
+                <ChevronRight size={16} className="text-[var(--color-label-3)]" />
+              </div>
+            </div>
+            {/* The rule in words, before it acts on the list. */}
+            {autoOn && minVal.trim() !== '' && replenishList && (() => {
+              const min = Math.max(0, Number(minVal) || 0);
+              const full = targetVal.trim() !== '' ? Math.max(0, Number(targetVal) || 0) : min;
+              const add = Math.max(1, Math.ceil(full - targetFor.quantity));
+              return (
+                <div className="rounded-2xl bg-[var(--color-tint-soft)] text-[var(--color-tint)] text-[11.5px] px-3.5 py-3 mb-3">
+                  {t('stock.replenishPreview', { qty: String(targetFor.quantity), min: String(min), add: String(add), list: replenishList.name })}
+                </div>
+              );
+            })()}
             <div className="flex gap-2">
-              <button onClick={() => { setTargetVal(''); targetMutation.mutate({ id: targetFor.id, target_quantity: null }); }}
+              <button onClick={() => { setTargetVal(''); setMinVal(''); setAutoOn(false); targetMutation.mutate({ id: targetFor.id, target_quantity: null, min_quantity: null, auto_replenish: false }); }}
                 disabled={targetMutation.isPending}
                 className="flex-1 p-3 rounded-xl bg-transparent border-1.5 border-forest-500 text-forest-500 text-[13px] font-bold disabled:opacity-50">
                 {t('stock.noTarget')}
               </button>
-              <button onClick={commitTarget} disabled={targetVal.trim() === '' || targetMutation.isPending} className="cta flex-1">
+              <button onClick={commitTarget} disabled={targetMutation.isPending} className="cta flex-1">
                 {t('common.save')}
               </button>
             </div>

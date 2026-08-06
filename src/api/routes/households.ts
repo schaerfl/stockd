@@ -100,6 +100,7 @@ export async function handleGetHousehold(req: Request, user: SessionUser): Promi
     list_mode: hh.list_mode,
     archive_days: hh.archive_days,
     currency: hh.currency ?? 'EUR',
+    replenish_list_id: hh.replenish_list_id ?? null,
     created_at: hh.created_at,
     members: members.map((m) => ({
       id: m.id,
@@ -184,6 +185,21 @@ export async function handleUpdateHouseholdSettings(req: Request, user: SessionU
   if (body.currency !== undefined && SUPPORTED_CURRENCIES.includes(body.currency)) {
     updates.push('currency = ?');
     values.push(body.currency);
+  }
+  // The replenish destination must point at one of this household's
+  // non-archived lists; anything else is ignored rather than written.
+  if (body.replenish_list_id === null) {
+    updates.push('replenish_list_id = ?');
+    values.push(null);
+  } else if (typeof body.replenish_list_id === 'string' && /^[a-f0-9-]{36}$/.test(body.replenish_list_id)) {
+    const [lists] = await pool.execute<RowDataPacket[]>(
+      'SELECT id FROM lists WHERE id = ? AND household_id = ? AND is_archived = 0',
+      [body.replenish_list_id, user.household_id]
+    );
+    if (lists.length > 0) {
+      updates.push('replenish_list_id = ?');
+      values.push(body.replenish_list_id);
+    }
   }
 
   if (updates.length === 0) return Response.json({ error: 'No fields to update' }, { status: 400 });

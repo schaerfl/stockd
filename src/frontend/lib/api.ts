@@ -92,7 +92,7 @@ export const api = {
     request('/households/join', { method: 'POST', body: JSON.stringify({ invite_code }) }),
 
   getHousehold: () =>
-    request<{ id: string; name: string; list_mode: string; archive_days: number; currency: string; invite_code?: string; members: { id: string; username: string; role: string; joined_at: string }[] }>('/households/me'),
+    request<{ id: string; name: string; list_mode: string; archive_days: number; currency: string; replenish_list_id: string | null; invite_code?: string; members: { id: string; username: string; role: string; joined_at: string }[] }>('/households/me'),
 
   rotateInvite: () =>
     request<{ invite_code: string }>('/households/invite/rotate', { method: 'POST' }),
@@ -114,12 +114,12 @@ export const api = {
 
   // Stock
   getStock: () =>
-    request<Array<{ id: string; name: string; quantity: number; target_quantity: number | null; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
+    request<Array<{ id: string; name: string; quantity: number; target_quantity: number | null; min_quantity: number | null; auto_replenish: boolean; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
 
   addStock: (data: { name: string; quantity?: number; unit?: string; category_id?: string }) =>
     request<{ id: string; name: string; quantity: number }>('/stock', { method: 'POST', body: JSON.stringify(data) }),
 
-  updateStock: (id: string, data: { quantity?: number; target_quantity?: number | null; unit?: string; category_id?: string | null }) =>
+  updateStock: (id: string, data: { quantity?: number; target_quantity?: number | null; min_quantity?: number | null; auto_replenish?: boolean; unit?: string; category_id?: string | null }) =>
     request(`/stock/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
   deleteStock: (id: string) =>
@@ -238,7 +238,7 @@ export const api = {
   receiptImageUrl: (id: string) => `/api/receipts/${id}/image`,
 
   // Household settings
-  updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string; currency?: string }) =>
+  updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string; currency?: string; replenish_list_id?: string | null }) =>
     request('/households/me', { method: 'PATCH', body: JSON.stringify(data) }),
 
   // Templates

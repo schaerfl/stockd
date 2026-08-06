@@ -2,6 +2,8 @@ import pool from '../db/connection';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
+import { broadcast } from './ws';
+import { decideReplenish } from '../lib/replenish';
 
 const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
@@ -27,6 +29,8 @@ export async function handleGetStock(req: Request, user: SessionUser): Promise<R
     quantity: Number(r.quantity),
     // NULL when the household hasn't set a "full" level for this item.
     target_quantity: r.target_quantity === null ? null : Number(r.target_quantity),
+    min_quantity: r.min_quantity === null ? null : Number(r.min_quantity),
+    auto_replenish: r.auto_replenish === 1,
     unit: r.unit,
     category_id: r.category_id,
     category_name: r.category_name,
@@ -54,6 +58,11 @@ export async function handleUpdateStock(req: Request, user: SessionUser, stockId
     updates.push('target_quantity = ?');
     values.push(body.target_quantity === null ? null : Math.max(0, Number(body.target_quantity)));
   }
+  if (body.min_quantity !== undefined) {
+    updates.push('min_quantity = ?');
+    values.push(body.min_quantity === null ? null : Math.max(0, Number(body.min_quantity)));
+  }
+  if (body.auto_replenish !== undefined) { updates.push('auto_replenish = ?'); values.push(body.auto_replenish ? 1 : 0); }
   if (body.unit !== undefined) { updates.push('unit = ?'); values.push(body.unit); }
   if (body.category_id !== undefined) { updates.push('category_id = ?'); values.push(body.category_id); }
 
@@ -61,6 +70,13 @@ export async function handleUpdateStock(req: Request, user: SessionUser, stockId
 
   values.push(stockId);
   await exec(`UPDATE stock SET ${updates.join(', ')} WHERE id = ?`, values);
+
+  if (body.quantity !== undefined) {
+    // A replenish failure must never fail the quantity update itself.
+    try {
+      await replenishIfLow(user.household_id, rows[0].name, user.id);
+    } catch {}
+  }
 
   return Response.json({ ok: true });
 }
@@ -137,4 +153,76 @@ export async function subtractStock(
     `UPDATE stock SET quantity = GREATEST(0, quantity - ?) WHERE household_id = ? AND name = ?`,
     [quantity, householdId, name.trim()]
   );
+}
+
+/**
+ * Auto-replenish rule: add the item to the household's nominated list when its
+ * stock is at or below its per-item minimum. A no-op is always a correct
+ * outcome, so every condition bails silently — in particular an unchecked
+ * entry of the same name already on the list means the household knows and a
+ * second row would be noise, not information.
+ *
+ * Cache invalidation is left to the caller.
+ */
+export async function replenishIfLow(householdId: string, name: string, actorUserId: string): Promise<void> {
+  const [stockRows] = await query(
+    'SELECT * FROM stock WHERE household_id = ? AND name = ?',
+    [householdId, name.trim()]
+  );
+  const stock = stockRows[0];
+  if (!stock) return;
+
+  const base = {
+    quantity: Number(stock.quantity),
+    minQuantity: stock.min_quantity === null ? null : Number(stock.min_quantity),
+    targetQuantity: stock.target_quantity === null ? null : Number(stock.target_quantity),
+    autoReplenish: stock.auto_replenish === 1,
+  };
+
+  // The stock row alone can settle it — only hit the other tables when the
+  // answer still depends on the list.
+  const stockOnly = decideReplenish({ ...base, listId: null, alreadyOnList: false });
+  if (!stockOnly.add && stockOnly.reason !== 'no-list') return;
+
+  const [households] = await query('SELECT replenish_list_id FROM households WHERE id = ?', [householdId]);
+  const listId: string | null = households[0]?.replenish_list_id ?? null;
+
+  let validListId: string | null = null;
+  if (listId !== null) {
+    const [lists] = await query(
+      'SELECT id FROM lists WHERE id = ? AND household_id = ? AND is_archived = 0',
+      [listId, householdId]
+    );
+    if (lists.length > 0) validListId = listId;
+  }
+
+  let alreadyOnList = false;
+  if (validListId !== null) {
+    const [existing] = await query(
+      'SELECT id FROM items WHERE list_id = ? AND is_checked = 0 AND LOWER(name) = LOWER(?)',
+      [validListId, name.trim()]
+    );
+    alreadyOnList = existing.length > 0;
+  }
+
+  const decision = decideReplenish({ ...base, listId: validListId, alreadyOnList });
+  if (!decision.add) return;
+
+  const id = crypto.randomUUID();
+  await exec(
+    'INSERT INTO items (id, list_id, category_id, added_by, name, quantity, unit, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, decision.listId, stock.category_id, actorUserId, name.trim(), decision.quantity, stock.unit, 0]
+  );
+
+  await exec(
+    `INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit, price)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+    [crypto.randomUUID(), householdId, actorUserId, name.trim(), stock.category_id, decision.quantity, stock.unit, 0]
+  );
+
+  broadcast(householdId, {
+    type: 'ITEM_ADDED',
+    payload: { id, list_id: decision.listId, name: name.trim(), quantity: decision.quantity, unit: stock.unit, is_checked: false },
+  });
 }

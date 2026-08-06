@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Share2, Check, Loader2, LogOut, Shield, UserMinus, Settings, Coins, Copy } from 'lucide-react';
+import { Share2, Check, Loader2, LogOut, Shield, UserMinus, Settings, Coins, Copy, ListPlus } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
 import { SUPPORTED_CURRENCIES, CURRENCY_SYMBOL, DEFAULT_CURRENCY, type Currency } from '../../shared/currency';
@@ -26,6 +26,7 @@ export default function Family() {
   const [archiveDays, setArchiveDays] = useState<number>(30);
   const [householdName, setHouseholdName] = useState('');
   const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY);
+  const [replenishListId, setReplenishListId] = useState<string>('');
   const [settingsSaved, setSettingsSaved] = useState(false);
 
   const isAdmin = user?.household_role === 'admin';
@@ -36,6 +37,7 @@ export default function Family() {
       setArchiveDays(household.archive_days ?? 30);
       setHouseholdName(household.name ?? '');
       setCurrency(household.currency ?? DEFAULT_CURRENCY);
+      setReplenishListId(household.replenish_list_id ?? '');
     }
   }, [household]);
 
@@ -59,7 +61,7 @@ export default function Family() {
   });
 
   const settingsMutation = useMutation({
-    mutationFn: () => api.updateHouseholdSettings({ list_mode: listMode, archive_days: archiveDays, name: householdName, currency }),
+    mutationFn: () => api.updateHouseholdSettings({ list_mode: listMode, archive_days: archiveDays, name: householdName, currency, replenish_list_id: replenishListId || null }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['household'] });
       setSettingsSaved(true);
@@ -234,6 +236,17 @@ export default function Family() {
                 <select value={currency} onChange={(e) => setCurrency(e.target.value)} aria-label={t('family.currency')}>
                   {SUPPORTED_CURRENCIES.map((c) => (
                     <option key={c} value={c}>{c} {CURRENCY_SYMBOL[c as Currency]}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="h-px bg-[var(--color-separator)] mx-3.5" />
+              <div className="row">
+                <div className="ic ic-tile"><ListPlus size={16} strokeWidth={1.8} /></div>
+                <div className="nm"><div className="t">{t('family.replenishList')}</div></div>
+                <select value={replenishListId} onChange={(e) => setReplenishListId(e.target.value)} aria-label={t('family.replenishList')}>
+                  <option value="">{t('stock.noReplenishList')}</option>
+                  {lists.map((l) => (
+                    <option key={l.id} value={l.id}>{l.name}</option>
                   ))}
                 </select>
               </div>

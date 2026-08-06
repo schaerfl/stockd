@@ -4,7 +4,7 @@ import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { broadcast } from './ws';
-import { upsertStock, subtractStock } from './stock';
+import { upsertStock, subtractStock, replenishIfLow } from './stock';
 import { redisCachedJson, redisInvalidateQueryCache } from '../lib/redis';
 import { quickwitSearchNames, quickwitIndexItems } from '../lib/quickwit';
 import { fuzzyScore } from '../../shared/fuzzy';
@@ -146,6 +146,13 @@ export async function handleUpdateItem(req: Request, user: SessionUser, listId: 
     // history upsert, stock increment, broadcast.
     await checkOffItem(user, listId, items[0], data.price);
   } else if (data.is_checked === false) {
+    // After the row is actually unchecked, never before: replenishIfLow skips
+    // an item that already sits unchecked on the target list, and this item is
+    // that item whenever the household replenishes into the list it shops from.
+    try {
+      await replenishIfLow(user.household_id!, items[0].name, user.id);
+    } catch {}
+
     broadcast(user.household_id, {
       type: 'ITEM_TOGGLED', payload: { itemId, listId, is_checked: false, checked_by: user.username },
     });
