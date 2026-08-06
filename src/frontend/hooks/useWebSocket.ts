@@ -25,6 +25,13 @@ export function useWebSocket() {
         const msg = JSON.parse(event.data);
         switch (msg.type) {
           case 'ITEM_TOGGLED':
+            qc.invalidateQueries({ queryKey: ['items', msg.payload.listId] });
+            qc.invalidateQueries({ queryKey: ['lists'] });
+            // A tick adds to household stock and an untick subtracts, on this
+            // device or anyone else's — including the receipt auto-tick, which
+            // reaches the client only through this event.
+            qc.invalidateQueries({ queryKey: ['stock'] });
+            break;
           case 'ITEM_ADDED':
           case 'ITEM_DELETED':
             qc.invalidateQueries({ queryKey: ['items', msg.payload.listId] });

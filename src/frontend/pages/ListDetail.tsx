@@ -66,6 +66,9 @@ export default function ListDetail() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['items', id] });
       qc.invalidateQueries({ queryKey: ['lists'] });
+      // Ticking an item moves it into the household stock and unticking takes
+      // it back out, so the Vorrat page is stale the moment this succeeds.
+      qc.invalidateQueries({ queryKey: ['stock'] });
     },
   });
 

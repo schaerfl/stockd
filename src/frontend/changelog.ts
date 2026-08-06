@@ -29,9 +29,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-08-06',
     en: [
       'Deleting an article now also removes it from your stock and from any active list',
+      'Ticking an item off a list updates the stock straight away instead of after a delay',
     ],
     de: [
       'Beim Löschen eines Artikels wird er jetzt auch aus dem Vorrat und von allen aktiven Listen entfernt',
+      'Das Abhaken eines Artikels aktualisiert den Vorrat sofort statt erst nach einiger Zeit',
     ],
   },
   {
