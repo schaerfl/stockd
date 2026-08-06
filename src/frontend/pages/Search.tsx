@@ -216,7 +216,12 @@ export default function SearchPage() {
   const deleteHistoryMutation = useMutation({
     mutationFn: (id: string) => api.deleteHistoryItem(id),
     onSuccess: () => {
+      // The delete cascades to stock and to rows on active lists, so refresh
+      // those too rather than waiting for our own broadcast to come back.
       qc.invalidateQueries({ queryKey: ['searchItems'] });
+      qc.invalidateQueries({ queryKey: ['stock'] });
+      qc.invalidateQueries({ queryKey: ['items'] });
+      qc.invalidateQueries({ queryKey: ['lists'] });
       setEditingItem(null);
     },
   });

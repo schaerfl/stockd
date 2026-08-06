@@ -1,8 +1,8 @@
-import pool from '../db/connection';
+import pool, { withTransaction } from '../db/connection';
 import { parseBody, addItemSchema, updateItemSchema, createCategorySchema, updateCategorySchema, setupCategoriesSchema, createHistoryItemSchema, updateHistoryItemSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
-import type { RowDataPacket } from 'mysql2';
+import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { broadcast } from './ws';
 import { upsertStock, subtractStock } from './stock';
 import { redisCachedJson, redisInvalidateQueryCache } from '../lib/redis';
@@ -379,9 +379,50 @@ export async function handleUpdateHistoryItem(req: Request, user: SessionUser, i
 export async function handleDeleteHistoryItem(req: Request, user: SessionUser, itemId: string): Promise<Response> {
   if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
 
-  await exec('DELETE FROM item_history WHERE id = ? AND household_id = ?', [itemId, user.household_id]);
+  const [rows] = await query('SELECT name FROM item_history WHERE id = ? AND household_id = ?', [itemId, user.household_id]);
+  if (rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+  const name = String(rows[0].name).trim();
+
+  // Deleting an article means the household is done with it, so the catalog
+  // entry, the stock row and any rows on active lists all go together — the
+  // three tables are only linked by (household_id, name), there is no FK to
+  // cascade. Archived lists are a record of what was actually bought and are
+  // deliberately left intact.
+  const result = await withTransaction(async (conn) => {
+    const [listRows] = await conn.execute<RowDataPacket[]>(
+      `SELECT DISTINCT i.list_id FROM items i JOIN lists l ON l.id = i.list_id
+       WHERE l.household_id = ? AND l.is_archived = 0 AND i.name = ?`,
+      [user.household_id, name]
+    );
+    const [itemsRes] = await conn.execute<ResultSetHeader>(
+      `DELETE i FROM items i JOIN lists l ON l.id = i.list_id
+       WHERE l.household_id = ? AND l.is_archived = 0 AND i.name = ?`,
+      [user.household_id, name]
+    );
+    const [stockRes] = await conn.execute<ResultSetHeader>(
+      'DELETE FROM stock WHERE household_id = ? AND name = ?',
+      [user.household_id, name]
+    );
+    await conn.execute('DELETE FROM item_history WHERE household_id = ? AND name = ?', [user.household_id, name]);
+    return {
+      listIds: listRows.map((r) => String(r.list_id)),
+      fromLists: itemsRes.affectedRows,
+      fromStock: stockRes.affectedRows,
+    };
+  });
+
   await redisInvalidateQueryCache(user.household_id);
-  return Response.json({ ok: true });
+
+  // One event per affected list so open clients drop the row live, plus a
+  // stock event because the Vorrat page is not keyed by list.
+  for (const listId of result.listIds) {
+    broadcast(user.household_id, { type: 'ITEM_DELETED', payload: { listId } });
+  }
+  if (result.fromStock > 0) {
+    broadcast(user.household_id, { type: 'STOCK_UPDATED', payload: {} });
+  }
+
+  return Response.json({ ok: true, removed_from_lists: result.fromLists, removed_from_stock: result.fromStock });
 }
 
 export async function handleGetCategories(req: Request, user: SessionUser): Promise<Response> {

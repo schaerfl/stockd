@@ -15,6 +15,28 @@ const pool = mysql.createPool({
 
 export default pool;
 
+/**
+ * Runs `fn` inside a transaction on a single pooled connection, committing on
+ * return and rolling back on throw. Anything writing more than one table must
+ * use this: the pool hands out a different connection per `pool.execute`, so
+ * sequential writes are independently committed and a failure halfway through
+ * leaves the rows that already landed.
+ */
+export async function withTransaction<T>(fn: (conn: mysql.PoolConnection) => Promise<T>): Promise<T> {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await fn(conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 export async function checkConnection(): Promise<boolean> {
   try {
     const conn = await pool.getConnection();

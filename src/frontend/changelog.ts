@@ -25,6 +25,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.1.1',
+    date: '2026-08-06',
+    en: [
+      'Deleting an article now also removes it from your stock and from any active list',
+    ],
+    de: [
+      'Beim Löschen eines Artikels wird er jetzt auch aus dem Vorrat und von allen aktiven Listen entfernt',
+    ],
+  },
+  {
     version: '1.1.0',
     date: '2026-08-06',
     en: [

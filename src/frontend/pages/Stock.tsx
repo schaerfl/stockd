@@ -100,9 +100,13 @@ export default function Stock() {
     setEditingQty(null);
   }
 
+  // Rows inside their undo window drop out here rather than at each render
+  // site, so the grid, the list, the category groups, the header count and the
+  // low-stock banner all agree about what is on the shelf.
+  const visible = stockItems.filter((s) => !isPendingDelete(s.id));
   const filtered = search
-    ? stockItems.filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
-    : stockItems;
+    ? visible.filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
+    : visible;
 
   // Fill level against the household's target for that item. Items without a
   // target have no meaningful "full" level, so the bar degrades to a plain
@@ -279,7 +283,7 @@ export default function Stock() {
               <>
                 <p className="sh">{t('stock.runningLow')}</p>
                 <div className="grp mb-3">
-                  {lowItems.filter((i) => !isPendingDelete(i.id)).map((item) => <StockRow key={item.id} item={item} />)}
+                  {lowItems.map((item) => <StockRow key={item.id} item={item} />)}
                 </div>
               </>
             )}
@@ -287,7 +291,7 @@ export default function Stock() {
               <>
                 <p className="sh">{t('stock.wellStocked')}</p>
                 <div className="grp">
-                  {wellItems.filter((i) => !isPendingDelete(i.id)).map((item) => <StockRow key={item.id} item={item} />)}
+                  {wellItems.map((item) => <StockRow key={item.id} item={item} />)}
                 </div>
               </>
             )}
@@ -302,7 +306,7 @@ export default function Stock() {
               {translateCategoryName(group.category.name, t)}
             </p>
             <div className="grp">
-              {group.items.filter((i) => !isPendingDelete(i.id)).map((item) => <StockRow key={item.id} item={item} />)}
+              {group.items.map((item) => <StockRow key={item.id} item={item} />)}
             </div>
           </div>
         ))}

@@ -30,6 +30,10 @@ export function useWebSocket() {
             qc.invalidateQueries({ queryKey: ['items', msg.payload.listId] });
             qc.invalidateQueries({ queryKey: ['lists'] });
             break;
+          case 'STOCK_UPDATED':
+            qc.invalidateQueries({ queryKey: ['stock'] });
+            qc.invalidateQueries({ queryKey: ['searchItems'] });
+            break;
           case 'LIST_UPDATED':
             qc.invalidateQueries({ queryKey: ['lists'] });
             qc.invalidateQueries({ queryKey: ['archivedLists'] });
