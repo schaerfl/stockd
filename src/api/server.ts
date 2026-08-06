@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { router } from './router';
 import { runMigrations } from './db/migrate';
 import { wsHandler, canUpgrade, trackWsConnect, initRedisPubSub } from './routes/ws';
+import { initQuickwit } from './lib/quickwit';
 import { getSessionUser } from './middleware/auth';
 import { getClientIP } from './middleware/ddos';
 import { generateSelfSignedCert } from './lib/selfSigned';
@@ -85,6 +86,10 @@ async function start() {
   // Cross-pod WebSocket bridge. No-op without REDIS_URL and in demo mode
   // (getRedis() returns null in both cases).
   await initRedisPubSub();
+
+  // Optional search index. No-op without QUICKWIT_URL — no connection
+  // attempt, no log line.
+  await initQuickwit();
 
   const tls = loadTLS();
 

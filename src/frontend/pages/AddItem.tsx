@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { IconTile, CategoryGlyph } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
-import { fuzzyFilter, fuzzyScore } from '../lib/fuzzy';
+import { fuzzyFilter, fuzzyScore } from '../../shared/fuzzy';
 
 const CATEGORY_EMOJIS = [
   '🥦', '🍎', '🍖', '🧈', '🥐', '🧊',

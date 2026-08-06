@@ -25,6 +25,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.2.0',
+    date: '2026-08-06',
+    en: [
+      'Search now tolerates typos and accents and orders results by how well they match',
+    ],
+    de: [
+      'Die Suche verzeiht jetzt Tippfehler und Akzente und sortiert Treffer nach Übereinstimmung',
+    ],
+  },
+  {
     version: '1.1.1',
     date: '2026-08-06',
     en: [

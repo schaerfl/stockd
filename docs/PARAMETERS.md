@@ -25,6 +25,7 @@ All variables are read at startup. The server will refuse to start if a required
 | RATE_LIMIT_RPS            | no            | `60`         | Sliding-window rate limit: maximum requests per minute per IP               |
 | RATE_LIMIT_BLOCK_SECS     | no            | `300`        | Duration in seconds an IP is blocked after exceeding the rate limit         |
 | REDIS_URL                 | no            |              | `redis://[:password@]host:6379/db`. Unset = all Redis features off, app behaves exactly as without it |
+| QUICKWIT_URL              | no            |              | `http://host:7280`. Unset = search runs on MySQL with fuzzy ranking. When set, Quickwit supplies candidate names and MySQL supplies the data |
 | LOGIN_MAX_PER_15MIN       | no            | `5`          | Maximum failed login attempts per user per 15-minute window                 |
 | LOGIN_MAX_PER_HOUR        | no            | `10`         | Maximum failed login attempts per user per hour                             |
 | LOGIN_MAX_PER_DAY         | no            | `20`         | Maximum failed login attempts per user per 24 hours                         |

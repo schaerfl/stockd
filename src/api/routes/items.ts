@@ -6,9 +6,25 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { broadcast } from './ws';
 import { upsertStock, subtractStock } from './stock';
 import { redisCachedJson, redisInvalidateQueryCache } from '../lib/redis';
+import { quickwitSearchNames, quickwitIndexItems } from '../lib/quickwit';
+import { fuzzyScore } from '../../shared/fuzzy';
 
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
 const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
+
+// Fire-and-forget: the response must never wait on (or fail because of) the
+// optional search index. Only values already in scope are indexed — no extra
+// queries just to fill the document.
+function indexInQuickwit(householdId: string, name: string, description = ''): void {
+  const trimmed = name.trim();
+  void quickwitIndexItems([{
+    doc_id: `${householdId}:${trimmed.toLowerCase()}`,
+    household_id: householdId,
+    name: trimmed,
+    description,
+    category_name: '',
+  }]);
+}
 
 export async function handleGetItems(req: Request, user: SessionUser, listId: string): Promise<Response> {
   if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
@@ -77,6 +93,7 @@ export async function handleAddItem(req: Request, user: SessionUser, listId: str
   );
 
   const item = { id, list_id: listId, name: data.name, quantity: data.quantity, unit: data.unit, is_checked: false };
+  indexInQuickwit(user.household_id, data.name);
   broadcast(user.household_id, { type: 'ITEM_ADDED', payload: item });
   await redisInvalidateQueryCache(user.household_id);
   return Response.json(item, { status: 201 });
@@ -167,6 +184,8 @@ export async function checkOffItem(user: SessionUser, listId: string, item: RowD
   // Add to household stock
   await upsertStock(user.household_id!, item.name, Number(item.quantity), item.unit, item.category_id);
 
+  indexInQuickwit(user.household_id!, item.name);
+
   broadcast(user.household_id!, {
     type: 'ITEM_TOGGLED', payload: { itemId: item.id, listId, is_checked: true, checked_by: user.username },
   });
@@ -207,21 +226,23 @@ export async function handleGetHistory(req: Request, user: SessionUser): Promise
   const url = new URL(req.url);
   const q = url.searchParams.get('q') || '';
 
-  return redisCachedJson(`cache:${user.household_id}:history:${encodeURIComponent(q)}`, async () => {
-    let sql = 'SELECT ih.*, c.name as category_name, c.emoji as category_emoji FROM item_history ih LEFT JOIN categories c ON c.id = ih.category_id WHERE ih.household_id = ?';
-    const params: any[] = [user.household_id];
+  return Response.json(
+    await (async () => {
+      let sql = 'SELECT ih.*, c.name as category_name, c.emoji as category_emoji FROM item_history ih LEFT JOIN categories c ON c.id = ih.category_id WHERE ih.household_id = ?';
+      const params: any[] = [user.household_id];
 
-    if (q) { sql += ' AND ih.name LIKE ?'; params.push(`%${q}%`); }
-    sql += ' ORDER BY ih.bought_count DESC, ih.last_bought_at DESC LIMIT 20';
+      if (q) { sql += ' AND ih.name LIKE ?'; params.push(`%${q}%`); }
+      sql += ' ORDER BY ih.bought_count DESC, ih.last_bought_at DESC LIMIT 20';
 
-    const [rows] = await query(sql, params);
+      const [rows] = await query(sql, params);
 
-    return rows.map((r) => ({
-      id: r.id, name: r.name, category_id: r.category_id, category_name: r.category_name,
-      category_emoji: r.category_emoji, quantity: Number(r.quantity), unit: r.unit,
-      bought_count: r.bought_count, last_bought_at: r.last_bought_at,
-    }));
-  });
+      return rows.map((r) => ({
+        id: r.id, name: r.name, category_id: r.category_id, category_name: r.category_name,
+        category_emoji: r.category_emoji, quantity: Number(r.quantity), unit: r.unit,
+        bought_count: r.bought_count, last_bought_at: r.last_bought_at,
+      }));
+    })()
+  );
 }
 
 export async function handleSearchItems(req: Request, user: SessionUser): Promise<Response> {
@@ -231,12 +252,65 @@ export async function handleSearchItems(req: Request, user: SessionUser): Promis
   const q = url.searchParams.get('q') || '';
   const categoryId = url.searchParams.get('category_id') || '';
 
-  return redisCachedJson(`cache:${user.household_id}:search:${encodeURIComponent(q)}:${categoryId}`, async () => {
-    return searchItems(user.household_id!, q, categoryId);
-  });
+  // Search must reflect writes immediately, so it bypasses the Redis query
+  // cache on purpose (categories and stores still use it).
+  return Response.json(await searchItems(user.household_id!, q, categoryId));
 }
 
 async function searchItems(householdId: string, q: string, categoryId: string): Promise<unknown> {
+  const query = q.trim();
+
+  // Empty query = full catalog for the client; keep the historical shape,
+  // bounds and ordering untouched.
+  if (!query) return hydrate(householdId, categoryId, null, 200, 50);
+
+  // Quickwit narrows the candidate set to plausible names; MySQL still
+  // hydrates every field and fuzzyScore decides the final order, so both
+  // backends produce the same response. A null (Quickwit off/failing) or
+  // empty (no candidates) result both mean "hydrate everything".
+  const candidateNames = await quickwitSearchNames(householdId, query);
+  const nameFilter = candidateNames && candidateNames.length > 0 ? candidateNames : null;
+  const entries = await hydrate(householdId, categoryId, nameFilter, 2000, 2000);
+
+  const scored = entries
+    .map((entry, index) => ({
+      entry,
+      index,
+      score: Math.max(
+        fuzzyScore(query, entry.name),
+        entry.description ? fuzzyScore(query, entry.description) * 0.6 : 0
+      ),
+    }))
+    .filter((s) => s.score > 0);
+  // Stable ranking: equal scores keep the hydration order.
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.slice(0, 50).map((s) => s.entry);
+}
+
+/**
+ * Gather every candidate (list rows + history-only rows) and group them by
+ * normalized name. `nameFilter` restricts both queries to the given names
+ * (compared case-insensitively); null applies no name restriction. All
+ * filtering is name-based only — ranking happens in searchItems via
+ * fuzzyScore, never here.
+ */
+async function hydrate(
+  householdId: string,
+  categoryId: string,
+  nameFilter: string[] | null,
+  itemsLimitRaw: number,
+  historyLimitRaw: number
+): Promise<{
+  history_id: string | null; name: string; description: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null;
+  quantity: number; unit: string | null; store_id: string | null; price: number;
+  lists: { item_id: string; list_id: string; list_name: string; list_emoji: string; is_checked: boolean; quantity: number; unit: string | null }[];
+}[]> {
+  // mysql2 cannot bind LIMIT as a placeholder, so the bounds are interpolated.
+  // Both callers pass literals today; clamping to a positive integer here means
+  // that stays safe even if a future caller derives one from a request.
+  const itemsLimit = Math.max(1, Math.trunc(itemsLimitRaw) || 1);
+  const historyLimit = Math.max(1, Math.trunc(historyLimitRaw) || 1);
+
   let sql = `SELECT i.id, i.name, i.quantity, i.unit, i.is_checked, i.list_id,
                     l.name as list_name, l.emoji as list_emoji,
                     c.name as category_name, c.emoji as category_emoji, c.id as category_id
@@ -246,9 +320,12 @@ async function searchItems(householdId: string, q: string, categoryId: string): 
              WHERE l.household_id = ? AND l.is_archived = 0`;
   const params: any[] = [householdId];
 
-  if (q) { sql += ' AND i.name LIKE ?'; params.push(`%${q}%`); }
+  if (nameFilter && nameFilter.length > 0) {
+    sql += ` AND LOWER(TRIM(i.name)) IN (${nameFilter.map(() => '?').join(',')})`;
+    params.push(...nameFilter.map((n) => n.toLowerCase().trim()));
+  }
   if (categoryId) { sql += ' AND i.category_id = ?'; params.push(categoryId); }
-  sql += ' ORDER BY i.name, i.created_at DESC LIMIT 200';
+  sql += ` ORDER BY i.name, i.created_at DESC LIMIT ${itemsLimit}`;
 
   const [rows] = await query(sql, params);
 
@@ -306,9 +383,12 @@ async function searchItems(householdId: string, q: string, categoryId: string): 
     historySql += ` AND LOWER(TRIM(ih.name)) NOT IN (${existingKeys.map(() => '?').join(',')})`;
     historyParams.push(...existingKeys);
   }
-  if (q) { historySql += ' AND ih.name LIKE ?'; historyParams.push(`%${q}%`); }
+  if (nameFilter && nameFilter.length > 0) {
+    historySql += ` AND LOWER(TRIM(ih.name)) IN (${nameFilter.map(() => '?').join(',')})`;
+    historyParams.push(...nameFilter.map((n) => n.toLowerCase().trim()));
+  }
   if (categoryId) { historySql += ' AND ih.category_id = ?'; historyParams.push(categoryId); }
-  historySql += ' ORDER BY ih.bought_count DESC LIMIT 50';
+  historySql += ` ORDER BY ih.bought_count DESC LIMIT ${historyLimit}`;
 
   const [historyRows] = await query(historySql, historyParams);
 
@@ -342,6 +422,7 @@ export async function handleCreateHistoryItem(req: Request, user: SessionUser): 
     [id, user.household_id, user.id, data.name.trim(), data.description ?? null, data.category_id ?? null, data.quantity, data.unit ?? null, data.store_id ?? null, data.price]
   );
 
+  indexInQuickwit(user.household_id, data.name, data.description ?? '');
   await redisInvalidateQueryCache(user.household_id);
   return Response.json({ id, name: data.name, category_id: data.category_id ?? null }, { status: 201 });
 }
@@ -371,6 +452,12 @@ export async function handleUpdateHistoryItem(req: Request, user: SessionUser, i
 
   values.push(itemId);
   await exec(`UPDATE item_history SET ${updates.join(', ')} WHERE id = ?`, values);
+
+  indexInQuickwit(
+    user.household_id,
+    data.name ?? rows[0].name,
+    data.description ?? rows[0].description ?? ''
+  );
 
   await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true });
