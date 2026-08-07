@@ -70,7 +70,7 @@ spec:
 
     parameters {
         string(name: 'IMAGE_TAG', defaultValue: '', description: 'Leave empty to auto-increment: the highest numeric tag in ghcr.io is looked up and 1 is added. Set a value only to force a specific tag. :latest is always published as well.')
-        string(name: 'TARGET_PLATFORM', defaultValue: 'linux/arm64,linux/amd64', description: 'Platform to build for. The app runs on arm64 while the agent is amd64, so this is a cross build.')
+        string(name: 'TARGET_PLATFORM', defaultValue: 'linux/arm64,linux/amd64', description: 'Platforms to build for. Multi-arch, so one image runs on arm64 and amd64 hosts. amd64 builds natively on the agent; arm64 is a qemu cross build.')
     }
 
     environment {

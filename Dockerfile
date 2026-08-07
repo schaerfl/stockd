@@ -1,3 +1,5 @@
+LABEL org.opencontainers.image.source https://github.com/schaerfl/stockd
+
 # Stage 1: Build
 FROM oven/bun:1-alpine AS builder
 WORKDIR /app
