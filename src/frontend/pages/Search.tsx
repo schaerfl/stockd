@@ -786,7 +786,7 @@ export default function SearchPage() {
 
             {/* Category filter chips — a horizontal strip, per the mockup */}
             {categories.length > 0 && (
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-6 px-6 mb-1">
+              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-3.5 px-3.5 mb-1">
                 {categories.map((cat) => {
                   const tone = resolveTone(cat.emoji, cat.name);
                   return (
@@ -810,7 +810,7 @@ export default function SearchPage() {
                   {filteredAll.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => {
                     const onLists = item.lists?.length ?? 0;
                     return (
-                      <div key={item.name} className="scell" onClick={() => openEditModal(item)}>
+                      <div key={item.name} className={`scell${item.history_id ? '' : ' cursor-default'}`} onClick={item.history_id ? () => openEditModal(item) : undefined}>
                         <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
                         <div className="itm-nm">{item.name}</div>
                         <div className={`itm-st ${onLists > 0 ? 'on' : ''}`}>

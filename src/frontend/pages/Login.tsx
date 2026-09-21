@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router';
+import { useNavigate, useSearchParams, Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
@@ -12,6 +12,10 @@ export default function Login() {
   const [error, setError] = useState('');
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const invite = searchParams.get('invite');
+  // The regex keeps the param from becoming an open redirect target.
+  const inviteTarget = invite && /^[A-Za-z0-9_-]+$/.test(invite) ? `/invite/${invite}` : '/';
   const qc = useQueryClient();
   const { t } = useI18n();
 
@@ -21,13 +25,13 @@ export default function Login() {
     try {
       const result = await login.mutateAsync({ email, password });
       if (result.requires2fa) {
-        navigate('/2fa', { state: { tempToken: result.tempToken }, replace: true });
+        navigate('/2fa', { state: { tempToken: result.tempToken, inviteTarget }, replace: true });
         return;
       }
       // Fire-and-forget: navigate immediately, let the auth refetch settle in
       // the background instead of blocking the transition on it.
       void qc.invalidateQueries({ queryKey: ['auth'] });
-      navigate('/');
+      navigate(inviteTarget);
     } catch (err: any) {
       setError(err.error || 'Login failed');
     }
@@ -82,7 +86,7 @@ export default function Login() {
         </Link>
 
         <p className="text-center text-muted text-[13px] mt-6">
-          {t('login.noAccount')} <Link to="/register" className="text-forest-500 font-semibold">{t('login.signUp')}</Link>
+          {t('login.noAccount')} <Link to={inviteTarget !== '/' ? `/register?invite=${invite}` : '/register'} className="text-forest-500 font-semibold">{t('login.signUp')}</Link>
         </p>
       </div>
     </div>

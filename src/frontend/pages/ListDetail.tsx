@@ -41,7 +41,7 @@ export default function ListDetail() {
     localStorage.getItem('listGrouping') === 'store' ? 'store' : 'category'
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const prevAllChecked = useRef(false);
+  const prevAllChecked = useRef<boolean | null>(null);
 
   const { data: household } = useQuery({ queryKey: ['household'], queryFn: api.getHousehold });
   const { data: lists = [], isLoading: listsLoading } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
@@ -167,11 +167,14 @@ export default function ListDetail() {
   const listMode = household?.list_mode ?? 'rotating';
 
   useEffect(() => {
-    if (allChecked && !prevAllChecked.current) {
+    if (isLoading) return;
+    // null until the items have loaded once: a list that is already complete
+    // when opened must not greet the user with "All done!".
+    if (allChecked && prevAllChecked.current === false) {
       setShowCompletionPopup(true);
     }
     prevAllChecked.current = allChecked;
-  }, [allChecked]);
+  }, [allChecked, isLoading]);
 
   const changeGrouping = (mode: 'category' | 'store') => {
     setGrouping(mode);
@@ -218,7 +221,7 @@ export default function ListDetail() {
           {(() => {
             const stock = stockByName.get(item.name.toLowerCase());
             return stock && stock.quantity > 0 ? (
-              <div className="s text-amber-600">
+              <div className="s text-amber-700">
                 {t('stock.inStock', { qty: String(stock.quantity) })}{stock.unit ? ` ${stock.unit}` : ''}
               </div>
             ) : null;

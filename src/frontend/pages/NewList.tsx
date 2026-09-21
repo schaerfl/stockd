@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, X, FileText, Check, ChevronRight, Store } from 'lucide-react';
+import { Plus, X, FileText, ChevronRight, Store } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
@@ -26,7 +26,6 @@ export default function NewList() {
   const [storeError, setStoreError] = useState('');
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
 
-  const { data: household } = useQuery({ queryKey: ['household'], queryFn: api.getHousehold });
   const { data: stores = [] } = useQuery({ queryKey: ['stores'], queryFn: api.getStores });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: api.getTemplates });
 
@@ -109,24 +108,6 @@ export default function NewList() {
           </div>
         </div>
 
-        {/* Members */}
-        {household?.members && household.members.length > 1 && (
-          <>
-            <p className="sh">{t('newList.shareWith')}</p>
-            <div className="grp mb-4">
-              {household.members.map((m) => (
-                <div key={m.id} className="row">
-                  <div className="ic" style={{ background: 'var(--color-tint)', color: '#fff' }}>
-                    {m.username.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="nm"><div className="t">{m.username}</div></div>
-                  <Check size={16} className="text-forest-500" strokeWidth={2.4} />
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-
         {/* Stores */}
         <p className="sh">{t('newList.storesLabel')}</p>
         <div className="flex gap-2 flex-wrap mb-4">
@@ -182,32 +163,28 @@ export default function NewList() {
         </button>
 
         {/* Start from */}
-        {(templates.length > 0 || true) && (
-          <>
-            <p className="sh mt-6">{t('newList.orFromTemplate')}</p>
-            <div className="grp">
-              {templates.map((tpl) => (
-                <div key={tpl.id} onClick={() => fromTemplateMutation.mutate(tpl.id)} className="row">
-                  <IconTile emoji={tpl.emoji} name={tpl.name} size={40} />
-                  <div className="nm">
-                    <div className="t">{tpl.name}</div>
-                    <div className="s">{t('templates.itemCount', { count: String(tpl.item_count) })}</div>
-                  </div>
-                  <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
-                </div>
-              ))}
-              <div className="row" onClick={() => navigate('/templates')}>
-                <div className="ic">
-                  <FileText size={15} className="text-forest-500" strokeWidth={1.7} />
-                </div>
-                <div className="nm">
-                  <div className="t">{t('newList.manageTemplates')}</div>
-                </div>
-                <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
+        <p className="sh mt-6">{t('newList.orFromTemplate')}</p>
+        <div className="grp">
+          {templates.map((tpl) => (
+            <div key={tpl.id} onClick={() => fromTemplateMutation.mutate(tpl.id)} className="row">
+              <IconTile emoji={tpl.emoji} name={tpl.name} size={40} />
+              <div className="nm">
+                <div className="t">{tpl.name}</div>
+                <div className="s">{t('templates.itemCount', { count: String(tpl.item_count) })}</div>
               </div>
+              <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
             </div>
-          </>
-        )}
+          ))}
+          <div className="row" onClick={() => navigate('/templates')}>
+            <div className="ic">
+              <FileText size={15} className="text-forest-500" strokeWidth={1.7} />
+            </div>
+            <div className="nm">
+              <div className="t">{t('newList.manageTemplates')}</div>
+            </div>
+            <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
+          </div>
+        </div>
       </div>
     </div>
   );

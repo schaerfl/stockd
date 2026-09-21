@@ -161,7 +161,7 @@ export default function Family() {
               <Avatar name={m.username} size={30} />
               <div className="nm">
                 {/* Role lives in the badge on the right — no second copy here. */}
-                <div className="t">{m.username}{m.id === user?.id ? ` ${t('family.you')}` : ''}</div>
+                <div className="t">{m.username}{m.id === user?.id ? t('family.you') : ''}</div>
               </div>
               <span className={`role-badge ${m.role === 'admin' ? '' : 'muted'}`}>
                 {m.role === 'admin' ? t('family.adminBadge') : t('family.member')}

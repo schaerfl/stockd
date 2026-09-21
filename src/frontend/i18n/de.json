@@ -1,9 +1,6 @@
 {
   "home.title": "Stockd",
   "home.household": "{{name}}s Haushalt",
-  "home.pendingChanges": "{{count}} ausstehende {{type}} warten auf Synchronisierung",
-  "home.pendingChange": "Änderung",
-  "home.pendingChanges.plural": "Änderungen",
   "home.pullPulling": "Zum Aktualisieren ziehen",
   "home.pullReady": "Loslassen zum Aktualisieren",
   "home.pullLoading": "Wird aktualisiert...",
@@ -273,7 +270,6 @@
   "newList.nameLabel": "Name",
   "newList.namePlaceholder": "z.B. Wocheneinkauf",
   "newList.iconLabel": "Symbol",
-  "newList.shareWith": "Teilen mit",
   "newList.storesLabel": "Geschäfte",
   "newList.newStore": "Neu",
   "newList.storeName": "Geschäftsname",

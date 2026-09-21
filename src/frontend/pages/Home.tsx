@@ -14,7 +14,6 @@ import { useUndo } from '../components/UndoToast';
 import { IconTile, CategoryGlyph } from '../lib/icons';
 import ProgressRing from '../components/ProgressRing';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
-import { useOfflineQueue } from '../hooks/useOfflineQueue';
 
 const LOW_THRESHOLD = 1;
 
@@ -36,14 +35,13 @@ export default function Home() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { deleteWithUndo, isPendingDelete } = useUndo();
   const { data: lists = [], isLoading } = useQuery({ queryKey: ['lists'], queryFn: api.getLists });
   const { data: history = [] } = useQuery({ queryKey: ['history'], queryFn: () => api.getHistory() });
   const { data: archivedLists = [] } = useQuery({ queryKey: ['archivedLists'], queryFn: api.getArchivedLists });
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: api.getTemplates });
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { pendingCount } = useOfflineQueue();
   const [showArchived, setShowArchived] = useState(false);
   const [quickAddItem, setQuickAddItem] = useState<(typeof history)[number] | null>(null);
 
@@ -114,7 +112,7 @@ export default function Home() {
     },
   });
 
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const today = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' });
 
   // Hero + stat tile figures, derived from what the page already loads.
   const { data: stock = [] } = useQuery({ queryKey: ['stock'], queryFn: api.getStock });
@@ -173,13 +171,6 @@ export default function Home() {
         <StatTile tone="dairy"  icon={Users}         value={peopleCount}      label={t('home.statShared')}    onClick={() => navigate('/family')} />
         <StatTile tone="pantry" icon={FileText}      value={templates.length} label={t('home.statTemplates')} onClick={() => navigate('/templates')} />
       </div>
-
-      {/* Offline queue badge */}
-      {pendingCount > 0 && (
-        <div className="mx-3.5 mt-2 px-3.5 py-2 bg-amber-50 border border-amber-200 rounded-xl text-amber-700 text-xs font-medium">
-          {t('home.pendingChanges', { count: pendingCount, type: pendingCount === 1 ? t('home.pendingChange') : t('home.pendingChanges.plural') })}
-        </div>
-      )}
 
       {/* Pull to refresh indicator */}
       {pullDistance > 0 && (
@@ -259,7 +250,7 @@ export default function Home() {
         {templates.length > 0 && (
           <>
             <p className="sh">{t('home.templates')}</p>
-            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-6 px-6">
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-3.5 px-3.5">
               {templates.map((tpl) => (
                 <button key={tpl.id} onClick={() => navigate(`/templates/${tpl.id}`)} className="chip flex-shrink-0">
                   <CategoryGlyph emoji={tpl.emoji} name={tpl.name} size={14} />
@@ -324,7 +315,7 @@ export default function Home() {
                         <div className="s">
                           {list.checked_items}/{list.total_items}
                           {list.archived_at && new Date(list.archived_at).getFullYear() > 2000
-                            ? ` · ${new Date(list.archived_at).toLocaleDateString()}`
+                            ? ` · ${new Date(list.archived_at).toLocaleDateString(locale)}`
                             : ''}
                         </div>
                       </div>

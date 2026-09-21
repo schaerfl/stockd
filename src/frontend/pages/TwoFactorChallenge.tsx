@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import { api } from '../lib/api';
 import { useQueryClient } from '@tanstack/react-query';
@@ -13,11 +13,14 @@ export default function TwoFactorChallenge() {
   const location = useLocation();
   const qc = useQueryClient();
   const tempToken = (location.state as { tempToken?: string })?.tempToken ?? '';
+  const inviteTarget = (location.state as { inviteTarget?: string })?.inviteTarget ?? '/';
 
-  if (!tempToken) {
-    navigate('/login', { replace: true });
-    return null;
-  }
+  // Redirecting during render is a side effect — do it in an effect.
+  useEffect(() => {
+    if (!tempToken) navigate('/login', { replace: true });
+  }, [tempToken, navigate]);
+
+  if (!tempToken) return null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -26,7 +29,7 @@ export default function TwoFactorChallenge() {
     try {
       await api.verify2fa({ tempToken, code });
       await qc.invalidateQueries({ queryKey: ['auth'] });
-      navigate('/', { replace: true });
+      navigate(inviteTarget, { replace: true });
     } catch (err: any) {
       setError(err.error || 'Invalid code');
     } finally {

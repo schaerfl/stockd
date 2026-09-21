@@ -1,9 +1,6 @@
 {
   "home.title": "Stockd",
   "home.household": "{{name}}'s household",
-  "home.pendingChanges": "{{count}} pending {{type}} waiting to sync",
-  "home.pendingChange": "change",
-  "home.pendingChanges.plural": "changes",
   "home.pullPulling": "Pull to refresh",
   "home.pullReady": "Release to refresh",
   "home.pullLoading": "Refreshing...",
@@ -273,7 +270,6 @@
   "newList.nameLabel": "Name",
   "newList.namePlaceholder": "e.g. Weekly Shop",
   "newList.iconLabel": "Icon",
-  "newList.shareWith": "Share with",
   "newList.storesLabel": "Stores",
   "newList.newStore": "New",
   "newList.storeName": "Store name",

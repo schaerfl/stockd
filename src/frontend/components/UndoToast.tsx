@@ -57,7 +57,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }): React
       {children}
       {pending && (
         <div
-          className="fixed left-1/2 -translate-x-1/2 z-50 modal-backdrop"
+          className="fixed left-1/2 -translate-x-1/2 z-40 modal-backdrop"
           style={{ bottom: 'calc(env(safe-area-inset-bottom) + 5rem)' }}>
           {/* label/warm-50 are an inverted pair in both themes, so the pill
               stays legible in dark mode where --color-label is near-white. */}

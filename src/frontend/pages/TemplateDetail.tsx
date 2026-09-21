@@ -30,6 +30,9 @@ export default function TemplateDetail() {
   const [localItems, setLocalItems] = useState<LocalItem[] | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localItemsRef = useRef<LocalItem[] | null>(null);
+  // True while local edits haven't been saved yet — server refetches must not
+  // clobber them.
+  const dirtyRef = useRef(false);
 
   const { data: templates = [] } = useQuery({ queryKey: ['templates'], queryFn: api.getTemplates });
   const template = templates.find((t) => t.id === id);
@@ -41,22 +44,33 @@ export default function TemplateDetail() {
 
   // Sync server data into local state on first load / after refetch (only if no pending local edits)
   useEffect(() => {
-    if (template && localItems === null) {
-      setLocalItems(template.items.map((i) => ({
+    if (template && (localItems === null || !dirtyRef.current)) {
+      const mapped = template.items.map((i) => ({
         name: i.name, quantity: i.quantity, unit: i.unit ?? undefined,
         category_id: i.category_id ?? undefined, category_name: i.category_name ?? undefined, category_emoji: i.category_emoji ?? undefined,
-      })));
+      }));
+      // Skip no-op updates — the effect deps include localItems, so an
+      // unconditional setState would loop forever.
+      if (JSON.stringify(mapped) !== JSON.stringify(localItems)) {
+        setLocalItems(mapped);
+      }
     }
   }, [template, localItems]);
 
   const saveMutation = useMutation({
     mutationFn: (items: LocalItem[]) =>
       api.updateTemplate(id!, { items: items.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, category_id: i.category_id })) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['templates'] }),
+    onSuccess: (_res, savedItems) => {
+      qc.invalidateQueries({ queryKey: ['templates'] });
+      // Only clean if nothing was edited while this save was in flight;
+      // otherwise the refetch would overwrite the newer local edits.
+      if (localItemsRef.current === savedItems) dirtyRef.current = false;
+    },
   });
 
   // Debounced save: saves 500ms after the last change
   const scheduleSave = useCallback((items: LocalItem[]) => {
+    dirtyRef.current = true;
     localItemsRef.current = items;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
@@ -66,6 +80,7 @@ export default function TemplateDetail() {
 
   // Save immediately (for add/remove)
   function saveNow(items: LocalItem[]) {
+    dirtyRef.current = true;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     localItemsRef.current = items;
     saveMutation.mutate(items);

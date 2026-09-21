@@ -25,6 +25,28 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.5.0',
+    date: '2026-09-21',
+    en: [
+      'Deleting your account now works even if you have scanned receipts',
+      'Invite links now take you straight into the household after signing up or signing in',
+      'The "All done!" message no longer pops up when you simply open a list that is already complete',
+      'Changes to stock, templates, categories, stores and household settings now show up on other devices right away',
+      'Two-factor sign-in is now protected against code guessing',
+      'Dates on the home screen follow the app language',
+      'Removed the "Share with" section when creating a list — lists are always shared with the whole household',
+    ],
+    de: [
+      'Das Löschen deines Kontos klappt jetzt auch, wenn du Kassenbons gescannt hast',
+      'Einladungslinks bringen dich nach Registrierung oder Anmeldung jetzt direkt in den Haushalt',
+      'Die Meldung „Alles erledigt!“ erscheint nicht mehr, wenn du eine bereits erledigte Liste nur öffnest',
+      'Änderungen an Vorrat, Vorlagen, Kategorien, Läden und Haushaltseinstellungen erscheinen jetzt sofort auf anderen Geräten',
+      'Die Anmeldung mit Zwei-Faktor-Code ist jetzt gegen das Erraten von Codes geschützt',
+      'Datumsangaben auf der Startseite folgen der App-Sprache',
+      'Der Abschnitt „Teilen mit“ beim Erstellen einer Liste wurde entfernt — Listen gelten immer für den ganzen Haushalt',
+    ],
+  },
+  {
     version: '1.4.0',
     date: '2026-09-21',
     en: [
