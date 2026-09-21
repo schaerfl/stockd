@@ -172,6 +172,7 @@
   "search.lastPrice": "Letzter Preis",
   "search.bought": "Gekauft",
   "search.onListNamed": "Auf {{list}}",
+  "search.removeFromList": "Entfernen",
   "account.title": "Konto",
   "account.preferences": "Einstellungen",
   "account.darkMode": "Dunkelmodus",

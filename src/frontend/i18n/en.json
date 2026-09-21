@@ -172,6 +172,7 @@
   "search.lastPrice": "Last price",
   "search.bought": "Bought",
   "search.onListNamed": "On {{list}}",
+  "search.removeFromList": "Remove",
   "account.title": "Account",
   "account.preferences": "Preferences",
   "account.darkMode": "Dark Mode",

@@ -403,7 +403,7 @@ export default function SearchPage() {
                     onClick={() => deleteItemMutation.mutate({ listId: l.list_id, itemId: l.item_id })}
                     disabled={deleteItemMutation.isPending}
                     className="h-9 px-3 rounded-[12px] text-[13px] font-bold text-[var(--color-label-2)] shrink-0">
-                    {t('family.kick')}
+                    {t('search.removeFromList')}
                   </button>
                 </div>
               ))}
