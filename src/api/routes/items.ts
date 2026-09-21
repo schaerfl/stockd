@@ -1,5 +1,5 @@
 import pool, { withTransaction } from '../db/connection';
-import { parseBody, addItemSchema, updateItemSchema, createCategorySchema, updateCategorySchema, setupCategoriesSchema, createHistoryItemSchema, updateHistoryItemSchema } from '../middleware/validate';
+import { parseBody, addItemSchema, updateItemSchema, reorderSchema, createCategorySchema, updateCategorySchema, setupCategoriesSchema, createHistoryItemSchema, updateHistoryItemSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
@@ -79,9 +79,16 @@ export async function handleAddItem(req: Request, user: SessionUser, listId: str
   const data = sanitiseStrings(parsed.data) as typeof parsed.data;
   const id = crypto.randomUUID();
 
+  // Append below everything already on the list, so a manually reordered
+  // group keeps its order and the new item lands at the bottom of it.
+  const [[{ max_sort }]] = await query(
+    'SELECT COALESCE(MAX(sort_order), -1) AS max_sort FROM items WHERE list_id = ?',
+    [listId]
+  );
+
   await exec(
-    'INSERT INTO items (id, list_id, category_id, added_by, name, quantity, unit, note, store_id, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, listId, data.category_id ?? null, user.id, data.name, data.quantity, data.unit ?? null, data.note ?? null, data.store_id ?? null, data.price]
+    'INSERT INTO items (id, list_id, category_id, added_by, name, quantity, unit, note, store_id, price, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, listId, data.category_id ?? null, user.id, data.name, data.quantity, data.unit ?? null, data.note ?? null, data.store_id ?? null, data.price, Number(max_sort) + 1]
   );
 
   // Record in item_history so it shows up in Items tab even if removed later
@@ -94,7 +101,7 @@ export async function handleAddItem(req: Request, user: SessionUser, listId: str
 
   const item = { id, list_id: listId, name: data.name, quantity: data.quantity, unit: data.unit, is_checked: false };
   indexInQuickwit(user.household_id, data.name);
-  broadcast(user.household_id, { type: 'ITEM_ADDED', payload: item });
+  broadcast(user.household_id, { type: 'ITEM_ADDED', payload: { ...item, listId } });
   await redisInvalidateQueryCache(user.household_id);
   return Response.json(item, { status: 201 });
 }
@@ -157,6 +164,10 @@ export async function handleUpdateItem(req: Request, user: SessionUser, listId: 
       type: 'ITEM_TOGGLED', payload: { itemId, listId, is_checked: false, checked_by: user.username },
     });
   }
+  else if (updates.length > 0) {
+    // Quantity, unit, name… — without this other devices keep the stale row.
+    broadcast(user.household_id, { type: 'ITEM_UPDATED', payload: { itemId, listId } });
+  }
 
   await redisInvalidateQueryCache(user.household_id);
   return Response.json({ ok: true });
@@ -196,6 +207,31 @@ export async function checkOffItem(user: SessionUser, listId: string, item: RowD
   broadcast(user.household_id!, {
     type: 'ITEM_TOGGLED', payload: { itemId: item.id, listId, is_checked: true, checked_by: user.username },
   });
+}
+
+/**
+ * PUT /api/lists/:id/items/order — persist a drag-and-drop reorder. The ids
+ * are one category group in display order; items are sorted by category
+ * first, so per-group positions are enough. Foreign ids are ignored.
+ */
+export async function handleReorderItems(req: Request, user: SessionUser, listId: string): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const [lists] = await query('SELECT id FROM lists WHERE id = ? AND household_id = ?', [listId, user.household_id]);
+  if (lists.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+
+  const parsed = await parseBody(req, reorderSchema);
+  if ('error' in parsed) return parsed.error;
+
+  await withTransaction(async (conn) => {
+    for (const [index, itemId] of parsed.data.ids.entries()) {
+      await conn.execute('UPDATE items SET sort_order = ? WHERE id = ? AND list_id = ?', [index, itemId, listId]);
+    }
+  });
+
+  broadcast(user.household_id, { type: 'ITEM_UPDATED', payload: { listId } });
+  await redisInvalidateQueryCache(user.household_id);
+  return Response.json({ ok: true });
 }
 
 export async function handleDeleteItem(req: Request, user: SessionUser, listId: string, itemId: string): Promise<Response> {

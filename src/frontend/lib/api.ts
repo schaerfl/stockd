@@ -148,6 +148,9 @@ export const api = {
   deleteList: (id: string) =>
     request(`/lists/${id}`, { method: 'DELETE' }),
 
+  reorderLists: (ids: string[]) =>
+    request('/lists/order', { method: 'PUT', body: JSON.stringify({ ids }) }),
+
   // Items
   getItems: (listId: string) =>
     request<Array<{ category: { id: string; name: string; emoji: string }; items: Array<{ id: string; name: string; quantity: number; unit: string | null; is_checked: boolean; note: string | null; store_id: string | null; store_name: string | null; price: number; added_by: string; checked_by: string | null }> }>>(`/lists/${listId}/items`),
@@ -160,6 +163,9 @@ export const api = {
 
   deleteItem: (listId: string, itemId: string) =>
     request(`/lists/${listId}/items/${itemId}`, { method: 'DELETE' }),
+
+  reorderItems: (listId: string, ids: string[]) =>
+    request(`/lists/${listId}/items/order`, { method: 'PUT', body: JSON.stringify({ ids }) }),
 
   // Categories & History
   getCategories: () =>
@@ -178,7 +184,7 @@ export const api = {
     request('/categories/setup', { method: 'POST', body: JSON.stringify({ categories }) }),
 
   getHistory: (q?: string) =>
-    request<Array<{ id: string; name: string; category_emoji: string; bought_count: number }>>(`/households/me/history${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+    request<Array<{ id: string; name: string; category_id: string | null; category_emoji: string; quantity: number; unit: string | null; bought_count: number }>>(`/households/me/history${q ? `?q=${encodeURIComponent(q)}` : ''}`),
 
   createHistoryItem: (data: { name: string; description?: string; category_id?: string; quantity?: number; unit?: string; store_id?: string; price?: number }) =>
     request<{ id: string; name: string; category_id: string | null }>('/items/history', { method: 'POST', body: JSON.stringify(data) }),

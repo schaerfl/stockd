@@ -1,5 +1,5 @@
-import pool from '../db/connection';
-import { parseBody, createListSchema, updateListSchema } from '../middleware/validate';
+import pool, { withTransaction } from '../db/connection';
+import { parseBody, createListSchema, updateListSchema, reorderSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
@@ -17,7 +17,7 @@ export async function handleGetLists(req: Request, user: SessionUser): Promise<R
        (SELECT COUNT(*) FROM items i WHERE i.list_id = l.id AND i.is_checked = 1) as checked_items
      FROM lists l
      WHERE l.household_id = ? AND l.is_archived = 0
-     ORDER BY l.updated_at DESC`,
+     ORDER BY l.sort_order, l.updated_at DESC`,
     [user.household_id]
   );
 
@@ -83,9 +83,16 @@ export async function handleCreateList(req: Request, user: SessionUser): Promise
   const data = sanitiseStrings(parsed.data) as typeof parsed.data;
   const id = crypto.randomUUID();
 
+  // New lists go above every existing one, whether or not the household has
+  // reordered its lists yet.
+  const [[{ min_sort }]] = await query(
+    'SELECT COALESCE(MIN(sort_order), 0) AS min_sort FROM lists WHERE household_id = ?',
+    [user.household_id]
+  );
+
   await exec(
-    'INSERT INTO lists (id, household_id, created_by, name, emoji, store, share_mode) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, user.household_id, user.id, data.name, data.emoji, data.store ?? null, data.share_mode]
+    'INSERT INTO lists (id, household_id, created_by, name, emoji, store, share_mode, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, user.household_id, user.id, data.name, data.emoji, data.store ?? null, data.share_mode, Number(min_sort) - 1]
   );
 
   // Link stores (many-to-many)
@@ -150,6 +157,31 @@ export async function handleUpdateList(req: Request, user: SessionUser, listId: 
 
   broadcast(user.household_id, { type: 'LIST_UPDATED', payload: { id: listId, ...data } });
 
+  return Response.json({ ok: true });
+}
+
+/**
+ * PUT /api/lists/order — persist a drag-and-drop reorder of the active lists.
+ * Ids outside the household are ignored rather than rejected, so a list
+ * deleted by someone else mid-drag doesn't fail the whole reorder.
+ */
+export async function handleReorderLists(req: Request, user: SessionUser): Promise<Response> {
+  if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
+
+  const parsed = await parseBody(req, reorderSchema);
+  if ('error' in parsed) return parsed.error;
+
+  const householdId = user.household_id;
+  await withTransaction(async (conn) => {
+    for (const [index, listId] of parsed.data.ids.entries()) {
+      await conn.execute(
+        'UPDATE lists SET sort_order = ?, updated_at = updated_at WHERE id = ? AND household_id = ?',
+        [index, listId, householdId]
+      );
+    }
+  });
+
+  broadcast(householdId, { type: 'LIST_UPDATED', payload: { reordered: true } });
   return Response.json({ ok: true });
 }
 

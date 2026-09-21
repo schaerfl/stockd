@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Users, Archive, FileText, ChevronRight, AlertTriangle, type LucideIcon } from 'lucide-react';
+import { Plus, Users, Archive, FileText, ChevronRight, AlertTriangle, X, type LucideIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
 import TabBar from '../components/TabBar';
+import Fab from '../components/Fab';
 import Avatar from '../components/Avatar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import Reorderable from '../components/Reorderable';
 import { useUndo } from '../components/UndoToast';
 import { IconTile, CategoryGlyph } from '../lib/icons';
 import ProgressRing from '../components/ProgressRing';
@@ -43,6 +45,7 @@ export default function Home() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { pendingCount } = useOfflineQueue();
   const [showArchived, setShowArchived] = useState(false);
+  const [quickAddItem, setQuickAddItem] = useState<(typeof history)[number] | null>(null);
 
   const deleteListMutation = useMutation({
     mutationFn: (listId: string) => api.deleteList(listId),
@@ -58,6 +61,41 @@ export default function Home() {
       if (context?.previous) qc.setQueryData(['lists'], context.previous);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['lists'] }),
+  });
+
+  // Optimistic: the drop already shows the new order, so only roll back on error.
+  const reorderListsMutation = useMutation({
+    mutationFn: (ids: string[]) => api.reorderLists(ids),
+    onMutate: async (ids) => {
+      await qc.cancelQueries({ queryKey: ['lists'] });
+      const previous = qc.getQueryData<typeof lists>(['lists']);
+      qc.setQueryData(['lists'], (old: typeof lists | undefined) => {
+        if (!old) return old;
+        const byId = new Map(old.map((l) => [l.id, l]));
+        const moved = ids.map((listId) => byId.get(listId)).filter((l) => l !== undefined);
+        return [...moved, ...old.filter((l) => !ids.includes(l.id))];
+      });
+      return { previous };
+    },
+    onError: (_err, _ids, context) => {
+      if (context?.previous) qc.setQueryData(['lists'], context.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['lists'] }),
+  });
+
+  const quickAddMutation = useMutation({
+    mutationFn: ({ listId, item }: { listId: string; item: (typeof history)[number] }) =>
+      api.addItem(listId, {
+        name: item.name,
+        quantity: item.quantity || 1,
+        unit: item.unit ?? undefined,
+        category_id: item.category_id ?? undefined,
+      }),
+    onSuccess: (_res, { listId }) => {
+      setQuickAddItem(null);
+      qc.invalidateQueries({ queryKey: ['lists'] });
+      qc.invalidateQueries({ queryKey: ['items', listId] });
+    },
   });
 
   const unarchiveMutation = useMutation({
@@ -157,14 +195,18 @@ export default function Home() {
         {isLoading && <div className="text-center text-muted py-8 text-sm">{t('home.loading')}</div>}
 
         {lists.length > 0 && (
-          <div className="grp">
-            {lists.filter((l) => !isPendingDelete(l.id)).map((list) => {
+          <Reorderable
+            className="grp"
+            items={lists.filter((l) => !isPendingDelete(l.id))}
+            getId={(l) => l.id}
+            onReorder={(ids) => reorderListsMutation.mutate(ids)}>
+            {(list) => {
               const left = list.total_items - list.checked_items;
               const subtitle = list.stores && list.stores.length > 0
                 ? `${list.stores.map((s) => s.name).join(', ')} · ${list.checked_items}/${list.total_items}`
-                : t('home.members', { count: list.members.length });
+                : list.members.length === 1 ? t('home.member') : t('home.members', { count: list.members.length });
               return (
-                <SwipeToDelete key={list.id} onDelete={() => deleteWithUndo({ id: list.id, message: t('undo.listDeleted', { name: list.name }), onCommit: () => deleteListMutation.mutate(list.id) })}>
+                <SwipeToDelete onDelete={() => deleteWithUndo({ id: list.id, message: t('undo.listDeleted', { name: list.name }), onCommit: () => deleteListMutation.mutate(list.id) })}>
                   <div onClick={() => navigate(`/lists/${list.id}`)} className="row">
                     <IconTile emoji={list.emoji} name={list.name} size={40} />
                     <div className="nm">
@@ -194,8 +236,8 @@ export default function Home() {
                   </div>
                 </SwipeToDelete>
               );
-            })}
-          </div>
+            }}
+          </Reorderable>
         )}
 
         {!isLoading && lists.length === 0 && (
@@ -254,10 +296,11 @@ export default function Home() {
             <p className="sh">{t('home.quickAdd')}</p>
             <div className="flex flex-wrap gap-2">
               {history.slice(0, 6).map((item) => (
-                <span key={item.id} className="chip">
+                <button key={item.id} className="chip" disabled={lists.length === 0}
+                  onClick={() => setQuickAddItem(item)}>
                   <CategoryGlyph emoji={item.category_emoji} size={14} />
                   <span>{item.name}</span>
-                </span>
+                </button>
               ))}
             </div>
           </>
@@ -295,12 +338,39 @@ export default function Home() {
         )}
       </div>
 
+      {/* Quick add: pick the list a frequently bought item goes on */}
+      {quickAddItem && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop"
+          onClick={() => setQuickAddItem(null)}>
+          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet"
+            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="text-lg font-semibold text-forest-500">
+                {t('home.quickAddTo', { name: quickAddItem.name })}
+              </h3>
+              <button onClick={() => setQuickAddItem(null)} aria-label={t('common.cancel')}>
+                <X size={20} className="text-muted" />
+              </button>
+            </div>
+            <p className="text-sm text-muted mb-3">{t('home.quickAddHint')}</p>
+            <div className="grp">
+              {lists.map((list) => (
+                <button key={list.id} className="row w-full text-left"
+                  disabled={quickAddMutation.isPending}
+                  onClick={() => quickAddMutation.mutate({ listId: list.id, item: quickAddItem })}>
+                  <IconTile emoji={list.emoji} name={list.name} size={36} />
+                  <div className="nm"><div className="t">{list.name}</div></div>
+                  <Plus size={16} className="text-forest-500 shrink-0" strokeWidth={2.2} />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* FAB */}
-      <button onClick={() => navigate('/lists/new')}
-        className="fab absolute right-4"
-        style={{ bottom: 'calc(74px + env(safe-area-inset-bottom) + 12px)' }}>
-        <Plus size={20} strokeWidth={2.2} />
-      </button>
+      <Fab onClick={() => navigate('/lists/new')} label={t('fab.newList')} />
 
       <TabBar />
     </div>

@@ -359,7 +359,10 @@ html.dark .grp {
   color: inherit;
 }
 .row:hover { background: color-mix(in srgb, var(--color-fill) 55%, transparent); }
-.row + .row::before {
+/* Rows wrapped one-per-element (SwipeToDelete, Reorderable) are never
+   siblings, so .row + .row can't reach them. */
+.row + .row::before,
+.grp > * + * .row::before {
   content: ""; position: absolute;
   top: 0; left: 58px; right: 0; height: 1px;
   background: var(--color-separator);
@@ -410,6 +413,36 @@ html.dark .grp {
   transition: all .25s cubic-bezier(.2, 1.4, .4, 1);
 }
 .cbx.on svg { opacity: 1; transform: scale(1); }
+/* Long-press reorder (components/Reorderable.tsx). The long-press must not
+   select text or open the iOS callout; inline inputs stay editable. */
+.reorder-row {
+  position: relative;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: opacity .2s ease, filter .2s ease;
+}
+.reorder-row input, .reorder-row textarea { -webkit-user-select: text; user-select: text; }
+/* While dragging: the held card lifts (tint ring, bigger shadow, slight
+   scale from the inline transform) and its siblings fade back, so it's
+   unmistakable what is moving. The group stops clipping so the scaled card
+   and its shadow aren't cut off at the edges. */
+.grp.reorder-active { overflow: visible; }
+.reorder-active > .reorder-row {
+  opacity: .45;
+  filter: grayscale(.6);
+}
+.reorder-active > .reorder-row.reorder-lifted {
+  z-index: 5;
+  opacity: 1;
+  filter: none;
+  border-radius: 18px;
+  background: var(--color-warm-100);
+  box-shadow: 0 0 0 2px var(--color-tint), var(--shadow-lift);
+}
+.reorder-lifted .row::before { display: none; }
+.reorder-active .row:hover { background: transparent; }
+.reorder-active { cursor: grabbing; }
 .row.dn .nm .t { color: var(--color-label-2); text-decoration: line-through; text-decoration-thickness: 1px; }
 
 /* Pill chip */

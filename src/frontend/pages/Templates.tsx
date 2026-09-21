@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { Plus, Play, X, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
+import Fab from '../components/Fab';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
@@ -49,11 +50,6 @@ export default function Templates() {
         title={t('templates.title')}
         sub={t('templates.subtitle')}
         back={{ label: t('templates.back'), onClick: () => navigate('/') }}
-        backActions={
-          <button onClick={() => setShowCreate(true)} className="hbtn">
-            <Plus size={15} strokeWidth={2} />
-          </button>
-        }
       />
 
       <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-32 scroll-container">
@@ -107,12 +103,7 @@ export default function Templates() {
         ))}
       </div>
 
-      {templates.length > 0 && (
-        <button onClick={() => setShowCreate(true)} className="fab absolute right-4"
-          style={{ bottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
-          <Plus size={20} strokeWidth={2.2} />
-        </button>
-      )}
+      <Fab onClick={() => setShowCreate(true)} label={t('fab.newTemplate')} aboveTabBar={false} />
 
       {/* Create modal */}
       {showCreate && (

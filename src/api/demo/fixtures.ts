@@ -19,7 +19,7 @@ export const demoCategories = [
 const cat = (i: number) => demoCategories[i - 1];
 
 export const demoMembers = [
-  { id: U(31), username: 'Demo', role: 'owner', avatar_url: null },
+  { id: U(31), username: 'Demo', role: 'admin', avatar_url: null },
   { id: U(32), username: 'Marie', role: 'admin', avatar_url: null },
   { id: U(33), username: 'Jonas', role: 'member', avatar_url: null },
   { id: U(34), username: 'Anna', role: 'member', avatar_url: null },

@@ -5,8 +5,10 @@ import { Plus, Check, Trash2, Pencil, Archive, RotateCcw, Receipt, FileText, Cam
 import { api } from '../lib/api';
 import Avatar from '../components/Avatar';
 import SwipeToDelete from '../components/SwipeToDelete';
+import Reorderable from '../components/Reorderable';
 import { useUndo } from '../components/UndoToast';
 import TabBar from '../components/TabBar';
+import Fab from '../components/Fab';
 import PageHeader from '../components/PageHeader';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { useI18n } from '../i18n/I18nContext';
@@ -78,6 +80,28 @@ export default function ListDetail() {
       qc.invalidateQueries({ queryKey: ['items', id] });
       qc.invalidateQueries({ queryKey: ['lists'] });
     },
+  });
+
+  // Reorders one category group. Optimistic, rolled back on error.
+  const reorderMutation = useMutation({
+    mutationFn: (ids: string[]) => api.reorderItems(id!, ids),
+    onMutate: async (ids) => {
+      await qc.cancelQueries({ queryKey: ['items', id] });
+      const previous = qc.getQueryData<typeof groups>(['items', id]);
+      qc.setQueryData(['items', id], (old: typeof groups | undefined) =>
+        old?.map((g) => {
+          if (!g.items.some((i) => ids.includes(i.id))) return g;
+          const byId = new Map(g.items.map((i) => [i.id, i]));
+          const moved = ids.map((itemId) => byId.get(itemId)).filter((i) => i !== undefined);
+          return { ...g, items: [...moved, ...g.items.filter((i) => !ids.includes(i.id))] };
+        })
+      );
+      return { previous };
+    },
+    onError: (_err, _ids, context) => {
+      if (context?.previous) qc.setQueryData(['items', id], context.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['items', id] }),
   });
 
   const updateQtyMutation = useMutation({
@@ -182,7 +206,7 @@ export default function ListDetail() {
   // Single item row — shared by both groupings so checkbox, qty stepper,
   // unit picker and swipe-to-delete behave identically either way.
   const renderItem = (item: ListItem) => (
-    <SwipeToDelete key={item.id} onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.itemDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
+    <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.itemDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
       <div
         onClick={() => toggleMutation.mutate({ itemId: item.id, checked: !item.is_checked })}
         className={`row ${item.is_checked ? 'dn' : ''}`}>
@@ -202,8 +226,9 @@ export default function ListDetail() {
         </div>
         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
           <button
-            onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: Math.max(1, item.quantity - 1) })}
-            className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
+            onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity - 1 })}
+            disabled={item.quantity <= 1}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)] disabled:opacity-30 disabled:hover:bg-transparent">
             <Minus size={11} strokeWidth={2.2} />
           </button>
           {editingQty === item.id ? (
@@ -249,7 +274,9 @@ export default function ListDetail() {
               onBlur={() => setEditingUnit(null)}
               autoFocus
               className="w-16 text-xs text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 px-1 outline-none font-sans">
-              {['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'].map((u) => <option key={u} value={u}>{u}</option>)}
+              {/* Keep a unit that isn't in the preset list (e.g. "Stk") selectable
+                  instead of the select silently showing the first option. */}
+              {[...new Set([item.unit || 'pcs', 'pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'])].map((u) => <option key={u} value={u}>{u}</option>)}
             </select>
           ) : (
             <button onClick={() => setEditingUnit(item.id)}
@@ -263,9 +290,9 @@ export default function ListDetail() {
   );
 
   return (
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
+    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
-        title={list?.name ?? 'List'}
+        title={list?.name ?? ''}
         sub={
           <div className="flex items-center gap-2 mt-0.5">
             <div className="flex -space-x-1.5">
@@ -290,9 +317,6 @@ export default function ListDetail() {
             </button>
             <button onClick={() => navigate(`/receipt?list=${id}`)} className="hbtn" aria-label={t('receipt.title')}>
               <ScanLine size={15} strokeWidth={2} />
-            </button>
-            <button onClick={() => navigate(`/lists/${id}/items/new`)} className="hbtn">
-              <Plus size={15} strokeWidth={2} />
             </button>
           </>
         }
@@ -336,7 +360,7 @@ export default function ListDetail() {
       )}
 
       {/* Items */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3 scroll-container">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32 scroll-container">
         {isLoading && <div className="text-center text-muted py-8">{t('home.loading')}</div>}
 
         {grouping === 'category'
@@ -349,9 +373,13 @@ export default function ListDetail() {
                   {translateCategoryName(group.category.name, t)}
                 </span>
               </div>
-              <div className="grp">
-                {group.items.filter((i) => !isPendingDelete(i.id)).map(renderItem)}
-              </div>
+              <Reorderable
+                className="grp"
+                items={group.items.filter((i) => !isPendingDelete(i.id))}
+                getId={(i) => i.id}
+                onReorder={(ids) => reorderMutation.mutate(ids)}>
+                {renderItem}
+              </Reorderable>
             </div>
           ))
           : storeGroups.map((sg) => (
@@ -363,7 +391,9 @@ export default function ListDetail() {
                 </span>
               </div>
               <div className="grp">
-                {sg.items.filter((i) => !isPendingDelete(i.id)).map(renderItem)}
+                {sg.items.filter((i) => !isPendingDelete(i.id)).map((item) => (
+                  <div key={item.id}>{renderItem(item)}</div>
+                ))}
               </div>
             </div>
           ))}
@@ -377,6 +407,8 @@ export default function ListDetail() {
           </div>
         )}
       </div>
+
+      {groups.length > 0 && <Fab onClick={() => navigate(`/lists/${id}/items/new`)} label={t('fab.addItem')} />}
 
       {/* Hidden file input for receipt */}
       <input ref={fileInputRef} type="file" accept="image/*" capture="environment" className="hidden"

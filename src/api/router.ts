@@ -3,8 +3,8 @@ import { ddosGuard, bodySizeGuard } from './middleware/ddos';
 import { setSecurityHeaders } from './middleware/securityHeaders';
 import { handleRegister, handleLogin, handleLogout, handleMe, handle2faChallenge, handle2faSetup, handle2faVerify, handle2faDisable, handleDeleteAccount, handleUpdateProfile, handleChangePassword, handleUploadAvatar, handleGetAvatar, handleForgotPassword, handleResetPassword } from './routes/auth';
 import { handleCreateHousehold, handleJoinHousehold, handleGetHousehold, handleRotateInvite, handleCreateInviteLink, handleResolveInviteLink, handleLeaveHousehold, handleKickMember, handleUpdateMemberRole, handleUpdateHouseholdSettings } from './routes/households';
-import { handleGetLists, handleGetArchivedLists, handleCreateList, handleUpdateList, handleDeleteList, handleArchiveList, handleClearList } from './routes/lists';
-import { handleGetItems, handleAddItem, handleUpdateItem, handleDeleteItem, handleGetHistory, handleSearchItems, handleGetCategories, handleCreateCategory, handleUpdateCategory, handleGetDefaultCategories, handleSetupCategories, handleCreateHistoryItem, handleUpdateHistoryItem, handleDeleteHistoryItem } from './routes/items';
+import { handleGetLists, handleGetArchivedLists, handleCreateList, handleReorderLists, handleUpdateList, handleDeleteList, handleArchiveList, handleClearList } from './routes/lists';
+import { handleGetItems, handleAddItem, handleUpdateItem, handleDeleteItem, handleReorderItems, handleGetHistory, handleSearchItems, handleGetCategories, handleCreateCategory, handleUpdateCategory, handleGetDefaultCategories, handleSetupCategories, handleCreateHistoryItem, handleUpdateHistoryItem, handleDeleteHistoryItem } from './routes/items';
 import { handleGetStores, handleCreateStore, handleDeleteStore } from './routes/stores';
 import { handleGetStock, handleAddStock, handleUpdateStock, handleDeleteStock } from './routes/stock';
 import { handleGetTemplates, handleCreateTemplate, handleUpdateTemplate, handleDeleteTemplate, handleCreateListFromTemplate } from './routes/templates';
@@ -72,7 +72,7 @@ export async function router(req: Request): Promise<Response> {
   // DEMO_MODE short-circuits the entire API with fixtures, before auth and
   // before any DB access, so a demo instance needs no MySQL at all.
   if (DEMO_MODE) {
-    const demo = handleDemoRequest(path, method);
+    const demo = await handleDemoRequest(req, path, method);
     if (demo) return addHeaders(demo, req);
   }
 
@@ -150,6 +150,7 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
   if (path === '/api/lists' && method === 'GET') return handleGetLists(req, user!);
   if (path === '/api/lists/archived' && method === 'GET') return handleGetArchivedLists(req, user!);
   if (path === '/api/lists' && method === 'POST') return handleCreateList(req, user!);
+  if (path === '/api/lists/order' && method === 'PUT') return handleReorderLists(req, user!);
 
   // Categories & History
   if (path === '/api/categories' && method === 'GET') return handleGetCategories(req, user!);
@@ -224,6 +225,9 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
     if (method === 'GET') return handleGetItems(req, user!, itemsMatch[1]);
     if (method === 'POST') return handleAddItem(req, user!, itemsMatch[1]);
   }
+
+  const itemsOrderMatch = path.match(/^\/api\/lists\/([a-f0-9-]{36})\/items\/order$/);
+  if (itemsOrderMatch && method === 'PUT') return handleReorderItems(req, user!, itemsOrderMatch[1]);
 
   const itemMatch = path.match(/^\/api\/lists\/([a-f0-9-]{36})\/items\/([a-f0-9-]{36})$/);
   if (itemMatch) {

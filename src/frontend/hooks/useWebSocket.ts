@@ -33,8 +33,10 @@ export function useWebSocket() {
             qc.invalidateQueries({ queryKey: ['stock'] });
             break;
           case 'ITEM_ADDED':
+          case 'ITEM_UPDATED':
           case 'ITEM_DELETED':
-            qc.invalidateQueries({ queryKey: ['items', msg.payload.listId] });
+            // Auto-replenish broadcasts ITEM_ADDED with the row's list_id.
+            qc.invalidateQueries({ queryKey: ['items', msg.payload.listId ?? msg.payload.list_id] });
             qc.invalidateQueries({ queryKey: ['lists'] });
             break;
           case 'STOCK_UPDATED':

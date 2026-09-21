@@ -73,6 +73,12 @@ export const updateItemSchema = z.object({
   sort_order: z.number().int().optional(),
 });
 
+// Full new order for a set of siblings (lists on Home, or the items of one
+// category group). Position in the array becomes the row's sort_order.
+export const reorderSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(500),
+});
+
 export const createHouseholdSchema = z.object({
   name: z.string().min(1).max(100),
 });

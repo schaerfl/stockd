@@ -1,4 +1,5 @@
-import { useRef, useCallback, useEffect } from 'react';
+import { useRef, useCallback } from 'react';
+import { useI18n } from '../i18n/I18nContext';
 
 interface SwipeToDeleteProps {
   onDelete: () => void;
@@ -10,7 +11,8 @@ interface SwipeToDeleteProps {
 const THRESHOLD = 72;
 const MAX_OFFSET = 88;
 
-export default function SwipeToDelete({ onDelete, children, label = 'Delete', bgColor = 'bg-red-500' }: SwipeToDeleteProps) {
+export default function SwipeToDelete({ onDelete, children, label, bgColor = 'bg-red-500' }: SwipeToDeleteProps) {
+  const { t } = useI18n();
   const startXRef = useRef(0);
   const startYRef = useRef(0);
   const offsetRef = useRef(0);
@@ -210,7 +212,7 @@ export default function SwipeToDelete({ onDelete, children, label = 'Delete', bg
         style={{ opacity: 0 }}
         onClick={handleAction}
       >
-        <span className="text-white font-bold text-sm transition-transform">{label}</span>
+        <span className="text-white font-bold text-sm transition-transform">{label ?? t('common.delete')}</span>
       </div>
       {/* Content */}
       <div

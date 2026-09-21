@@ -1,0 +1,1 @@
+ALTER TABLE lists ADD COLUMN sort_order INT NOT NULL DEFAULT 0 AFTER share_mode;

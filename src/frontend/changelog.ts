@@ -25,6 +25,24 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.4.0',
+    date: '2026-09-21',
+    en: [
+      'Press and hold a list or an item, then drag it to change the order',
+      'Tap a Quick add item on the home screen to put it on one of your lists',
+      'Adding something now always happens through the round green button in the bottom corner, on every screen',
+      'Changes to quantities and new items now show up on other devices right away',
+      'Small fixes: row dividers are back, the swipe-to-delete button speaks your language, and counts like "1 list" read correctly',
+    ],
+    de: [
+      'Halte eine Liste oder einen Artikel gedrückt und ziehe ihn, um die Reihenfolge zu ändern',
+      'Tippe auf der Startseite auf einen Artikel unter „Schnell hinzufügen“, um ihn auf eine deiner Listen zu setzen',
+      'Hinzufügen geht jetzt überall über den runden grünen Knopf unten in der Ecke',
+      'Geänderte Mengen und neue Artikel erscheinen jetzt sofort auch auf anderen Geräten',
+      'Kleine Korrekturen: Trennlinien zwischen Zeilen sind zurück, der Löschen-Knopf beim Wischen ist übersetzt und Angaben wie „1 Liste“ stimmen jetzt',
+    ],
+  },
+  {
     version: '1.3.0',
     date: '2026-08-06',
     en: [

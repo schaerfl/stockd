@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { Minus, Plus, X, Search as SearchIcon, AlertTriangle, Target, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
+import Fab from '../components/Fab';
 import SwipeToDelete from '../components/SwipeToDelete';
 import { useUndo } from '../components/UndoToast';
 import PageHeader from '../components/PageHeader';
@@ -236,11 +237,6 @@ export default function Stock() {
             {autoItems.length > 0 ? ` · ${t('stock.autoCount', { count: String(autoItems.length) })}` : ''}
           </>
         }
-        actions={
-          <button onClick={() => setShowAdd(true)} className="hbtn">
-            <Plus size={15} strokeWidth={2} />
-          </button>
-        }
       />
 
       <div className="px-6">
@@ -348,10 +344,7 @@ export default function Stock() {
         )}
       </div>
 
-      <button onClick={() => setShowAdd(true)} className="fab absolute right-4"
-        style={{ bottom: 'calc(74px + env(safe-area-inset-bottom) + 12px)' }}>
-        <Plus size={20} strokeWidth={2.2} />
-      </button>
+      <Fab onClick={() => setShowAdd(true)} label={t('fab.addStock')} />
 
       {/* Target quantity editor — the "full" level the fill bar measures against */}
       {targetFor && (

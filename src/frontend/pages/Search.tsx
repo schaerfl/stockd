@@ -4,6 +4,7 @@ import { Search as SearchIcon, Plus, Check, Trash2, ChevronDown, Pencil, Sliders
 import { api } from '../lib/api';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import TabBar from '../components/TabBar';
+import Fab from '../components/Fab';
 import SwipeToDelete from '../components/SwipeToDelete';
 import { useUndo } from '../components/UndoToast';
 import ViewTransition from '../components/ViewTransition';
@@ -509,7 +510,7 @@ export default function SearchPage() {
   if (selectedCategory) {
     return (
       <ViewTransition viewKey={selectedCategory.id}>
-      <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
+      <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={<><span className="text-4xl mr-3">{selectedCategory.emoji}</span>{translateCategoryName(selectedCategory.name, t)}</>}
         back={{ label: t('search.items'), onClick: () => { setSelectedCategory(null); setShowNewItemForm(false); setNewItemName(''); } }}
@@ -519,13 +520,10 @@ export default function SearchPage() {
               className="hbtn">
               <Pencil size={15} strokeWidth={2} />
             </button>
-            <button onClick={() => setShowNewItemForm(true)} className="hbtn">
-              <Plus size={15} strokeWidth={2} />
-            </button>
           </>
         }
       />
-        <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3">
+        <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32">
           {/* New item form */}
           {showNewItemForm && (
             <div className="bg-white rounded-2xl border border-forest-500/7 p-3 mt-3 mb-2">
@@ -615,6 +613,7 @@ export default function SearchPage() {
         {AddToListModal()}
         {EditItemModal()}
         {EditCategoryModal()}
+        <Fab onClick={() => setShowNewItemForm(true)} label={t('fab.newCatalogItem')} />
         <TabBar />
       </div>
       </ViewTransition>
@@ -623,15 +622,10 @@ export default function SearchPage() {
 
   return (
     <ViewTransition viewKey="root">
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
+    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={t('search.title')}
         sub={t('search.catalogCount', { count: allItems.length })}
-        actions={
-          <button onClick={() => setShowCreateChoice(true)} className="hbtn">
-            <Plus size={15} strokeWidth={2} />
-          </button>
-        }
       />
       <div className="px-3.5 pb-2">
         <div className="search-pill">
@@ -676,7 +670,7 @@ export default function SearchPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-3 scroll-container">
+      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32 scroll-container">
         {query.length > 0 && filteredResults.length > 0 ? (
           <>
             <p className="sh">{t('search.results')} · {filteredResults.length}</p>
@@ -821,7 +815,7 @@ export default function SearchPage() {
                         <div className="itm-nm">{item.name}</div>
                         <div className={`itm-st ${onLists > 0 ? 'on' : ''}`}>
                           {onLists > 0
-                            ? t('search.onLists', { count: String(onLists) })
+                            ? (onLists === 1 ? t('search.onList') : t('search.onLists', { count: String(onLists) }))
                             : t('search.notOnAnyList')}
                         </div>
                       </div>
@@ -926,6 +920,7 @@ export default function SearchPage() {
           </div>
         </div>
       )}
+      <Fab onClick={() => setShowCreateChoice(true)} label={t('fab.newCatalogItem')} />
       <TabBar />
     </div>
     </ViewTransition>

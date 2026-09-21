@@ -6,7 +6,10 @@
 // holding real household data.
 //
 // Writes are accepted and discarded so the UI's optimistic updates behave, but
-// nothing persists: a reload returns the original fixtures.
+// nothing persists: a reload returns the original fixtures. The one exception
+// is drag-and-drop reordering, kept in memory for the life of the process —
+// otherwise the refetch after every drop snaps the rows back and the feature
+// can't be tried out.
 
 import {
   demoUser, demoHousehold, demoCategories, demoStores, demoLists,
@@ -37,8 +40,20 @@ const GETS: Record<string, unknown> = {
  * Handle an API request with fixture data. Returns null when the path is not
  * part of the demo surface, so the caller can fall through.
  */
-export function handleDemoRequest(path: string, method: string): Response | null {
+export async function handleDemoRequest(req: Request, path: string, method: string): Promise<Response | null> {
   if (!path.startsWith('/api/')) return null;
+
+  if (method === 'PUT' && (path === '/api/lists/order' || /^\/api\/lists\/[^/]+\/items\/order$/.test(path))) {
+    const { ids } = (await req.json().catch(() => ({}))) as { ids?: unknown };
+    if (!Array.isArray(ids)) return json({ error: 'Invalid body' }, 400);
+    if (path === '/api/lists/order') {
+      applyOrder(demoLists, ids);
+    } else {
+      // Every list shares the one basket, so this reorders it for all of them.
+      for (const group of demoListItems) applyOrder(group.items, ids);
+    }
+    return json({ ok: true, demo: true });
+  }
 
   const key = `${method} ${path}`;
   if (key in GETS) return json(GETS[key]);
@@ -62,6 +77,15 @@ export function handleDemoRequest(path: string, method: string): Response | null
 
   // Unknown GET under /api — an empty list keeps the UI from throwing.
   return json([]);
+}
+
+/** Reorder `rows` in place: rows named in `ids` take that order, the rest keep theirs after them. */
+function applyOrder<T extends { id: string }>(rows: T[], ids: unknown[]): void {
+  if (!rows.some((r) => ids.includes(r.id))) return;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const moved = ids.map((id) => byId.get(id as string)).filter((r): r is T => r !== undefined);
+  const rest = rows.filter((r) => !ids.includes(r.id));
+  rows.splice(0, rows.length, ...moved, ...rest);
 }
 
 export function logDemoBanner(): void {

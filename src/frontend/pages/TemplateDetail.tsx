@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Play, X, Search, Minus } from 'lucide-react';
 import { api } from '../lib/api';
+import Fab from '../components/Fab';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
@@ -154,16 +155,13 @@ export default function TemplateDetail() {
   const tplEmoji = template?.emoji ?? '📋';
 
   return (
-    <div className="flex flex-col h-lvh bg-warm-50">
+    <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={<><span className="mr-2">{tplEmoji}</span>{tplName}</>}
         sub={t('templates.itemCount', { count: String(items.length) })}
         back={{ label: t('templates.back'), onClick: () => navigate('/templates') }}
         backActions={
           <>
-            <button onClick={() => { setShowAddItem(true); setAddTab('existing'); setExistingSearch(''); }} className="hbtn">
-              <Plus size={15} strokeWidth={2} />
-            </button>
             <button onClick={() => createListMutation.mutate()} className="hbtn">
               <Play size={15} strokeWidth={2} />
             </button>
@@ -171,7 +169,7 @@ export default function TemplateDetail() {
         }
       />
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-6 scroll-container">
+      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32 scroll-container">
         {items.length === 0 && (
           <div className="text-center py-12">
             <p className="text-muted text-sm mb-4">{t('templates.noItems')}</p>
@@ -225,6 +223,8 @@ export default function TemplateDetail() {
       </div>
 
       {/* Add item modal */}
+      <Fab onClick={() => { setShowAddItem(true); setAddTab('existing'); setExistingSearch(''); }} label={t('fab.addItem')} aboveTabBar={false} />
+
       {showAddItem && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => setShowAddItem(false)}>
           <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[75dvh] flex flex-col modal-sheet" onClick={(e) => e.stopPropagation()}>
