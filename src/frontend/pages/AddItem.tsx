@@ -7,14 +7,8 @@ import { IconTile, CategoryGlyph } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 import { fuzzyFilter, fuzzyScore } from '../../shared/fuzzy';
-
-const CATEGORY_EMOJIS = [
-  '🥦', '🍎', '🍖', '🧈', '🥐', '🧊',
-  '🧃', '🍪', '🧴', '🧹', '🛒', '💊',
-  '🐾', '🍫', '🍺', '🥩', '🐟', '🥛',
-  '🍳', '🌮', '🍣', '👶', '🧀', '🥫',
-];
-const UNITS = ['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'];
+import { UNITS, CATEGORY_EMOJIS } from '../lib/constants';
+import { pressable } from '../lib/a11y';
 
 export default function AddItem() {
   const { id: listId } = useParams<{ id: string }>();
@@ -106,7 +100,7 @@ export default function AddItem() {
       setCatError('');
     },
     onError: (err: any) => {
-      setCatError(err?.error || err?.message || 'Failed to create category');
+      setCatError(err?.error || err?.message || t('errors.createCategory'));
     },
   });
 
@@ -201,7 +195,7 @@ export default function AddItem() {
             <div className="search-pill mt-3 mb-3">
               <Search size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
               <input type="text" placeholder={t('addItem.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
-              {query && <button onClick={() => setQuery('')}><X size={14} className="text-muted" /></button>}
+              {query && <button onClick={() => setQuery('')} aria-label={t('common.clearSearch')}><X size={14} className="text-muted" /></button>}
             </div>
 
             {/* Quick add confirmation */}
@@ -243,7 +237,7 @@ export default function AddItem() {
                     const inStock = stockByName.get(item.name.toLowerCase().trim());
                     return (
                       <div key={item.name}
-                        onClick={() => !onList && handleQuickAdd(item)}
+                        {...pressable(() => { if (!onList) handleQuickAdd(item); })}
                         className={`row ${onList ? 'opacity-60' : ''}`}>
                         <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
                         <div className="nm">

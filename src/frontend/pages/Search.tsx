@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Plus, Check, Trash2, ChevronDown, Pencil, SlidersHorizontal, X } from 'lucide-react';
+import { Search as SearchIcon, Check, Trash2, ChevronDown, Pencil, SlidersHorizontal, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import TabBar from '../components/TabBar';
@@ -11,17 +11,9 @@ import ViewTransition from '../components/ViewTransition';
 import PageHeader from '../components/PageHeader';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
-
-const CATEGORY_EMOJIS = [
-  '🥦', '🍎', '🍖', '🧈', '🥐', '🧊',
-  '🧃', '🍪', '🧴', '🧹', '🛒', '💊',
-  '🐾', '🍫', '🍺', '🥩', '🐟', '🥛',
-  '🍳', '🌮', '🍣', '👶', '🧀', '🥫',
-];
-
-const UNITS = ['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'];
-// Matches the running-low threshold used on the Stock page.
-const LOW_STOCK_THRESHOLD = 1;
+import Modal from '../components/Modal';
+import { UNITS, CATEGORY_EMOJIS, LOW_STOCK_THRESHOLD } from '../lib/constants';
+import { pressable } from '../lib/a11y';
 
 type StockFilter = 'all' | 'in' | 'low' | 'out';
 
@@ -244,8 +236,7 @@ export default function SearchPage() {
   function AddToListModal() {
     if (!addToListItem) return null;
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }}>
-        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+      <Modal align="center" onClose={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
           <h3 className="text-lg font-bold text-forest-500 mb-1">{t('search.addToListTitle')}</h3>
           <p className="text-sm text-muted mb-2">"{addToListItem.name}"</p>
 
@@ -260,7 +251,7 @@ export default function SearchPage() {
               <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.unit')}</label>
               <select value={addUnit} onChange={(e) => setAddUnit(e.target.value)}
                 className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
-                {['pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'].map((u) => <option key={u} value={u}>{u}</option>)}
+                {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
               </select>
             </div>
           </div>
@@ -306,16 +297,14 @@ export default function SearchPage() {
             className="w-full text-center text-muted text-sm">
             {t('search.cancel')}
           </button>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
   function EditCategoryModal() {
     if (!editingCat) return null;
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setEditingCat(null)}>
-        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+      <Modal align="center" onClose={() => setEditingCat(null)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
           <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.editCategoryTitle')}</h3>
 
           <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('search.emoji')}</label>
@@ -347,16 +336,14 @@ export default function SearchPage() {
             className="w-full text-center text-muted text-sm">
             {t('search.cancel')}
           </button>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
   function EditItemModal() {
     if (!editingItem || !editingItem.history_id) return null;
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setEditingItem(null)}>
-        <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+      <Modal align="center" onClose={() => setEditingItem(null)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
           <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.editItemTitle')}</h3>
 
           <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('search.name')}</label>
@@ -427,8 +414,7 @@ export default function SearchPage() {
               </button>
             )}
           </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
@@ -440,7 +426,7 @@ export default function SearchPage() {
     return (
       <div className="bg-white">
         <div className="flex items-center gap-3 py-2.5 cursor-pointer"
-          onClick={() => hasLists ? setExpandedItem(isExpanded ? null : item.name) : undefined}>
+          {...pressable(() => hasLists ? setExpandedItem(isExpanded ? null : item.name) : undefined)}>
           <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0
             ${allChecked ? 'bg-forest-500' : 'border-2 border-forest-100'}`}>
             {allChecked && <Check size={11} className="text-white" strokeWidth={3} />}
@@ -467,6 +453,7 @@ export default function SearchPage() {
           </div>
           {item.history_id && (
             <button onClick={(e) => { e.stopPropagation(); openEditModal(item); }}
+              aria-label={t('common.edit')}
               className="p-1.5 text-muted shrink-0">
               <Pencil size={13} />
             </button>
@@ -495,6 +482,7 @@ export default function SearchPage() {
                 <button
                   onClick={() => deleteItemMutation.mutate({ listId: l.list_id, itemId: l.item_id })}
                   disabled={deleteItemMutation.isPending}
+                  aria-label={t('common.delete')}
                   className="p-1 text-red-400 active:text-red-600">
                   <Trash2 size={14} />
                 </button>
@@ -510,7 +498,7 @@ export default function SearchPage() {
   if (selectedCategory) {
     return (
       <ViewTransition viewKey={selectedCategory.id}>
-      <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
+      <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={<><span className="text-4xl mr-3">{selectedCategory.emoji}</span>{translateCategoryName(selectedCategory.name, t)}</>}
         back={{ label: t('search.items'), onClick: () => { setSelectedCategory(null); setShowNewItemForm(false); setNewItemName(''); } }}
@@ -622,7 +610,7 @@ export default function SearchPage() {
 
   return (
     <ViewTransition viewKey="root">
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
+    <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={t('search.title')}
         sub={t('search.catalogCount', { count: allItems.length })}
@@ -810,7 +798,7 @@ export default function SearchPage() {
                   {filteredAll.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => {
                     const onLists = item.lists?.length ?? 0;
                     return (
-                      <div key={item.name} className={`scell${item.history_id ? '' : ' cursor-default'}`} onClick={item.history_id ? () => openEditModal(item) : undefined}>
+                      <div key={item.name} className={`scell${item.history_id ? '' : ' cursor-default'}`} {...(item.history_id ? pressable(() => openEditModal(item)) : {})}>
                         <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
                         <div className="itm-nm">{item.name}</div>
                         <div className={`itm-st ${onLists > 0 ? 'on' : ''}`}>
@@ -834,8 +822,7 @@ export default function SearchPage() {
       {AddToListModal()}
       {EditItemModal()}
       {showFilters && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => setShowFilters(false)}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <Modal align="end" onClose={() => setShowFilters(false)} className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-forest-500">{t('search.filters')}</h3>
               <button onClick={() => setShowFilters(false)} aria-label={t('common.cancel')}>
@@ -886,12 +873,10 @@ export default function SearchPage() {
                 {t('addItem.done')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
       {showCreateChoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setShowCreateChoice(false)}>
-          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+        <Modal align="center" onClose={() => setShowCreateChoice(false)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
             <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.createWhat')}</h3>
             <div className="space-y-2 mb-2">
               <button
@@ -917,8 +902,7 @@ export default function SearchPage() {
               className="w-full text-center text-muted text-sm mt-2">
               {t('search.cancel')}
             </button>
-          </div>
-        </div>
+        </Modal>
       )}
       <Fab onClick={() => setShowCreateChoice(true)} label={t('fab.newCatalogItem')} />
       <TabBar />

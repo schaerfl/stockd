@@ -1,4 +1,4 @@
-import pool, { withTransaction } from '../db/connection';
+import { exec, query, withTransaction } from '../db/connection';
 import { parseBody, addItemSchema, updateItemSchema, reorderSchema, createCategorySchema, updateCategorySchema, setupCategoriesSchema, createHistoryItemSchema, updateHistoryItemSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
@@ -9,9 +9,6 @@ import { redisCachedJson, redisInvalidateQueryCache } from '../lib/redis';
 import { quickwitSearchNames, quickwitIndexItems } from '../lib/quickwit';
 import { isOwnedCategory, isOwnedStore } from '../lib/ownership';
 import { fuzzyScore } from '../../shared/fuzzy';
-
-const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
-const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
 
 // Fire-and-forget: the response must never wait on (or fail because of) the
 // optional search index. Only values already in scope are indexed — no extra

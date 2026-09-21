@@ -1,12 +1,8 @@
-import pool from '../db/connection';
+import { exec, query } from '../db/connection';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
-import type { RowDataPacket } from 'mysql2';
 import { broadcast } from './ws';
 import { decideReplenish } from '../lib/replenish';
-
-const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
-const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
 
 /**
  * GET /api/stock — get all stock items for the household

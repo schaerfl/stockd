@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Home, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../i18n/I18nContext';
+import { pressable } from '../lib/a11y';
 
 export default function Setup() {
   const { t } = useI18n();
@@ -25,13 +26,13 @@ export default function Setup() {
   const createMutation = useMutation({
     mutationFn: () => api.createHousehold(name),
     onSuccess: () => navigateToCategorySetup(),
-    onError: (err: any) => setError(err.error || 'Failed'),
+    onError: (err: any) => setError(err.error || t('errors.generic')),
   });
 
   const joinMutation = useMutation({
     mutationFn: () => api.joinHousehold(code),
     onSuccess: () => navigateToCategorySetup(),
-    onError: (err: any) => setError(err.error || 'Failed'),
+    onError: (err: any) => setError(err.error || t('errors.generic')),
   });
 
   if (mode === 'choice') {
@@ -45,13 +46,13 @@ export default function Setup() {
 
           <p className="sh">{t('setup.title')}</p>
           <div className="grp">
-            <div className="row" onClick={() => setMode('create')}>
+            <div className="row" {...pressable(() => setMode('create'))}>
               <div className="ic ic-tile tint"><Home size={15} strokeWidth={1.8} /></div>
               <div className="nm">
                 <div className="t">{t('setup.createHousehold')}</div>
               </div>
             </div>
-            <div className="row" onClick={() => setMode('join')}>
+            <div className="row" {...pressable(() => setMode('join'))}>
               <div className="ic"><Users size={14} strokeWidth={1.8} /></div>
               <div className="nm">
                 <div className="t">{t('setup.joinWithCode')}</div>

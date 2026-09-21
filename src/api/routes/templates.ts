@@ -1,12 +1,9 @@
-import pool, { withTransaction } from '../db/connection';
+import { exec, query, withTransaction } from '../db/connection';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 import { broadcast } from './ws';
 import { isOwnedCategory } from '../lib/ownership';
-
-const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
-const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
 
 export async function handleGetTemplates(req: Request, user: SessionUser): Promise<Response> {
   if (!user.household_id) return Response.json([]);

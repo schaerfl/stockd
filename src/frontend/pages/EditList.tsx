@@ -4,13 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X, Store } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../i18n/I18nContext';
+import { LIST_EMOJIS } from '../lib/constants';
 
-const EMOJIS = [
-  '🛒', '🥗', '🍕', '🧹', '🏠', '🎉',
-  '🍎', '🥖', '🧀', '🥩', '🐟', '🥛',
-  '🍫', '🍺', '🧃', '🍳', '🌮', '🍣',
-  '💊', '🧴', '🐾', '👶', '🎂', '🎄',
-];
+const EMOJIS = LIST_EMOJIS;
 
 export default function EditList() {
   const { id } = useParams<{ id: string }>();
@@ -47,7 +43,7 @@ export default function EditList() {
       setSelectedStoreIds((prev) => [...prev, store.id]);
       setNewStoreName(''); setShowNewStore(false); setStoreError('');
     },
-    onError: (err: any) => setStoreError(err?.error || 'Failed to create store'),
+    onError: (err: any) => setStoreError(err?.error || t('errors.createStore')),
   });
 
   const updateMutation = useMutation({

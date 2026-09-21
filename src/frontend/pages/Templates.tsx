@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { Plus, Play, X, ChevronRight } from 'lucide-react';
+import { Play, X } from 'lucide-react';
 import { api } from '../lib/api';
 import Fab from '../components/Fab';
+import Modal from '../components/Modal';
+import { pressable } from '../lib/a11y';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
@@ -69,13 +71,13 @@ export default function Templates() {
             the list rows gave no sense of what a template actually holds. */}
         {templates.filter((tpl) => !isPendingDelete(tpl.id)).map((tpl) => (
           <SwipeToDelete key={tpl.id} onDelete={() => deleteWithUndo({ id: tpl.id, message: t('undo.templateDeleted', { name: tpl.name }), onCommit: () => deleteMutation.mutate(tpl.id) })}>
-            <div className="grp mb-3 p-4" onClick={() => navigate(`/templates/${tpl.id}`)}>
+            <div className="grp mb-3 p-4" {...pressable(() => navigate(`/templates/${tpl.id}`))}>
               <div className="flex items-center gap-3.5">
                 <IconTile emoji={tpl.emoji} name={tpl.name} size={52} />
                 <div className="flex-1 min-w-0">
                   <div className="text-[17px] font-bold truncate">{tpl.name}</div>
                   <div className="text-[11.5px] text-[var(--color-label-3)] mt-0.5">
-                    {t('templates.itemCount', { count: String(tpl.item_count) })}
+                    {t(tpl.item_count === 1 ? 'templates.itemCount' : 'templates.itemsCount', { count: String(tpl.item_count) })}
                   </div>
                 </div>
                 <button onClick={(e) => { e.stopPropagation(); createListMutation.mutate(tpl.id); }}
@@ -107,11 +109,10 @@ export default function Templates() {
 
       {/* Create modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => setShowCreate(false)}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <Modal align="end" onClose={() => setShowCreate(false)} className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold text-forest-500">{t('templates.createTitle')}</h3>
-              <button onClick={() => setShowCreate(false)}><X size={20} className="text-muted" /></button>
+              <button onClick={() => setShowCreate(false)} aria-label={t('common.close')}><X size={20} className="text-muted" /></button>
             </div>
             <div className="space-y-3">
               <div className="grp">
@@ -136,8 +137,7 @@ export default function Templates() {
                 {t('templates.create')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

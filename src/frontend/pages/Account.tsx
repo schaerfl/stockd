@@ -6,6 +6,8 @@ import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import PasswordInput from '../components/PasswordInput';
 import PageHeader from '../components/PageHeader';
+import Modal from '../components/Modal';
+import { pressable } from '../lib/a11y';
 import { Moon, Shield, ShieldCheck, LogOut, ChevronRight, Globe, Grid3X3, Trash2, Camera, KeyRound, UserPen } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -54,7 +56,7 @@ export default function Account() {
   const deleteAccountMutation = useMutation({
     mutationFn: () => api.deleteAccount(deletePassword),
     onSuccess: () => { window.location.href = '/login'; },
-    onError: (err: any) => { setDeleteError(err.error || 'Failed to delete account'); },
+    onError: (err: any) => { setDeleteError(err.error || t('errors.deleteAccount')); },
   });
 
   const updateProfileMutation = useMutation({
@@ -64,7 +66,7 @@ export default function Account() {
       setShowEditProfile(false);
       setProfileError('');
     },
-    onError: (err: any) => { setProfileError(err.error || 'Failed to update profile'); },
+    onError: (err: any) => { setProfileError(err.error || t('errors.updateProfile')); },
   });
 
   const changePasswordMutation = useMutation({
@@ -75,7 +77,7 @@ export default function Account() {
       setNewPassword('');
       setTimeout(() => { setShowChangePassword(false); setPasswordSuccess(false); }, 1500);
     },
-    onError: (err: any) => { setPasswordError(err.error || 'Failed to change password'); },
+    onError: (err: any) => { setPasswordError(err.error || t('errors.changePassword')); },
   });
 
   const uploadAvatarMutation = useMutation({
@@ -103,7 +105,7 @@ export default function Account() {
       setTotpSecret(result.secret);
       setShowSetup2fa(true);
     } catch (err: any) {
-      setSetupError(err.error || 'Failed to set up 2FA');
+      setSetupError(err.error || t('errors.setup2fa'));
     } finally {
       setSetupLoading(false);
     }
@@ -122,7 +124,7 @@ export default function Account() {
       setQrDataUrl('');
       await qc.invalidateQueries({ queryKey: ['auth'] });
     } catch (err: any) {
-      setSetupError(err.error || 'Invalid code');
+      setSetupError(err.error || t('errors.invalidCode'));
     } finally {
       setSetupLoading(false);
     }
@@ -139,7 +141,7 @@ export default function Account() {
       setDisableCode('');
       await qc.invalidateQueries({ queryKey: ['auth'] });
     } catch (err: any) {
-      setDisableError(err.error || 'Failed to disable 2FA');
+      setDisableError(err.error || t('errors.disable2fa'));
     } finally {
       setDisableLoading(false);
     }
@@ -164,7 +166,7 @@ export default function Account() {
   if (!user) return null;
 
   return (
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
+    <div className="flex flex-col h-lvh bg-warm-50">
       {/* Sign out lives in the Account group at the bottom — a second copy up
           here was two controls for one action. */}
       <PageHeader title={t('account.title')} />
@@ -205,7 +207,7 @@ export default function Account() {
         {/* Preferences */}
         <p className="sh">{t('account.preferences')}</p>
         <div className="grp">
-          <div className="row" onClick={toggleDark}>
+          <div className="row" {...pressable(toggleDark)} role="switch" aria-checked={isDark}>
             <div className="ic ic-tile fill"><Moon size={14} strokeWidth={1.7} /></div>
             <div className="nm"><div className="t">{t('account.darkMode')}</div></div>
             <div className={`toggle-track ${isDark ? 'active' : ''}`}><div className="toggle-knob" /></div>
@@ -220,7 +222,7 @@ export default function Account() {
               <option value="de">Deutsch</option>
             </select>
           </div>
-          <div className="row" onClick={() => navigate('/setup/categories')}>
+          <div className="row" {...pressable(() => navigate('/setup/categories'))}>
             <div className="ic ic-tile fill"><Grid3X3 size={14} strokeWidth={1.7} /></div>
             <div className="nm"><div className="t">{t('account.categories')}</div></div>
             <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
@@ -265,13 +267,12 @@ export default function Account() {
 
         {/* 2FA Setup Modal */}
         {showSetup2fa && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setShowSetup2fa(false); setVerifyCode(''); setSetupError(''); }}>
-            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+          <Modal align="center" onClose={() => { setShowSetup2fa(false); setVerifyCode(''); setSetupError(''); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
               <h3 className="text-lg font-bold text-forest-500 mb-1">{t('account.setup2fa')}</h3>
               <p className="text-sm text-muted mb-3">{t('account.scanQr')}</p>
               {qrDataUrl && (
                 <div className="flex justify-center mb-3">
-                  <img src={qrDataUrl} alt="TOTP QR Code" className="w-48 h-48 rounded-xl" />
+                  <img src={qrDataUrl} alt={t('account.qrAlt')} className="w-48 h-48 rounded-xl" />
                 </div>
               )}
               <p className="text-xs text-muted mb-1">{t('account.manualSecret')}</p>
@@ -293,14 +294,12 @@ export default function Account() {
                 <button type="button" onClick={() => { setShowSetup2fa(false); setVerifyCode(''); setSetupError(''); }}
                   className="w-full text-center text-muted text-sm py-1">{t('account.cancel')}</button>
               </form>
-            </div>
-          </div>
+          </Modal>
         )}
 
         {/* Disable 2FA Modal */}
         {showDisable2fa && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setShowDisable2fa(false); setDisablePassword(''); setDisableCode(''); setDisableError(''); }}>
-            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+          <Modal align="center" onClose={() => { setShowDisable2fa(false); setDisablePassword(''); setDisableCode(''); setDisableError(''); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
               <h3 className="text-lg font-bold text-red-500 mb-1">{t('account.disable2faTitle')}</h3>
               <p className="text-sm text-muted mb-3">{t('account.disable2faDesc')}</p>
               {disableError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{disableError}</div>}
@@ -319,14 +318,12 @@ export default function Account() {
                 <button type="button" onClick={() => { setShowDisable2fa(false); setDisablePassword(''); setDisableCode(''); setDisableError(''); }}
                   className="w-full text-center text-muted text-sm py-1">{t('account.cancel')}</button>
               </form>
-            </div>
-          </div>
+          </Modal>
         )}
 
         {/* Edit Profile Modal */}
         {showEditProfile && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setShowEditProfile(false)}>
-            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+          <Modal align="center" onClose={() => setShowEditProfile(false)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
               <h3 className="text-lg font-bold text-forest-500 mb-3">{t('account.editProfile')}</h3>
               {profileError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{profileError}</div>}
               <form onSubmit={(e) => {
@@ -356,14 +353,12 @@ export default function Account() {
                 <button type="button" onClick={() => setShowEditProfile(false)}
                   className="w-full text-center text-muted text-sm py-1">{t('account.cancel')}</button>
               </form>
-            </div>
-          </div>
+          </Modal>
         )}
 
         {/* Change Password Modal */}
         {showChangePassword && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setShowChangePassword(false); setCurrentPassword(''); setNewPassword(''); }}>
-            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+          <Modal align="center" onClose={() => { setShowChangePassword(false); setCurrentPassword(''); setNewPassword(''); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
               <h3 className="text-lg font-bold text-forest-500 mb-3">{t('account.changePassword')}</h3>
               {passwordError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{passwordError}</div>}
               {passwordSuccess && <div className="text-forest-500 text-sm bg-forest-50 p-2.5 rounded-xl mb-3">{t('account.passwordChanged')}</div>}
@@ -383,18 +378,17 @@ export default function Account() {
                 <button type="button" onClick={() => { setShowChangePassword(false); setCurrentPassword(''); setNewPassword(''); }}
                   className="w-full text-center text-muted text-sm py-1">{t('account.cancel')}</button>
               </form>
-            </div>
-          </div>
+          </Modal>
         )}
 
         {/* Sign Out & Delete */}
         <p className="sh">{t('account.title')}</p>
         <div className="grp">
-          <div className="row" onClick={() => logout.mutate()}>
+          <div className="row" {...pressable(() => logout.mutate())}>
             <div className="ic ic-tile"><LogOut size={16} strokeWidth={1.8} /></div>
             <div className="nm"><div className="t">{t('account.signOut')}</div></div>
           </div>
-          <div className="row" onClick={() => setShowDeleteAccount(true)}>
+          <div className="row" {...pressable(() => setShowDeleteAccount(true))}>
             <div className="ic ic-tile warn"><Trash2 size={16} strokeWidth={1.8} /></div>
             <div className="nm"><div className="t" style={{ color: 'var(--color-warn)' }}>{t('account.deleteAccount')}</div></div>
           </div>
@@ -406,8 +400,7 @@ export default function Account() {
 
         {/* Delete Account Modal */}
         {showDeleteAccount && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => { setShowDeleteAccount(false); setDeletePassword(''); setDeleteError(''); }}>
-            <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+          <Modal align="center" onClose={() => { setShowDeleteAccount(false); setDeletePassword(''); setDeleteError(''); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
               <h3 className="text-lg font-bold text-red-500 mb-1">{t('account.deleteAccountTitle')}</h3>
               <p className="text-sm text-muted mb-3">{t('account.deleteAccountMessage')}</p>
               {deleteError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{deleteError}</div>}
@@ -425,8 +418,7 @@ export default function Account() {
                   {deleteAccountMutation.isPending ? t('account.deleting') : t('account.deleteAccountConfirm')}
                 </button>
               </div>
-            </div>
-          </div>
+          </Modal>
         )}
       </div>
 

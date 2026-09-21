@@ -5,13 +5,10 @@ import { Plus, X, FileText, ChevronRight, Store } from 'lucide-react';
 import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
+import { LIST_EMOJIS } from '../lib/constants';
+import { pressable } from '../lib/a11y';
 
-const EMOJIS = [
-  '🛒', '🥗', '🍕', '🧹', '🏠', '🎉',
-  '🍎', '🥖', '🧀', '🥩', '🐟', '🥛',
-  '🍫', '🍺', '🧃', '🍳', '🌮', '🍣',
-  '💊', '🧴', '🐾', '👶', '🎂', '🎄',
-];
+const EMOJIS = LIST_EMOJIS;
 
 export default function NewList() {
   const navigate = useNavigate();
@@ -36,7 +33,7 @@ export default function NewList() {
       setSelectedStoreIds((prev) => [...prev, store.id]);
       setNewStoreName(''); setShowNewStore(false); setStoreError('');
     },
-    onError: (err: any) => setStoreError(err?.error || 'Failed to create store'),
+    onError: (err: any) => setStoreError(err?.error || t('errors.createStore')),
   });
 
   const createMutation = useMutation({
@@ -166,16 +163,16 @@ export default function NewList() {
         <p className="sh mt-6">{t('newList.orFromTemplate')}</p>
         <div className="grp">
           {templates.map((tpl) => (
-            <div key={tpl.id} onClick={() => fromTemplateMutation.mutate(tpl.id)} className="row">
+            <div key={tpl.id} {...pressable(() => fromTemplateMutation.mutate(tpl.id))} className="row">
               <IconTile emoji={tpl.emoji} name={tpl.name} size={40} />
               <div className="nm">
                 <div className="t">{tpl.name}</div>
-                <div className="s">{t('templates.itemCount', { count: String(tpl.item_count) })}</div>
+                <div className="s">{t(tpl.item_count === 1 ? 'templates.itemCount' : 'templates.itemsCount', { count: String(tpl.item_count) })}</div>
               </div>
               <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
             </div>
           ))}
-          <div className="row" onClick={() => navigate('/templates')}>
+          <div className="row" {...pressable(() => navigate('/templates'))}>
             <div className="ic">
               <FileText size={15} className="text-forest-500" strokeWidth={1.7} />
             </div>

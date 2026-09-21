@@ -1,4 +1,5 @@
 import mysql from 'mysql2/promise';
+import type { RowDataPacket } from 'mysql2';
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
@@ -14,6 +15,11 @@ const pool = mysql.createPool({
 });
 
 export default pool;
+
+/** Write (or any) statement; returns the raw [rows, fields] tuple. */
+export const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
+/** SELECT helper typed for row packets. */
+export const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
 
 /**
  * Runs `fn` inside a transaction on a single pooled connection, committing on

@@ -10,6 +10,8 @@ import { useI18n } from '../i18n/I18nContext';
 import Avatar from '../components/Avatar';
 import TabBar from '../components/TabBar';
 import PageHeader from '../components/PageHeader';
+import Modal from '../components/Modal';
+import { pressable } from '../lib/a11y';
 
 export default function Family() {
   const navigate = useNavigate();
@@ -79,7 +81,7 @@ export default function Family() {
 
       try {
         if (navigator.share) {
-          await navigator.share({ title: 'Join my household on Stockd', url });
+          await navigator.share({ title: t('family.shareTitle'), url });
           setSharing(false);
           return;
         }
@@ -118,7 +120,7 @@ export default function Family() {
   }
 
   return (
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50">
+    <div className="flex flex-col h-lvh bg-warm-50">
       <PageHeader
         title={t('family.title')}
         sub={t('family.memberCount', { name: household?.name ?? '', count: household?.members.length ?? 0 })}
@@ -190,7 +192,7 @@ export default function Family() {
             <p className="sh">{t('family.sharedLists')}</p>
             <div className="grp">
               {lists.map((list) => (
-                <div key={list.id} onClick={() => navigate(`/lists/${list.id}`)} className="row">
+                <div key={list.id} {...pressable(() => navigate(`/lists/${list.id}`))} className="row">
                   <IconTile emoji={list.emoji} name={list.name} size={40} />
                   <div className="nm">
                     <div className="t">{list.name}</div>
@@ -260,7 +262,7 @@ export default function Family() {
         {/* Manage */}
         <p className="sh">{t('family.manage')}</p>
         <div className="grp mb-3">
-          <div className="row" onClick={() => setShowLeaveConfirm(true)}>
+          <div className="row" {...pressable(() => setShowLeaveConfirm(true))}>
             <div className="ic ic-tile warn">
               <LogOut size={14} strokeWidth={1.7} />
             </div>
@@ -273,8 +275,7 @@ export default function Family() {
 
       {/* Leave confirmation */}
       {showLeaveConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setShowLeaveConfirm(false)}>
-          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+        <Modal align="center" onClose={() => setShowLeaveConfirm(false)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
             <h3 className="text-lg font-bold text-forest-500 mb-1">{t('family.leaveTitle')}</h3>
             <p className="text-sm text-muted mb-4">{t('family.leaveMessage')}</p>
             <div className="flex gap-2">
@@ -287,14 +288,12 @@ export default function Family() {
                 {t('family.leave')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Kick confirmation */}
       {kickTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setKickTarget(null)}>
-          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+        <Modal align="center" onClose={() => setKickTarget(null)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
             <h3 className="text-lg font-bold text-forest-500 mb-1">{t('family.kickTitle')}</h3>
             <p className="text-sm text-muted mb-4">{t('family.kickMessage', { name: kickTarget.username })}</p>
             <div className="flex gap-2">
@@ -307,8 +306,7 @@ export default function Family() {
                 {t('family.kick')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       <TabBar />

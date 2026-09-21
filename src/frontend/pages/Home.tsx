@@ -13,9 +13,10 @@ import Reorderable from '../components/Reorderable';
 import { useUndo } from '../components/UndoToast';
 import { IconTile, CategoryGlyph } from '../lib/icons';
 import ProgressRing from '../components/ProgressRing';
+import Modal from '../components/Modal';
+import { LOW_STOCK_THRESHOLD } from '../lib/constants';
+import { pressable } from '../lib/a11y';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
-
-const LOW_THRESHOLD = 1;
 
 function StatTile({ tone, icon: Icon, value, label, onClick }: {
   tone: 'meat' | 'dairy' | 'pantry';
@@ -122,10 +123,10 @@ export default function Home() {
   const overallPct = totalItems > 0 ? Math.round((checkedItems / totalItems) * 100) : 0;
   const storeCount = new Set(lists.flatMap((l) => l.stores?.map((s) => s.id) ?? [])).size;
   const peopleCount = new Set(lists.flatMap((l) => l.members.map((m) => m.id))).size;
-  const lowStockCount = stock.filter((s) => s.quantity <= LOW_THRESHOLD).length;
+  const lowStockCount = stock.filter((s) => s.quantity <= LOW_STOCK_THRESHOLD).length;
 
   return (
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
+    <div className="flex flex-col h-lvh bg-warm-50 relative">
       {/* Greeting + avatar, matching the mockup header */}
       <div className="px-6 pb-1" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
         <div className="flex items-start justify-between gap-3">
@@ -154,11 +155,11 @@ export default function Home() {
               <span className="text-[14px] text-muted">{t('home.itemsWord')}</span>
             </p>
             <p className="text-[12px] text-muted mt-2 truncate">
-              {t('home.heroMeta', {
-                lists: String(lists.length),
-                stores: String(storeCount),
-                people: String(peopleCount),
-              })}
+              {[
+                t(lists.length === 1 ? 'home.metaList' : 'home.metaLists', { count: String(lists.length) }),
+                t(storeCount === 1 ? 'home.metaStore' : 'home.metaStores', { count: String(storeCount) }),
+                t(peopleCount === 1 ? 'home.metaPerson' : 'home.metaPeople', { count: String(peopleCount) }),
+              ].join(' · ')}
             </p>
           </div>
           <ProgressRing pct={overallPct} />
@@ -198,7 +199,7 @@ export default function Home() {
                 : list.members.length === 1 ? t('home.member') : t('home.members', { count: list.members.length });
               return (
                 <SwipeToDelete onDelete={() => deleteWithUndo({ id: list.id, message: t('undo.listDeleted', { name: list.name }), onCommit: () => deleteListMutation.mutate(list.id) })}>
-                  <div onClick={() => navigate(`/lists/${list.id}`)} className="row">
+                  <div {...pressable(() => navigate(`/lists/${list.id}`))} className="row">
                     <IconTile emoji={list.emoji} name={list.name} size={40} />
                     <div className="nm">
                       <div className="t">{list.name}</div>
@@ -233,7 +234,7 @@ export default function Home() {
 
         {!isLoading && lists.length === 0 && (
           <div className="grp">
-            <div className="row" onClick={() => navigate('/lists/new')}>
+            <div className="row" {...pressable(() => navigate('/lists/new'))}>
               <div className="ic ic-tile tint">
                 <Plus size={16} strokeWidth={2.4} />
               </div>
@@ -308,7 +309,7 @@ export default function Home() {
               <div className="grp opacity-80">
                 {archivedLists.map((list) => (
                   <SwipeToDelete key={list.id} onDelete={() => unarchiveMutation.mutate(list.id)} label={t('home.unarchive')} bgColor="bg-forest-500">
-                    <div onClick={() => navigate(`/lists/${list.id}`)} className="row">
+                    <div {...pressable(() => navigate(`/lists/${list.id}`))} className="row">
                       <IconTile emoji={list.emoji} name={list.name} size={40} />
                       <div className="nm">
                         <div className="t">{list.name}</div>
@@ -331,11 +332,9 @@ export default function Home() {
 
       {/* Quick add: pick the list a frequently bought item goes on */}
       {quickAddItem && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop"
-          onClick={() => setQuickAddItem(null)}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet"
-            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
-            onClick={(e) => e.stopPropagation()}>
+        <Modal align="end" onClose={() => setQuickAddItem(null)}
+          className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet"
+          style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
             <div className="flex items-center justify-between mb-1">
               <h3 className="text-lg font-semibold text-forest-500">
                 {t('home.quickAddTo', { name: quickAddItem.name })}
@@ -356,8 +355,7 @@ export default function Home() {
                 </button>
               ))}
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* FAB */}

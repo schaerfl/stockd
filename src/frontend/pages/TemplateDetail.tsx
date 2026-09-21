@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Play, X, Search, Minus } from 'lucide-react';
 import { api } from '../lib/api';
 import Fab from '../components/Fab';
+import Modal from '../components/Modal';
+import { pressable } from '../lib/a11y';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
@@ -173,7 +175,7 @@ export default function TemplateDetail() {
     <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={<><span className="mr-2">{tplEmoji}</span>{tplName}</>}
-        sub={t('templates.itemCount', { count: String(items.length) })}
+        sub={t(items.length === 1 ? 'templates.itemCount' : 'templates.itemsCount', { count: String(items.length) })}
         back={{ label: t('templates.back'), onClick: () => navigate('/templates') }}
         backActions={
           <>
@@ -204,6 +206,7 @@ export default function TemplateDetail() {
                     <div className="nm"><div className="t">{item.name}</div></div>
                     <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                       <button onClick={() => changeQty(item._idx, -1)}
+                        aria-label={t('common.decrease')}
                         className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
                         <Minus size={11} strokeWidth={2.2} />
                       </button>
@@ -224,6 +227,7 @@ export default function TemplateDetail() {
                         </button>
                       )}
                       <button onClick={() => changeQty(item._idx, 1)}
+                        aria-label={t('common.increase')}
                         className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
                         <Plus size={11} strokeWidth={2.2} />
                       </button>
@@ -241,11 +245,10 @@ export default function TemplateDetail() {
       <Fab onClick={() => { setShowAddItem(true); setAddTab('existing'); setExistingSearch(''); }} label={t('fab.addItem')} aboveTabBar={false} />
 
       {showAddItem && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop" onClick={() => setShowAddItem(false)}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[75dvh] flex flex-col modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <Modal align="end" onClose={() => setShowAddItem(false)} className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[75dvh] flex flex-col modal-sheet">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-forest-500">{t('templates.addItem')}</h3>
-              <button onClick={() => setShowAddItem(false)}><X size={20} className="text-muted" /></button>
+              <button onClick={() => setShowAddItem(false)} aria-label={t('common.close')}><X size={20} className="text-muted" /></button>
             </div>
 
             <div className="seg mb-3">
@@ -263,7 +266,7 @@ export default function TemplateDetail() {
 
                 <div className="grp">
                   {filteredHistory.map((item) => (
-                    <div key={item.name} className="row" onClick={() => addExistingItem(item)}>
+                    <div key={item.name} className="row" {...pressable(() => addExistingItem(item))}>
                       <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
                       <div className="nm"><div className="t">{item.name}</div></div>
                       <Plus size={14} className="text-forest-500" />
@@ -299,8 +302,7 @@ export default function TemplateDetail() {
                 </button>
               </div>
             )}
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

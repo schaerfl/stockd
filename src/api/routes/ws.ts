@@ -174,9 +174,3 @@ export const wsHandler = {
     void trackWsDisconnect(ws.data.ip);
   },
 };
-
-// Referenced so an unused-variable lint doesn't flag it; the subscriber is
-// held open for the lifetime of the process.
-export function isRedisPubSubActive(): boolean {
-  return subscriber !== null;
-}

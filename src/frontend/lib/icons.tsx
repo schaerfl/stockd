@@ -17,6 +17,7 @@ import {
   Soup, CupSoda, Sandwich, Pizza, Beer, EggFried, TreePine, Luggage,
   ClipboardList, type LucideIcon,
 } from 'lucide-react';
+import { NAME_TO_KEY } from './categoryNames';
 
 /** Semantic colour slot a category renders in. Maps to --cat-* CSS vars. */
 export type CatTone = 'produce' | 'dairy' | 'bakery' | 'meat' | 'pantry' | 'care' | 'house' | 'neutral';
@@ -100,20 +101,6 @@ const BY_CATEGORY_KEY: Record<string, IconSpec> = {
   'category.personalCare': { Icon: Droplet,    tone: 'care'    },
   'category.cleaning':     { Icon: SprayCan,   tone: 'house'   },
   'category.other':        { Icon: ShoppingCart, tone: 'neutral' },
-};
-
-/** Seeded category names (all locales) -> i18n key. Mirrors categoryNames.ts. */
-const NAME_TO_KEY: Record<string, string> = {
-  'Produce': 'category.produce',            'Obst & Gemüse': 'category.produce',
-  'Dairy & Eggs': 'category.dairy',         'Milch & Eier': 'category.dairy',
-  'Meat & Fish': 'category.meat',           'Fleisch & Fisch': 'category.meat',
-  'Bakery': 'category.bakery',              'Backwaren': 'category.bakery',
-  'Frozen': 'category.frozen',              'Tiefkühl': 'category.frozen',
-  'Beverages': 'category.beverages',        'Getränke': 'category.beverages',
-  'Snacks': 'category.snacks',
-  'Personal Care': 'category.personalCare', 'Körperpflege': 'category.personalCare',
-  'Cleaning': 'category.cleaning',          'Reinigung': 'category.cleaning',
-  'Other': 'category.other',                'Sonstiges': 'category.other',
 };
 
 /**

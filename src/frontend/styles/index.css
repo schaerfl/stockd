@@ -190,7 +190,7 @@ select option {
 
 /* Inline select sitting at the end of a .row — the value reads as the row's
    trailing detail text, with a single caret as the only affordance. */
-.row select, .sel-inline {
+.row select {
   appearance: none; -webkit-appearance: none;
   border: none; outline: none; cursor: pointer;
   background: transparent;
@@ -206,7 +206,7 @@ select option {
   background-repeat: no-repeat;
   transition: background-color .15s;
 }
-.row select:hover, .sel-inline:hover { background-color: var(--color-fill); }
+.row select:hover { background-color: var(--color-fill); }
 
 .scroll-container {
   -webkit-overflow-scrolling: touch;
@@ -391,10 +391,6 @@ html.dark .grp {
   font-size: 20px; font-weight: 700; color: var(--color-label);
   font-feature-settings: "tnum";
 }
-.row .chev {
-  width: 8px; height: 12px; flex-shrink: 0; color: var(--color-label-3);
-  display: inline-flex;
-}
 
 /* Circular checkbox */
 .cbx {
@@ -508,17 +504,6 @@ html.dark .gbtn { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-se
   box-shadow: var(--shadow-lift);
 }
 html.dark .feat { box-shadow: var(--shadow-lift), inset 0 0 0 1px var(--color-separator); }
-.feat .lab {
-  font-size: 11px; font-weight: 500; color: var(--color-label-2);
-  text-transform: uppercase; letter-spacing: .04em;
-}
-.feat .big {
-  font-size: 32px; font-weight: 700; letter-spacing: -.03em; line-height: 1;
-  margin-top: 4px; font-feature-settings: "tnum";
-}
-.feat .delta {
-  font-size: 12px; color: var(--color-tint); font-weight: 500; margin-top: 4px;
-}
 
 /* Thin progress bar */
 .pbar {
@@ -566,7 +551,6 @@ html.dark .seg button.on { background: var(--color-warm-100); box-shadow: none; 
 }
 html.dark .scell { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
 .scell:hover { transform: translateY(-2px); }
-.scell .em { font-size: 22px; }
 .scell .nm { font-size: 11px; font-weight: 500; color: var(--color-label-2); line-height: 1.2; text-align: right; }
 .scell .qty { font-size: 21px; font-weight: 700; font-feature-settings: "tnum"; letter-spacing: -.015em; }
 .scell .qty small { font-size: 10.5px; font-weight: 500; color: var(--color-label-3); margin-left: 4px; }
@@ -636,23 +620,6 @@ html.dark .search-pill { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--c
 }
 html.dark .inv .code { color: var(--color-forest-700); }
 .inv .hint { font-size: 12px; color: var(--color-label-2); }
-
-/* Receipt rows */
-.recp .ritem {
-  display: flex; justify-content: space-between;
-  font-size: 14px; padding: 8px 0;
-  border-bottom: .5px solid var(--color-separator);
-  font-feature-settings: "tnum"; letter-spacing: -.005em;
-}
-.recp .ritem b { font-weight: 500; }
-.recp .total {
-  display: flex; justify-content: space-between; align-items: baseline;
-  margin-top: 12px; padding-top: 12px;
-  border-top: 1px solid currentColor;
-  font-feature-settings: "tnum";
-}
-.recp .total span { font-size: 12px; color: var(--color-label-2); }
-.recp .total b { font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
 
 /* Wordmark */
 .wordmark {

@@ -30,7 +30,7 @@ export default function Register() {
       void qc.invalidateQueries({ queryKey: ['auth'] });
       navigate(inviteTarget);
     } catch (err: any) {
-      setError(err.error || 'Registration failed');
+      setError(err.error || t('errors.register'));
     }
   }
 

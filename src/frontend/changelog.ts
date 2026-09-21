@@ -35,6 +35,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Two-factor sign-in is now protected against code guessing',
       'Dates on the home screen follow the app language',
       'Removed the "Share with" section when creating a list — lists are always shared with the whole household',
+      'Error messages now appear in your language, and the app works better with a keyboard and screen readers',
     ],
     de: [
       'Das Löschen deines Kontos klappt jetzt auch, wenn du Kassenbons gescannt hast',
@@ -44,6 +45,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Die Anmeldung mit Zwei-Faktor-Code ist jetzt gegen das Erraten von Codes geschützt',
       'Datumsangaben auf der Startseite folgen der App-Sprache',
       'Der Abschnitt „Teilen mit“ beim Erstellen einer Liste wurde entfernt — Listen gelten immer für den ganzen Haushalt',
+      'Fehlermeldungen erscheinen jetzt in deiner Sprache, und die App lässt sich besser mit Tastatur und Screenreader bedienen',
     ],
   },
   {

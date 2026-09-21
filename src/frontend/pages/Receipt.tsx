@@ -197,7 +197,7 @@ export default function Receipt() {
         {phase === 'processing' && (
           <>
             <div className="grp overflow-hidden">
-              {preview && <img src={preview} alt="Receipt" className="w-full" />}
+              {preview && <img src={preview} alt={t('common.receiptPhotoAlt')} className="w-full" />}
             </div>
             <div className="flex items-center justify-center gap-2 py-4">
               <Loader2 size={16} className="text-forest-500 animate-spin" />
@@ -210,7 +210,7 @@ export default function Receipt() {
           <>
             {preview && (
               <div className="grp overflow-hidden mb-3">
-                <img src={preview} alt="Receipt" className="w-full max-h-56 object-cover" />
+                <img src={preview} alt={t('common.receiptPhotoAlt')} className="w-full max-h-56 object-cover" />
               </div>
             )}
 

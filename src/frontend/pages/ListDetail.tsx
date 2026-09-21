@@ -15,6 +15,8 @@ import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import ProgressRing from '../components/ProgressRing';
+import Modal from '../components/Modal';
+import { UNITS } from '../lib/constants';
 import { useCurrency } from '../hooks/useCurrency';
 
 export default function ListDetail() {
@@ -231,6 +233,7 @@ export default function ListDetail() {
           <button
             onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity - 1 })}
             disabled={item.quantity <= 1}
+            aria-label={t('common.decrease')}
             className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)] disabled:opacity-30 disabled:hover:bg-transparent">
             <Minus size={11} strokeWidth={2.2} />
           </button>
@@ -264,6 +267,7 @@ export default function ListDetail() {
           )}
           <button
             onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity + 1 })}
+            aria-label={t('common.increase')}
             className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
             <Plus size={11} strokeWidth={2.2} />
           </button>
@@ -279,7 +283,7 @@ export default function ListDetail() {
               className="w-16 text-xs text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 px-1 outline-none font-sans">
               {/* Keep a unit that isn't in the preset list (e.g. "Stk") selectable
                   instead of the select silently showing the first option. */}
-              {[...new Set([item.unit || 'pcs', 'pcs', 'g', 'kg', 'ml', 'L', 'pack', 'bottle', 'can', 'box'])].map((u) => <option key={u} value={u}>{u}</option>)}
+              {[...new Set([item.unit || 'pcs', ...UNITS])].map((u) => <option key={u} value={u}>{u}</option>)}
             </select>
           ) : (
             <button onClick={() => setEditingUnit(item.id)}
@@ -293,7 +297,7 @@ export default function ListDetail() {
   );
 
   return (
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
+    <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={list?.name ?? ''}
         sub={
@@ -426,9 +430,9 @@ export default function ListDetail() {
 
       {/* Completion popup — multi-step */}
       {showCompletionPopup && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 modal-backdrop"
-          onClick={() => { setShowCompletionPopup(false); setCompletionStep('main'); setReceiptPreview(null); setTemplateSaved(false); setTemplateName(''); }}>
-          <div className="bg-white rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-sm sm:mx-6 modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <Modal align="end-sm-center"
+          onClose={() => { setShowCompletionPopup(false); setCompletionStep('main'); setReceiptPreview(null); setTemplateSaved(false); setTemplateName(''); }}
+          className="bg-white rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-sm sm:mx-6 modal-sheet">
 
             {/* Step: Main */}
             {completionStep === 'main' && (
@@ -499,7 +503,7 @@ export default function ListDetail() {
                   </div>
                 ) : (
                   <div className="mb-4">
-                    <img src={receiptPreview} alt="Receipt" className="w-full rounded-xl max-h-48 object-cover mb-2" />
+                    <img src={receiptPreview} alt={t('common.receiptPhotoAlt')} className="w-full rounded-xl max-h-48 object-cover mb-2" />
                     {receiptAttached ? (
                       <p className="text-xs text-forest-500 font-semibold text-center flex items-center justify-center gap-1">
                         <Check size={13} strokeWidth={2.4} /> {t('receipt.attached')}
@@ -536,7 +540,7 @@ export default function ListDetail() {
                 <h3 className="text-lg font-bold text-forest-500 mb-3">{t('listDetail.saveAsTemplate')}</h3>
                 {!templateSaved ? (
                   <>
-                    <p className="text-sm text-muted mb-3">{t('listDetail.templatePrompt', { count: String(totalItems) })}</p>
+                    <p className="text-sm text-muted mb-3">{t(totalItems === 1 ? 'listDetail.templatePromptOne' : 'listDetail.templatePrompt', { count: String(totalItems) })}</p>
                     <input type="text" value={templateName} onChange={(e) => setTemplateName(e.target.value)}
                       placeholder={t('templates.namePlaceholder')}
                       className="w-full px-3 py-2.5 rounded-xl bg-warm-50 border border-forest-500/10 text-[15px] text-forest-500 mb-3" />
@@ -558,14 +562,12 @@ export default function ListDetail() {
                 </button>
               </>
             )}
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Delete confirmation */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 modal-backdrop" onClick={() => setShowDeleteConfirm(false)}>
-          <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel" onClick={(e) => e.stopPropagation()}>
+        <Modal align="center" onClose={() => setShowDeleteConfirm(false)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
             <h3 className="text-lg font-bold text-forest-500 mb-1">{t('listDetail.deleteTitle')}</h3>
             <p className="text-sm text-muted mb-4">{t('listDetail.deleteMessage', { name: list?.name ?? '' })}</p>
             <div className="flex gap-2">
@@ -580,8 +582,7 @@ export default function ListDetail() {
                 {t('listDetail.delete')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       <TabBar />

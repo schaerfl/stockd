@@ -33,7 +33,7 @@ export default function Login() {
       void qc.invalidateQueries({ queryKey: ['auth'] });
       navigate(inviteTarget);
     } catch (err: any) {
-      setError(err.error || 'Login failed');
+      setError(err.error || t('errors.login'));
     }
   }
 

@@ -29,7 +29,7 @@ export default function InviteLanding() {
       setJoined(true);
       setTimeout(() => navigate('/'), 1500);
     } catch (err: any) {
-      setError(err.error || 'Failed to join');
+      setError(err.error || t('errors.join'));
     } finally {
       setJoining(false);
     }

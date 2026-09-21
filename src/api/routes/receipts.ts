@@ -1,12 +1,10 @@
 import { mkdirSync } from 'fs';
-import pool from '../db/connection';
+import { query } from '../db/connection';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 import { checkOffItem } from './items';
 import { matchReceiptLines } from '../lib/receiptMatch';
 import { redisInvalidateQueryCache } from '../lib/redis';
-
-const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
 
 // Same storage rule as avatars: UPLOAD_DIR points at the mounted volume, the
 // fallback inside the image does not survive a restart.

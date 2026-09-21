@@ -10,7 +10,10 @@ import { useUndo } from '../components/UndoToast';
 import PageHeader from '../components/PageHeader';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
-import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
+import { IconTile, CategoryGlyph } from '../lib/icons';
+import Modal from '../components/Modal';
+import { LOW_STOCK_THRESHOLD } from '../lib/constants';
+import { pressable } from '../lib/a11y';
 
 type StockItem = {
   id: string;
@@ -26,8 +29,6 @@ type StockItem = {
   category_name: string | null;
   category_emoji: string | null;
 };
-
-const LOW_THRESHOLD = 1;
 
 export default function Stock() {
   const navigate = useNavigate();
@@ -127,12 +128,12 @@ export default function Stock() {
     if (s.target_quantity && s.target_quantity > 0) {
       return Math.min(100, Math.max(4, Math.round((s.quantity / s.target_quantity) * 100)));
     }
-    return s.quantity <= LOW_THRESHOLD ? 12 : 100;
+    return s.quantity <= LOW_STOCK_THRESHOLD ? 12 : 100;
   };
   const hasTarget = (s: StockItem) => !!s.target_quantity && s.target_quantity > 0;
 
-  const lowItems = filtered.filter((s) => s.quantity <= LOW_THRESHOLD);
-  const wellItems = filtered.filter((s) => s.quantity > LOW_THRESHOLD);
+  const lowItems = filtered.filter((s) => s.quantity <= LOW_STOCK_THRESHOLD);
+  const wellItems = filtered.filter((s) => s.quantity > LOW_STOCK_THRESHOLD);
 
   const autoItems = visible.filter((s) => s.auto_replenish);
   // Auto-enabled items currently at or below their minimum — the rule has
@@ -153,7 +154,7 @@ export default function Stock() {
 
   function StockCell({ item, low }: { item: StockItem; low: boolean }) {
     return (
-      <div className={`scell ${low ? 'low' : ''}`} onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}>
+      <div className={`scell ${low ? 'low' : ''}`} {...pressable(() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); })}>
         {/* The "running low" dot comes from .scell.low::after — don't add one. */}
         <IconTile emoji={item.category_emoji} name={item.category_name} size={36} />
         <div className="nm">{item.name}</div>
@@ -191,6 +192,7 @@ export default function Stock() {
           <div className="nm"><div className="t">{item.name}</div></div>
           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => updateMutation.mutate({ id: item.id, quantity: Math.max(0, item.quantity - 1) })}
+              aria-label={t('common.decrease')}
               className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
               <Minus size={11} strokeWidth={2.2} />
             </button>
@@ -211,6 +213,7 @@ export default function Stock() {
               </button>
             )}
             <button onClick={() => updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 })}
+              aria-label={t('common.increase')}
               className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
               <Plus size={11} strokeWidth={2.2} />
             </button>
@@ -227,7 +230,7 @@ export default function Stock() {
   }
 
   return (
-    <div className="has-tab-bar flex flex-col h-lvh bg-warm-50 relative">
+    <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={t('stock.title')}
         sub={
@@ -348,9 +351,8 @@ export default function Stock() {
 
       {/* Target quantity editor — the "full" level the fill bar measures against */}
       {targetFor && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop"
-          onClick={() => setTargetFor(null)}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <Modal align="end" onClose={() => setTargetFor(null)}
+          className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-forest-500">
                 {t('stock.targetTitle', { name: targetFor.name })}
@@ -416,19 +418,16 @@ export default function Stock() {
                 {t('common.save')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Add stock modal */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 modal-backdrop"
-          onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}>
-          <div className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[80vh] flex flex-col modal-sheet"
-            onClick={(e) => e.stopPropagation()}>
+        <Modal align="end" onClose={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}
+          className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[80vh] flex flex-col modal-sheet">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-forest-500">{t('stock.addTitle')}</h3>
-              <button onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}>
+              <button onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }} aria-label={t('common.close')}>
                 <X size={20} className="text-muted" />
               </button>
             </div>
@@ -454,7 +453,7 @@ export default function Stock() {
                       return true;
                     });
                     return available.length > 0 ? available.map((item) => (
-                      <div key={item.name} className="row" onClick={() => addExistingMutation.mutate({ name: item.name, category_id: item.category_id ?? undefined })}>
+                      <div key={item.name} className="row" {...pressable(() => addExistingMutation.mutate({ name: item.name, category_id: item.category_id ?? undefined }))}>
                         <IconTile emoji={item.category_emoji} size={40} />
                         <div className="nm"><div className="t">{item.name}</div></div>
                         <Plus size={16} className="text-forest-500" />
@@ -505,8 +504,7 @@ export default function Stock() {
                 </button>
               </div>
             )}
-          </div>
-        </div>
+        </Modal>
       )}
 
       <TabBar />

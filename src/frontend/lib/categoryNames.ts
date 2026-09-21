@@ -3,7 +3,7 @@
 // the known seeded names (across all locales) so a later language switch still
 // renders the right label.
 
-const NAME_TO_KEY: Record<string, string> = {
+export const NAME_TO_KEY: Record<string, string> = {
   // English (en.json + seed migration)
   'Produce':       'category.produce',
   'Dairy & Eggs':  'category.dairy',

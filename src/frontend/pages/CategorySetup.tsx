@@ -50,7 +50,7 @@ export default function CategorySetup() {
       await qc.invalidateQueries({ queryKey: ['categories'] });
       navigate('/', { replace: true });
     },
-    onError: (err: any) => setError(err.error || 'Failed to save categories'),
+    onError: (err: any) => setError(err.error || t('errors.saveCategories')),
   });
 
   function toggleCategory(id: string) {
