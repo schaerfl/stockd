@@ -67,7 +67,7 @@ export default defineConfig({
     }),
   ],
   resolve: {
-    alias: { '@': path.resolve(__dirname, 'src/frontend') },
+    alias: { '@': path.resolve(import.meta.dirname, 'src/frontend') },
   },
   root: 'src/frontend',
   build: {

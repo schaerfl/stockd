@@ -1,13 +1,13 @@
-import { z, ZodSchema } from 'zod';
+import { z } from 'zod';
 
-export async function parseBody<T>(req: Request, schema: ZodSchema<T>): Promise<{ data: T } | { error: Response }> {
+export async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<{ data: T } | { error: Response }> {
   try {
     const raw = await req.json();
     const result = schema.safeParse(raw);
     if (!result.success) {
       return {
         error: Response.json(
-          { error: 'Validation failed', details: result.error.flatten().fieldErrors },
+          { error: 'Validation failed', details: z.flattenError(result.error).fieldErrors },
           { status: 400 }
         ),
       };
@@ -21,12 +21,12 @@ export async function parseBody<T>(req: Request, schema: ZodSchema<T>): Promise<
 // Common schemas
 export const registerSchema = z.object({
   username: z.string().min(3).max(32).regex(/^[a-zA-Z0-9_\- ]+$/),
-  email: z.string().email().max(255),
+  email: z.email().max(255),
   password: z.string().min(8).max(128),
 });
 
 export const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.email(),
   password: z.string().min(1),
 });
 
@@ -34,16 +34,16 @@ export const createListSchema = z.object({
   name: z.string().min(1).max(100),
   emoji: z.string().max(8).optional().default('🛒'),
   store: z.string().max(100).optional(),
-  store_ids: z.array(z.string().uuid()).optional(),
+  store_ids: z.array(z.guid()).optional(),
   share_mode: z.enum(['household', 'selected']).optional().default('household'),
-  member_ids: z.array(z.string().uuid()).optional(),
+  member_ids: z.array(z.guid()).optional(),
 });
 
 export const updateListSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   emoji: z.string().max(8).optional(),
   store: z.string().max(100).nullable().optional(),
-  store_ids: z.array(z.string().uuid()).optional(),
+  store_ids: z.array(z.guid()).optional(),
   is_archived: z.boolean().optional(),
 });
 
@@ -57,7 +57,7 @@ export const addItemSchema = z.object({
   unit: z.string().max(20).optional(),
   category_id: z.string().max(36).optional(),
   note: z.string().max(500).optional(),
-  store_id: z.string().uuid().optional(),
+  store_id: z.guid().optional(),
   price: z.number().min(0).max(99999).optional().default(0),
 });
 
@@ -67,7 +67,7 @@ export const updateItemSchema = z.object({
   unit: z.string().max(20).nullable().optional(),
   category_id: z.string().max(36).nullable().optional(),
   note: z.string().max(500).nullable().optional(),
-  store_id: z.string().uuid().nullable().optional(),
+  store_id: z.guid().nullable().optional(),
   price: z.number().min(0).max(99999).optional(),
   is_checked: z.boolean().optional(),
   sort_order: z.number().int().optional(),
@@ -76,7 +76,7 @@ export const updateItemSchema = z.object({
 // Full new order for a set of siblings (lists on Home, or the items of one
 // category group). Position in the array becomes the row's sort_order.
 export const reorderSchema = z.object({
-  ids: z.array(z.string().uuid()).min(1).max(500),
+  ids: z.array(z.guid()).min(1).max(500),
 });
 
 export const createHouseholdSchema = z.object({
@@ -92,7 +92,7 @@ export const totpVerifySchema = z.object({
 });
 
 export const totpChallengeSchema = z.object({
-  tempToken: z.string().uuid(),
+  tempToken: z.guid(),
   code: z.string().length(6).regex(/^\d+$/),
 });
 
@@ -107,7 +107,7 @@ export const createHistoryItemSchema = z.object({
   category_id: z.string().max(36).optional(),
   quantity: z.number().positive().max(99999).optional().default(1),
   unit: z.string().max(20).optional(),
-  store_id: z.string().uuid().optional(),
+  store_id: z.guid().optional(),
   price: z.number().min(0).max(99999).optional().default(0),
 });
 
@@ -117,7 +117,7 @@ export const updateHistoryItemSchema = z.object({
   category_id: z.string().max(36).nullable().optional(),
   quantity: z.number().min(0).max(99999).optional(),
   unit: z.string().max(20).nullable().optional(),
-  store_id: z.string().uuid().nullable().optional(),
+  store_id: z.guid().nullable().optional(),
   price: z.number().min(0).max(99999).optional(),
 });
 
@@ -137,7 +137,7 @@ export const deleteAccountSchema = z.object({
 
 export const updateProfileSchema = z.object({
   username: z.string().min(3).max(32).regex(/^[a-zA-Z0-9_\- ]+$/).optional(),
-  email: z.string().email().max(255).optional(),
+  email: z.email().max(255).optional(),
 });
 
 export const changePasswordSchema = z.object({
@@ -146,11 +146,11 @@ export const changePasswordSchema = z.object({
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().email(),
+  email: z.email(),
 });
 
 export const resetPasswordSchema = z.object({
-  token: z.string().uuid(),
+  token: z.guid(),
   new_password: z.string().min(8).max(128),
 });
 

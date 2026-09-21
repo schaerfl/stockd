@@ -16,8 +16,7 @@
     "paths": {
       "@/*": ["./src/frontend/*"],
       "@api/*": ["./src/api/*"]
-    },
-    "baseUrl": "."
+    }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite-env.d.ts"],
   "exclude": ["node_modules", "dist"]
