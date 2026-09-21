@@ -222,41 +222,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* Templates */}
-        {templates.length > 0 && (
-          <>
-            <p className="sh">{t('home.templates')}</p>
-            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-              {templates.map((tpl) => (
-                <button key={tpl.id} onClick={() => navigate(`/templates/${tpl.id}`)} className="chip flex-shrink-0">
-                  <CategoryGlyph emoji={tpl.emoji} name={tpl.name} size={14} />
-                  <span className="whitespace-nowrap">{tpl.name}</span>
-                </button>
-              ))}
-              <button onClick={() => navigate('/templates')}
-                className="chip flex-shrink-0"
-                style={{ background: 'transparent', border: '1px dashed var(--color-label-3)', color: 'var(--color-label-2)' }}>
-                <Plus size={12} />
-                <span className="whitespace-nowrap">{t('home.newTemplate')}</span>
-              </button>
-            </div>
-          </>
-        )}
-        {templates.length === 0 && (
-          <button onClick={() => navigate('/templates')} className="grp w-full text-left">
-            <div className="row">
-              <div className="ic">
-                <FileContent size={15} className="text-forest-500" />
-              </div>
-              <div className="nm">
-                <div className="t">{t('home.templatesTitle')}</div>
-                <div className="s">{t('home.templatesHint')}</div>
-              </div>
-              <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" />
-            </div>
-          </button>
-        )}
-
         {/* Quick Add */}
         {history.length > 0 && (
           <>

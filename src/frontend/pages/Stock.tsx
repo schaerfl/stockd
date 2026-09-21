@@ -54,6 +54,9 @@ export default function Stock() {
   const [targetVal, setTargetVal] = useState('');
   const [minVal, setMinVal] = useState('');
   const [autoOn, setAutoOn] = useState(false);
+  // Items waiting for a target list (one row's +, or "Add all").
+  const [listPick, setListPick] = useState<StockItem[] | null>(null);
+  const [pickListId, setPickListId] = useState<string | null>(null);
 
   const { data: stockItems = [], isLoading } = useQuery({ queryKey: ['stock'], queryFn: api.getStock });
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: api.getCategories });
@@ -111,6 +114,36 @@ export default function Stock() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['stock'] }),
   });
 
+  // How much to put on the list: top up to the target when one is set,
+  // otherwise one unit.
+  const neededQty = (s: StockItem) =>
+    s.target_quantity !== null && s.target_quantity > s.quantity
+      ? Math.round((s.target_quantity - s.quantity) * 100) / 100  // 3 - 0.4 must read 2.6, not 2.5999…
+      : 1;
+
+  const addToListMutation = useMutation({
+    mutationFn: async ({ listId, items }: { listId: string; items: StockItem[] }) => {
+      for (const s of items) {
+        await api.addItem(listId, {
+          name: s.name,
+          quantity: neededQty(s),
+          unit: s.unit ?? undefined,
+          category_id: s.category_id ?? undefined,
+        });
+      }
+    },
+    onSuccess: (_res, { listId }) => {
+      qc.invalidateQueries({ queryKey: ['lists'] });
+      qc.invalidateQueries({ queryKey: ['items', listId] });
+      setListPick(null);
+    },
+  });
+
+  function openListPick(items: StockItem[]) {
+    setPickListId(replenishList?.id ?? lists[0]?.id ?? null);
+    setListPick(items);
+  }
+
   function commitQtyEdit(item: StockItem) {
     const val = Math.max(0, Number(editQtyVal) || 0);
     if (val !== item.quantity) updateMutation.mutate({ id: item.id, quantity: val });
@@ -153,11 +186,13 @@ export default function Stock() {
     grouped[catKey].items.push(item);
   }
 
-  // Running-low row: name, amber amount and a quick +1. Row tap opens the
-  // target editor (the fill bars and target icon button are gone).
-  function LowRow({ item }: { item: StockItem }) {
+  // Rows are render helpers called as functions, not components defined in the
+  // page: those would be a new type every render and remount every row.
+  // Running-low row: name, amber amount and + to put it on a shopping list.
+  // Row tap opens the target editor.
+  function lowRow(item: StockItem) {
     return (
-      <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
+      <SwipeToDelete key={item.id} onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
         <div className="row" {...pressable(() => openTargetEditor(item))}>
           <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
           <div className="nm"><div className="t">{item.name}</div></div>
@@ -166,8 +201,8 @@ export default function Stock() {
             {item.quantity} {item.unit || 'pcs'}
           </span>
           <button
-            onClick={(e) => { e.stopPropagation(); updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 }); }}
-            aria-label={t('common.increase')}
+            onClick={(e) => { e.stopPropagation(); openListPick([item]); }}
+            aria-label={t('stock.addItemToList', { name: item.name })}
             className="w-10 h-10 rounded-[12px] bg-[var(--color-fill)] text-[var(--color-tint)] flex items-center justify-center shrink-0">
             <Plus size={15} />
           </button>
@@ -176,9 +211,9 @@ export default function Stock() {
     );
   }
 
-  function StockRow({ item }: { item: StockItem }) {
+  function stockRow(item: StockItem) {
     return (
-      <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
+      <SwipeToDelete key={item.id} onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
         <div className="row" {...pressable(() => openTargetEditor(item))}>
           <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
           <div className="nm"><div className="t">{item.name}</div></div>
@@ -272,13 +307,13 @@ export default function Stock() {
               <>
                 <div className="flex items-center justify-between">
                   <p className="sh">{t('stock.runningLow')}</p>
-                  <button onClick={() => navigate('/search')}
+                  <button onClick={() => openListPick(chipLow)}
                     className="text-[13px] font-semibold text-[var(--color-tint)] h-8">
                     {t('stock.addAll')}
                   </button>
                 </div>
                 <div className="grp mb-3">
-                  {chipLow.map((item) => <LowRow key={item.id} item={item} />)}
+                  {chipLow.map(lowRow)}
                 </div>
               </>
             )}
@@ -286,7 +321,7 @@ export default function Stock() {
               <>
                 <p className="sh">{t('stock.inStockTitle')}</p>
                 <div className="grp">
-                  {chipWell.map((item) => <StockRow key={item.id} item={item} />)}
+                  {chipWell.map(stockRow)}
                 </div>
               </>
             )}
@@ -302,9 +337,7 @@ export default function Stock() {
               {translateCategoryName(group.category.name, t)}
             </div>
             <div className="grp">
-              {group.items.map((item) => isLow(item)
-                ? <LowRow key={item.id} item={item} />
-                : <StockRow key={item.id} item={item} />)}
+              {group.items.map((item) => isLow(item) ? lowRow(item) : stockRow(item))}
             </div>
           </div>
         ))}
@@ -321,6 +354,49 @@ export default function Stock() {
       </div>
 
       <Fab onClick={() => setShowAdd(true)} label={t('fab.addStock')} />
+
+      {/* Pick the shopping list low items go on */}
+      {listPick && (
+        <Modal align="end" onClose={() => setListPick(null)}
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[85lvh] overflow-y-auto"
+          style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+          <div className="sheet-grabber" />
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-[20px] font-extrabold tracking-[-0.02em]">{t('search.addToListTitle')}</h3>
+            <button onClick={() => setListPick(null)} className="hbtn" aria-label={t('common.close')}><Xmark size={16} /></button>
+          </div>
+          <p className="text-[14px] text-[var(--color-label-2)] mb-4">
+            {listPick.map((s) => `${s.name} · ${neededQty(s)} ${s.unit || 'pcs'}`).join(', ')}
+          </p>
+          {lists.length === 0 ? (
+            <p className="text-[14px] text-[var(--color-label-2)] py-4 text-center">{t('search.noLists')}</p>
+          ) : (
+            <>
+              <span className="lbl">{t('search.selectList')}</span>
+              <div className="grp mb-4">
+                {lists.map((list) => {
+                  const on = pickListId === list.id;
+                  return (
+                    <button key={list.id} onClick={() => setPickListId(list.id)} aria-pressed={on}
+                      className="row w-full text-left">
+                      <IconTile emoji={list.emoji} name={list.name} size={32} />
+                      <span className="nm"><span className="t block">{list.name}</span></span>
+                      <span className={`cbx ${on ? 'on' : ''}`}>
+                        <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button className="cta"
+                disabled={!pickListId || addToListMutation.isPending}
+                onClick={() => { if (pickListId) addToListMutation.mutate({ listId: pickListId, items: listPick }); }}>
+                {addToListMutation.isPending ? t('search.adding') : t('search.confirm')}
+              </button>
+            </>
+          )}
+        </Modal>
+      )}
 
       {/* Target quantity editor — the "full" level the item is measured against */}
       {targetFor && (

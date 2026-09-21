@@ -371,6 +371,8 @@
   "stock.autoCount": "{{count}} auto",
   "stock.autoAddedTitle": "{{count}} items auto-added",
   "stock.autoAddedAction": "View",
+  "stock.addItemToList": "Add {{name}} to a list",
+  "stock.addedToList": "Added to {{list}}",
   "categorySetup.title": "Choose Categories",
   "categorySetup.subtitle": "Pick the categories you need for your shopping lists. You can always add more later.",
   "categorySetup.skip": "Skip for now",

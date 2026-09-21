@@ -266,19 +266,38 @@ select option {
   -webkit-backdrop-filter: saturate(180%) blur(24px);
   max-width: 520px; margin: 0 auto;
 }
-.tab-btn {
-  width: 48px; height: 48px; border-radius: 24px;
+/* One button shape for every tab. The active one grows a green pill and its
+   label; the label width animates through a 0fr → 1fr grid column, so the pill
+   slides open without measuring anything. */
+.tab-item {
+  height: 48px; min-width: 48px; padding: 0 14px; border-radius: 24px;
   display: flex; align-items: center; justify-content: center;
-  color: var(--color-label-2);
-  background: transparent; border: none; cursor: pointer;
+  background: transparent; color: var(--color-label-2);
+  border: none; cursor: pointer; font-family: inherit;
+  transition: background-color .32s cubic-bezier(.32,.72,0,1), color .32s cubic-bezier(.32,.72,0,1),
+              padding .32s cubic-bezier(.32,.72,0,1), transform .15s;
 }
-.tab-pill {
-  height: 48px; padding: 0 18px 0 14px; border-radius: 24px;
-  display: flex; align-items: center; gap: 8px;
-  background: var(--color-brand); color: var(--color-on-brand);
-  font-size: 14px; font-weight: 700; border: none; cursor: pointer;
+.tab-item.on { background: var(--color-brand); color: var(--color-on-brand); padding: 0 18px 0 14px; }
+.tab-label {
+  display: grid; grid-template-columns: 0fr; opacity: 0; margin-left: 0;
+  transition: grid-template-columns .32s cubic-bezier(.32,.72,0,1), margin-left .32s cubic-bezier(.32,.72,0,1), opacity .2s;
 }
-.tab-btn:active, .tab-pill:active { transform: scale(.94); }
+.tab-label > span {
+  min-width: 0; overflow: hidden; white-space: nowrap;
+  font-size: 14px; font-weight: 700;
+}
+.tab-item.on .tab-label { grid-template-columns: 1fr; opacity: 1; margin-left: 8px; }
+.tab-item:active { transform: scale(.94); }
+
+/* The bar is its own view-transition layer: it stays put while the page
+   slides underneath, and shows the live element (so the pill animation above
+   plays) instead of cross-fading two snapshots. Screens without a bar fade it. */
+.tab-bar { view-transition-name: tab-bar; }
+::view-transition-group(tab-bar) { animation: none; }
+::view-transition-old(tab-bar) { display: none; }
+::view-transition-new(tab-bar) { animation: none; }
+::view-transition-old(tab-bar):only-child { display: block; animation: tx-fade-out 200ms ease both; }
+::view-transition-new(tab-bar):only-child { animation: tx-fade-in 200ms ease both; }
 
 /* Catalog card: name then a status line saying where the item lives */
 .itm-nm {
@@ -851,3 +870,9 @@ select.input { appearance: none; -webkit-appearance: none; }
   font-size: 14px; font-weight: 600; color: var(--color-label-2);
 }
 .auth-error { font-size: 14px; color: var(--color-warn); }
+
+/* One focus ring for keyboard users in the app's accent; pointer taps don't
+   leave the browser's default outline behind on buttons and rows. */
+:focus-visible { outline: 2px solid var(--color-tint); outline-offset: 2px; }
+.row:focus-visible, .grp :focus-visible { outline-offset: -2px; border-radius: 14px; }
+button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible) { outline: none; }

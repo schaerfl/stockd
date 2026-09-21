@@ -242,8 +242,8 @@ export default function SearchPage() {
         className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet"
         style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
           <div className="sheet-grabber" />
-          <h3 className="text-lg font-bold text-forest-500 mb-1">{t('search.addToListTitle')}</h3>
-          <p className="text-sm text-muted mb-3">"{addToListItem.name}"</p>
+          <h3 className="text-[20px] font-extrabold tracking-[-0.02em] mb-1">{t('search.addToListTitle')}</h3>
+          <p className="text-[14px] text-[var(--color-label-2)] mb-4">{addToListItem.name}</p>
 
           {/* Qty & Unit */}
           <div className="grid grid-cols-2 gap-2 mb-3">
@@ -263,14 +263,16 @@ export default function SearchPage() {
 
           {/* List picker */}
           <label className="lbl">{t('search.selectList')}</label>
-          <div className="grp max-h-48 overflow-y-auto mb-3">
+          <div className="grp max-h-60 overflow-y-auto mb-4">
             {lists.map((list) => (
-              <button key={list.id}
+              <button key={list.id} aria-pressed={selectedListId === list.id}
                 onClick={() => setSelectedListId(list.id)}
-                className={`row w-full text-left ${selectedListId === list.id ? 'bg-[var(--color-tint-soft)]' : ''}`}>
-                <CategoryGlyph emoji={list.emoji} name={list.name} size={17} />
-                <span className="nm"><span className="t">{list.name}</span></span>
-                {selectedListId === list.id && <Check size={16} className="text-forest-500 shrink-0" />}
+                className="row w-full text-left">
+                <IconTile emoji={list.emoji} name={list.name} size={32} />
+                <span className="nm"><span className="t block">{list.name}</span></span>
+                <span className={`cbx ${selectedListId === list.id ? 'on' : ''}`}>
+                  <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg>
+                </span>
               </button>
             ))}
           </div>
@@ -478,10 +480,13 @@ export default function SearchPage() {
   }
 
   // One catalog row: tone tile, name, trailing add/check button.
-  function ItemRow({ item }: { item: SearchItem }) {
+  // Render helpers are called as functions, not mounted as components: a
+  // component defined inside the page is a new type on every render, which
+  // remounted every row (and replayed the entrance fade) on any state change.
+  function itemRow(item: SearchItem) {
     const onList = item.lists.length > 0;
     const row = (
-      <div className="row" {...(item.history_id ? pressable(() => openEditModal(item)) : {})}>
+      <div className="row" key={item.history_id ? undefined : item.name} {...(item.history_id ? pressable(() => openEditModal(item)) : {})}>
         <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
         <span className="flex-1 min-w-0 text-[16px] font-semibold truncate">{item.name}</span>
         <button
@@ -495,13 +500,13 @@ export default function SearchPage() {
       </div>
     );
     return item.history_id ? (
-      <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.history_id!, message: t('undo.historyDeleted', { name: item.name }), onCommit: () => deleteHistoryMutation.mutate(item.history_id!) })}>
+      <SwipeToDelete key={item.name} onDelete={() => deleteWithUndo({ id: item.history_id!, message: t('undo.historyDeleted', { name: item.name }), onCommit: () => deleteHistoryMutation.mutate(item.history_id!) })}>
         {row}
       </SwipeToDelete>
     ) : row;
   }
 
-  function NewItemCard({ categoryId, heading }: { categoryId: string | null; heading: string }) {
+  function newItemCard({ categoryId, heading }: { categoryId: string | null; heading: string }) {
     return (
       <div className="bg-[var(--color-warm-100)] border border-[var(--color-separator)] rounded-[22px] p-4 flex flex-col gap-3">
         <span className="lbl m-0">{heading}</span>
@@ -587,17 +592,15 @@ export default function SearchPage() {
         <div className="flex-1 overflow-y-auto px-4 pt-2 pb-tabbar scroll-container flex flex-col gap-3">
           {/* New item form */}
           {showNewItemForm && (
-            <NewItemCard categoryId={selectedCategory.id}
-              heading={t('search.newItemFor', { category: translateCategoryName(selectedCategory.name, t) })} />
+            newItemCard({ categoryId: selectedCategory.id,
+              heading: t('search.newItemFor', { category: translateCategoryName(selectedCategory.name, t) }) })
           )}
 
           {categoryItems.length > 0 ? (
             <>
               <p className="sh">{t('search.items')} · {categoryItems.length}</p>
               <div className="grp">
-                {categoryItems.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => (
-                  <ItemRow key={item.name} item={item} />
-                ))}
+                {categoryItems.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => itemRow(item))}
               </div>
             </>
           ) : !showNewItemForm ? (
@@ -678,9 +681,7 @@ export default function SearchPage() {
           <>
             <p className="sh">{t('search.results')} · {filteredResults.length}</p>
             <div className="grp">
-              {filteredResults.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => (
-                <ItemRow key={item.name} item={item} />
-              ))}
+              {filteredResults.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => itemRow(item))}
             </div>
           </>
         ) : query.length > 0 ? (
@@ -692,7 +693,7 @@ export default function SearchPage() {
         ) : (
           <>
             {/* New item form (root) */}
-            {showNewItemForm && <NewItemCard categoryId={null} heading={t('search.newItem')} />}
+            {showNewItemForm && newItemCard({ categoryId: null, heading: t('search.newItem') })}
 
             {/* New category form */}
             {showNewCat && (
@@ -748,9 +749,7 @@ export default function SearchPage() {
               <>
                 <p className="sh">{t('search.allItems')} · {filteredAll.length}</p>
                 <div className="grp stagger-in">
-                  {filteredAll.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => (
-                    <ItemRow key={item.name} item={item} />
-                  ))}
+                  {filteredAll.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => itemRow(item))}
                 </div>
               </>
             )}
