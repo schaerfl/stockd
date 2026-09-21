@@ -1,42 +1,40 @@
 import type { ReactNode } from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft } from '../lib/ui-icons';
 
 interface PageHeaderProps {
   /** Large title (h1). Accepts markup for e.g. a leading emoji. */
   title: ReactNode;
-  /** Optional muted line directly under the title. */
-  sub?: ReactNode;
-  /** Buttons on the title row, right-aligned and centered to the title line. */
-  actions?: ReactNode;
-  /** Detail-screen variant: back row above the title. */
+  /** Short count/status tag rendered next to the title. */
+  tag?: ReactNode;
+  /** Tag colour: green tint (default) or amber for "running low". */
+  tagTone?: 'green' | 'amber';
+  /** Detail-screen variant: back chevron on the left of the title row. */
   back?: { label: string; onClick: () => void };
-  /** Buttons on the right side of the back row. */
-  backActions?: ReactNode;
+  /** Buttons on the title row, right-aligned. */
+  actions?: ReactNode;
 }
 
 /**
- * Unified screen header: optional back row, then a large-title row with the
- * action buttons on the same line as the title. Typography mirrors the old
- * `.lt-block` rules (30px bold, -0.022em tracking, 12.5px muted sub).
+ * Unified screen header: one row holding the optional back chevron, the large
+ * title with an optional count tag, and the action buttons. The same height
+ * and title position on every screen is the point.
  */
-export default function PageHeader({ title, sub, actions, back, backActions }: PageHeaderProps) {
+export default function PageHeader({ title, tag, tagTone, back, actions }: PageHeaderProps) {
   return (
-    <div className="px-6 pb-2.5" style={{ paddingTop: 'calc(max(0.5rem, env(safe-area-inset-top)))' }}>
-      {back && (
-        <div className="flex items-center justify-between min-h-[38px]">
-          <button onClick={back.onClick} className="flex items-center gap-0.5 text-forest-500 text-[15px]">
-            <ChevronLeft size={18} strokeWidth={2.2} /> {back.label}
+    <div className="px-5 pb-1.5 shrink-0" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
+      <div className="flex items-center gap-1 h-11">
+        {back && (
+          <button onClick={back.onClick} aria-label={back.label}
+            className="w-8 h-11 -ml-2 flex items-center justify-center shrink-0 text-[var(--color-label)]">
+            <ChevronLeft size={22} />
           </button>
-          {backActions && <div className="flex items-center gap-1.5">{backActions}</div>}
+        )}
+        <div className="flex-1 min-w-0 flex items-center gap-2.5 mr-2">
+          <h1 className="m-0 min-w-0 truncate text-[26px] font-extrabold leading-[1.1] tracking-[-0.04em] text-[var(--color-label)]">{title}</h1>
+          {tag != null && tag !== '' && <span className={`tag ${tagTone === 'amber' ? 'amber' : ''}`}>{tag}</span>}
         </div>
-      )}
-      <div className={`flex items-center justify-between gap-3 ${back ? 'pt-1' : 'pt-2'}`}>
-        <h1 className="min-w-0 truncate text-[30px] font-bold leading-[1.1] tracking-[-0.022em] text-[var(--color-label)]">
-          {title}
-        </h1>
         {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
       </div>
-      {sub && <div className="mt-[5px] text-[12.5px] text-[var(--color-label-3)]">{sub}</div>}
     </div>
   );
 }

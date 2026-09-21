@@ -11,7 +11,7 @@ interface SwipeToDeleteProps {
 const THRESHOLD = 72;
 const MAX_OFFSET = 88;
 
-export default function SwipeToDelete({ onDelete, children, label, bgColor = 'bg-red-500' }: SwipeToDeleteProps) {
+export default function SwipeToDelete({ onDelete, children, label, bgColor = 'bg-[var(--color-warn)]' }: SwipeToDeleteProps) {
   const { t } = useI18n();
   const startXRef = useRef(0);
   const startYRef = useRef(0);

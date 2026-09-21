@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Home, Users } from 'lucide-react';
+import { ChevronRight, House2, Users, BasketShopping } from '../lib/ui-icons';
+import AuthLayout from '../components/AuthLayout';
 import { api } from '../lib/api';
 import { useI18n } from '../i18n/I18nContext';
-import { pressable } from '../lib/a11y';
 
 export default function Setup() {
   const { t } = useI18n();
@@ -35,75 +35,60 @@ export default function Setup() {
     onError: (err: any) => setError(err.error || t('errors.generic')),
   });
 
-  if (mode === 'choice') {
+  // Called as a function, not rendered as a component, so the buttons are not
+  // remounted on every keystroke in the forms below.
+  function option({ which, icon: Icon, title, hint, tint }: {
+    which: 'create' | 'join'; icon: typeof House2; title: string; hint: string; tint: boolean;
+  }) {
+    const on = mode === which;
     return (
-      <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
-        <div className="w-full max-w-sm">
-          <div className="text-center mb-12">
-            <h1 className="wordmark">stock<span>'d</span></h1>
-            <p className="text-muted text-sm mt-3">{t('setup.subtitle')}</p>
-          </div>
-
-          <p className="sh">{t('setup.title')}</p>
-          <div className="grp">
-            <div className="row" {...pressable(() => setMode('create'))}>
-              <div className="ic ic-tile tint"><Home size={15} strokeWidth={1.8} /></div>
-              <div className="nm">
-                <div className="t">{t('setup.createHousehold')}</div>
-              </div>
-            </div>
-            <div className="row" {...pressable(() => setMode('join'))}>
-              <div className="ic"><Users size={14} strokeWidth={1.8} /></div>
-              <div className="nm">
-                <div className="t">{t('setup.joinWithCode')}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <button type="button" aria-expanded={on} onClick={() => { setMode(on ? 'choice' : which); setError(''); }}
+        className={`grp w-full text-left p-4 flex items-center gap-3.5 ${on ? '!border-[var(--color-tint)] !border-2 !p-[15px]' : ''}`}>
+        <span className={`ic-tile ${tint ? 'tint' : 'fill'} !w-11 !h-11 !rounded-[14px]`}><Icon size={20} /></span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[17px] font-bold tracking-[-0.015em]">{title}</span>
+          <span className="block text-[13px] text-[var(--color-label-2)] mt-0.5">{hint}</span>
+        </span>
+        <ChevronRight size={16} className={`text-[var(--color-label-2)] shrink-0 transition-transform ${on ? 'rotate-90' : ''}`} />
+      </button>
     );
   }
 
   return (
-    <div className="h-full bg-warm-50 flex flex-col">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center min-h-[38px]">
-          <button onClick={() => { setMode('choice'); setError(''); }}
-            className="flex items-center gap-0.5 text-forest-500 text-[15px]">
-            <ChevronLeft size={18} strokeWidth={2.2} /> {t('setup.back')}
-          </button>
-        </div>
-      </div>
-
-      <div className="lt-block">
-        <h1>{mode === 'create' ? t('setup.createTitle') : t('setup.joinTitle')}</h1>
-      </div>
-
-      <div className="flex-1 px-6 overflow-y-auto">
-        {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl mb-3">{error}</div>}
-        {mode === 'create' ? (
-          <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate(); }} className="flex flex-col gap-3">
-            <div className="grp">
-              <div className="field">
-                <label>{t('setup.householdName')}</label>
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
-              </div>
+    <AuthLayout icon={BasketShopping} title={t('setup.title')} subtitle={t('setup.subtitle')}>
+      {option({ which: "create", icon: House2, title: t('setup.createHousehold'), hint: t('setup.createHint'), tint: true })}
+      {mode === 'create' && (
+        <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate(); }} className="flex flex-col gap-3.5">
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          <div className="grp">
+            <div className="auth-field">
+              <label htmlFor="setup-name">{t('setup.householdName')}</label>
+              <input id="setup-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
             </div>
-            <button type="submit" disabled={createMutation.isPending} className="cta mt-4">
-              {createMutation.isPending ? t('setup.creating') : t('setup.create')}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={(e) => { e.preventDefault(); joinMutation.mutate(); }} className="flex flex-col gap-3">
-            <input type="text" placeholder={t('setup.inviteCode')} value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={8} required autoFocus
-              className="w-full p-4 rounded-xl bg-white text-center font-mono text-xl tracking-[0.3em] outline-none border border-[var(--color-separator)] focus:border-forest-500" />
-            <button type="submit" disabled={joinMutation.isPending} className="cta mt-2">
-              {joinMutation.isPending ? t('setup.joining') : t('setup.join')}
-            </button>
-          </form>
-        )}
-      </div>
-    </div>
+          </div>
+          <button type="submit" disabled={createMutation.isPending} className="cta">
+            {createMutation.isPending ? t('setup.creating') : t('setup.create')}
+          </button>
+        </form>
+      )}
+
+      {option({ which: "join", icon: Users, title: t('setup.joinWithCode'), hint: t('setup.joinHint'), tint: false })}
+      {mode === 'join' && (
+        <form onSubmit={(e) => { e.preventDefault(); joinMutation.mutate(); }} className="flex flex-col gap-3.5">
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          <div className="grp">
+            <div className="auth-field">
+              <label htmlFor="setup-code">{t('setup.inviteCode')}</label>
+              <input id="setup-code" type="text" value={code} autoComplete="off"
+                onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={8} required autoFocus
+                className="tabular-nums tracking-[0.2em]" />
+            </div>
+          </div>
+          <button type="submit" disabled={joinMutation.isPending} className="cta">
+            {joinMutation.isPending ? t('setup.joining') : t('setup.join')}
+          </button>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

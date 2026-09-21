@@ -39,6 +39,9 @@ export default defineConfig({
         // Precache entries from previous builds are otherwise kept forever and
         // a rollout leaves stale assets sitting in the cache storage.
         cleanupOutdatedCaches: true,
+        // Precache the variable font (woff2) too — the app must render in
+        // Bricolage Grotesque offline, not just in the fallback stack.
+        globPatterns: ['**/*.{js,css,html,woff2,png,svg,ico,webmanifest}'],
         // The tesseract assets (~18MB) must not be precached — they are
         // fetched lazily on the first receipt scan and kept by the
         // CacheFirst runtime rule below instead.

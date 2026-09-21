@@ -8,7 +8,8 @@ import PasswordInput from '../components/PasswordInput';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { pressable } from '../lib/a11y';
-import { Moon, Shield, ShieldCheck, LogOut, ChevronRight, Globe, Grid3X3, Trash2, Camera, KeyRound, UserPen } from 'lucide-react';
+import { DarkLight, ShieldCheck, ArrowDoorOut3, ChevronRight, Language, Tags, Trash, Camera, Lock } from '../lib/ui-icons';
+import Toggle from '../components/Toggle';
 import { useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
@@ -169,37 +170,35 @@ export default function Account() {
     <div className="flex flex-col h-lvh bg-warm-50">
       {/* Sign out lives in the Account group at the bottom — a second copy up
           here was two controls for one action. */}
-      <PageHeader title={t('account.title')} />
+      <PageHeader
+        title={t('account.title')}
+        tag={user.household_role ? t(user.household_role === 'admin' ? 'family.admin' : 'family.member') : undefined}
+      />
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-3 scroll-container">
+      <div className="flex-1 overflow-y-auto px-4 pt-1 pb-tabbar scroll-container flex flex-col gap-3">
         {/* Profile Card */}
-        <div className="grp mb-3">
-          <div className="row" style={{ padding: '14px' }}>
-            <button onClick={handleAvatarClick} className="relative shrink-0">
+        <div className="grp">
+          <div className="flex items-center gap-3.5 p-4">
+            <button onClick={handleAvatarClick} className="relative shrink-0" aria-label={t('account.editProfile')}>
               {user.avatar_url ? (
-                <img src={user.avatar_url} alt={user.username} className="w-[52px] h-[52px] rounded-full object-cover" />
+                <img src={user.avatar_url} alt={user.username} className="w-14 h-14 rounded-full object-cover" />
               ) : (
-                <div className="w-[52px] h-[52px] rounded-full bg-forest-500 text-white flex items-center justify-center font-semibold text-xl">
+                <div className="w-14 h-14 rounded-full bg-[var(--color-brand)] text-[var(--color-on-brand)] flex items-center justify-center font-extrabold text-[20px]">
                   {user.username[0].toUpperCase()}
                 </div>
               )}
-              <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-forest-500 flex items-center justify-center border-2 border-white">
+              <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[var(--color-brand)] flex items-center justify-center border-2 border-[var(--color-warm-100)]">
                 <Camera size={10} className="text-white" />
               </div>
               <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
             </button>
-            <div className="nm">
-              <div className="t" style={{ fontSize: 18, fontWeight: 700 }}>{user.username}</div>
-              <div className="s">{user.email}</div>
-              {/* Role badge — mirrors the household role shown in Family */}
-              {user.household_role && (
-                <span className="role-badge mt-1.5">
-                  {t(user.household_role === 'admin' ? 'family.admin' : 'family.member')}
-                </span>
-              )}
+            <div className="flex-1 min-w-0">
+              <div className="text-[18px] font-extrabold tracking-[-0.02em] truncate">{user.username}</div>
+              <div className="text-[13px] text-[var(--color-label-2)] truncate">{user.email}</div>
             </div>
-            <button onClick={openEditProfile} className="hbtn shrink-0">
-              <UserPen size={14} strokeWidth={1.7} />
+            <button onClick={openEditProfile}
+              className="h-9 px-3.5 rounded-[12px] bg-[var(--color-warm-100)] border border-[var(--color-separator)] text-[14px] font-semibold shrink-0">
+              {t('account.edit')}
             </button>
           </div>
         </div>
@@ -207,13 +206,13 @@ export default function Account() {
         {/* Preferences */}
         <p className="sh">{t('account.preferences')}</p>
         <div className="grp">
-          <div className="row" {...pressable(toggleDark)} role="switch" aria-checked={isDark}>
-            <div className="ic ic-tile fill"><Moon size={14} strokeWidth={1.7} /></div>
+          <div className="row">
+            <DarkLight size={18} className="text-[var(--color-label-2)] shrink-0" />
             <div className="nm"><div className="t">{t('account.darkMode')}</div></div>
-            <div className={`toggle-track ${isDark ? 'active' : ''}`}><div className="toggle-knob" /></div>
+            <Toggle on={isDark} onChange={() => toggleDark()} label={t('account.darkMode')} />
           </div>
           <div className="row">
-            <div className="ic ic-tile fill"><Globe size={14} strokeWidth={1.7} /></div>
+            <Language size={18} className="text-[var(--color-label-2)] shrink-0" />
             <div className="nm"><div className="t">{t('account.language')}</div></div>
             {/* The select's own caret is the affordance here — a ChevronRight
                 as well read as two competing controls in one row. */}
@@ -223,9 +222,9 @@ export default function Account() {
             </select>
           </div>
           <div className="row" {...pressable(() => navigate('/setup/categories'))}>
-            <div className="ic ic-tile fill"><Grid3X3 size={14} strokeWidth={1.7} /></div>
+            <Tags size={18} className="text-[var(--color-label-2)] shrink-0" />
             <div className="nm"><div className="t">{t('account.categories')}</div></div>
-            <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
+            <ChevronRight size={16} className="text-[var(--color-label-2)] shrink-0" />
           </div>
         </div>
 
@@ -233,99 +232,108 @@ export default function Account() {
         <div className="grp">
           <button type="button" onClick={() => { setShowChangePassword(true); setPasswordError(''); setPasswordSuccess(false); }}
             className="row w-full text-left">
-            <div className="ic ic-tile fill"><KeyRound size={14} strokeWidth={1.7} /></div>
+            <Lock size={18} className="text-[var(--color-label-2)] shrink-0" />
             <div className="nm"><div className="t">{t('account.changePassword')}</div></div>
-            <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
+            <ChevronRight size={16} className="text-[var(--color-label-2)] shrink-0" />
           </button>
 
           {user.totp_enabled ? (
             <>
               <div className="row">
-                <div className="ic ic-tile fill"><ShieldCheck size={14} strokeWidth={1.7} /></div>
+                <ShieldCheck size={18} className="text-[var(--color-label-2)] shrink-0" />
                 <div className="nm"><div className="t">{t('account.twoFactor')}</div></div>
-                <span className="text-forest-500 text-[14px]">{t('account.twoFactorEnabled')}</span>
+                <span className="text-[var(--color-tint)] text-[14px] font-semibold">{t('account.twoFactorEnabled')}</span>
               </div>
               <button type="button" onClick={() => { setShowDisable2fa(true); setDisableError(''); }}
                 className="row w-full text-left">
-                <div className="ic ic-tile warn"><Shield size={14} strokeWidth={1.7} /></div>
+                <ShieldCheck size={18} className="text-[var(--color-warn)] shrink-0" />
                 <div className="nm"><div className="t" style={{ color: 'var(--color-warn)' }}>{t('account.disable2fa')}</div></div>
-                <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
+                <ChevronRight size={16} className="text-[var(--color-label-2)] shrink-0" />
               </button>
             </>
           ) : (
             <button type="button" onClick={handleSetup2fa} disabled={setupLoading}
               className="row w-full text-left disabled:opacity-50">
-              <div className="ic ic-tile fill"><Shield size={14} strokeWidth={1.7} /></div>
+              <ShieldCheck size={18} className="text-[var(--color-label-2)] shrink-0" />
               <div className="nm">
                 <div className="t">{setupLoading ? t('account.settingUp') : t('account.twoFactor')}</div>
                 <div className="s">{t('account.twoFactorDesc')}</div>
               </div>
-              <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
+              <ChevronRight size={16} className="text-[var(--color-label-2)] shrink-0" />
             </button>
           )}
         </div>
 
         {/* 2FA Setup Modal */}
         {showSetup2fa && (
-          <Modal align="center" onClose={() => { setShowSetup2fa(false); setVerifyCode(''); setSetupError(''); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
-              <h3 className="text-lg font-bold text-forest-500 mb-1">{t('account.setup2fa')}</h3>
-              <p className="text-sm text-muted mb-3">{t('account.scanQr')}</p>
+          <Modal align="end" onClose={() => { setShowSetup2fa(false); setVerifyCode(''); setSetupError(''); }}
+            className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[92lvh] overflow-y-auto"
+            style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+              <div className="sheet-grabber" />
+              <h3 className="text-[20px] font-extrabold tracking-[-0.02em] mb-1">{t('account.setup2fa')}</h3>
+              <p className="text-[15px] text-[var(--color-label-2)] mb-4">{t('account.scanQr')}</p>
               {qrDataUrl && (
                 <div className="flex justify-center mb-3">
                   <img src={qrDataUrl} alt={t('account.qrAlt')} className="w-48 h-48 rounded-xl" />
                 </div>
               )}
-              <p className="text-xs text-muted mb-1">{t('account.manualSecret')}</p>
-              <div className="bg-warm-50 rounded-xl p-2.5 text-xs font-mono text-forest-500 break-all select-all mb-3">
+              <p className="lbl">{t('account.manualSecret')}</p>
+              <div className="bg-[var(--color-fill)] rounded-[12px] p-3 text-[13px] tabular-nums break-all select-all mb-3">
                 {totpSecret}
               </div>
-              {setupError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{setupError}</div>}
-              <form onSubmit={handleConfirm2fa} className="space-y-2.5">
+              {setupError && <div className="text-[14px] text-[var(--color-warn)] mb-3" role="alert">{setupError}</div>}
+              <form onSubmit={handleConfirm2fa} className="flex flex-col gap-2.5">
                 <input
                   type="text" inputMode="numeric" pattern="\d{6}" maxLength={6}
                   placeholder={t('account.codePlaceholder')} value={verifyCode}
                   onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center text-lg font-semibold tracking-widest focus:border-forest-500 focus:bg-white outline-none"
+                  className="input text-center text-lg font-semibold tracking-widest"
                 />
                 <button type="submit" disabled={setupLoading || verifyCode.length !== 6}
-                  className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
+                  className="cta">
                   {setupLoading ? t('account.verifying') : t('account.confirmEnable')}
                 </button>
                 <button type="button" onClick={() => { setShowSetup2fa(false); setVerifyCode(''); setSetupError(''); }}
-                  className="w-full text-center text-muted text-sm py-1">{t('account.cancel')}</button>
+                  className="w-full text-center text-[var(--color-label-2)] text-[15px] font-semibold py-2">{t('account.cancel')}</button>
               </form>
           </Modal>
         )}
 
         {/* Disable 2FA Modal */}
         {showDisable2fa && (
-          <Modal align="center" onClose={() => { setShowDisable2fa(false); setDisablePassword(''); setDisableCode(''); setDisableError(''); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
-              <h3 className="text-lg font-bold text-red-500 mb-1">{t('account.disable2faTitle')}</h3>
-              <p className="text-sm text-muted mb-3">{t('account.disable2faDesc')}</p>
-              {disableError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{disableError}</div>}
-              <form onSubmit={handleDisable2fa} className="space-y-2.5">
+          <Modal align="end" onClose={() => { setShowDisable2fa(false); setDisablePassword(''); setDisableCode(''); setDisableError(''); }}
+            className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[92lvh] overflow-y-auto"
+            style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+              <div className="sheet-grabber" />
+              <h3 className="text-[20px] font-extrabold tracking-[-0.02em] mb-1">{t('account.disable2faTitle')}</h3>
+              <p className="text-[15px] text-[var(--color-label-2)] mb-4">{t('account.disable2faDesc')}</p>
+              {disableError && <div className="text-[14px] text-[var(--color-warn)] mb-3" role="alert">{disableError}</div>}
+              <form onSubmit={handleDisable2fa} className="flex flex-col gap-2.5">
                 <PasswordInput placeholder={t('account.password')} value={disablePassword}
                   onChange={(e) => setDisablePassword(e.target.value)} />
                 <input type="text" inputMode="numeric" pattern="\d{6}" maxLength={6}
                   placeholder={t('account.codePlaceholder')} value={disableCode}
                   onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center text-lg font-semibold tracking-widest focus:border-forest-500 focus:bg-white outline-none"
+                  className="input text-center text-lg font-semibold tracking-widest"
                 />
                 <button type="submit" disabled={disableLoading || !disablePassword || disableCode.length !== 6}
-                  className="w-full p-3 rounded-xl bg-red-500 text-white font-bold text-sm disabled:opacity-50">
+                  className="cta" style={{ background: 'var(--color-warn)' }}>
                   {disableLoading ? t('account.disabling') : t('account.disable')}
                 </button>
                 <button type="button" onClick={() => { setShowDisable2fa(false); setDisablePassword(''); setDisableCode(''); setDisableError(''); }}
-                  className="w-full text-center text-muted text-sm py-1">{t('account.cancel')}</button>
+                  className="w-full text-center text-[var(--color-label-2)] text-[15px] font-semibold py-2">{t('account.cancel')}</button>
               </form>
           </Modal>
         )}
 
         {/* Edit Profile Modal */}
         {showEditProfile && (
-          <Modal align="center" onClose={() => setShowEditProfile(false)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
-              <h3 className="text-lg font-bold text-forest-500 mb-3">{t('account.editProfile')}</h3>
-              {profileError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{profileError}</div>}
+          <Modal align="end" onClose={() => setShowEditProfile(false)}
+            className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[92lvh] overflow-y-auto"
+            style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+              <div className="sheet-grabber" />
+              <h3 className="text-[20px] font-extrabold tracking-[-0.02em] mb-3">{t('account.editProfile')}</h3>
+              {profileError && <div className="text-[14px] text-[var(--color-warn)] mb-3" role="alert">{profileError}</div>}
               <form onSubmit={(e) => {
                 e.preventDefault();
                 const updates: { username?: string; email?: string } = {};
@@ -333,88 +341,93 @@ export default function Account() {
                 if (editEmail !== user.email) updates.email = editEmail;
                 if (Object.keys(updates).length > 0) updateProfileMutation.mutate(updates);
                 else setShowEditProfile(false);
-              }} className="space-y-2.5">
+              }} className="flex flex-col gap-2.5">
                 <div>
-                  <label className="text-xs font-semibold text-muted mb-1 block">{t('account.username')}</label>
+                  <label className="lbl">{t('account.username')}</label>
                   <input type="text" value={editUsername} onChange={(e) => setEditUsername(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none"
+                    className="input"
                     required minLength={3} maxLength={32} />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-muted mb-1 block">{t('account.emailLabel')}</label>
+                  <label className="lbl">{t('account.emailLabel')}</label>
                   <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none"
+                    className="input"
                     required />
                 </div>
                 <button type="submit" disabled={updateProfileMutation.isPending}
-                  className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
+                  className="cta">
                   {updateProfileMutation.isPending ? t('account.saving') : t('account.save')}
                 </button>
                 <button type="button" onClick={() => setShowEditProfile(false)}
-                  className="w-full text-center text-muted text-sm py-1">{t('account.cancel')}</button>
+                  className="w-full text-center text-[var(--color-label-2)] text-[15px] font-semibold py-2">{t('account.cancel')}</button>
               </form>
           </Modal>
         )}
 
         {/* Change Password Modal */}
         {showChangePassword && (
-          <Modal align="center" onClose={() => { setShowChangePassword(false); setCurrentPassword(''); setNewPassword(''); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
-              <h3 className="text-lg font-bold text-forest-500 mb-3">{t('account.changePassword')}</h3>
-              {passwordError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{passwordError}</div>}
-              {passwordSuccess && <div className="text-forest-500 text-sm bg-forest-50 p-2.5 rounded-xl mb-3">{t('account.passwordChanged')}</div>}
-              <form onSubmit={(e) => { e.preventDefault(); changePasswordMutation.mutate(); }} className="space-y-2.5">
+          <Modal align="end" onClose={() => { setShowChangePassword(false); setCurrentPassword(''); setNewPassword(''); }}
+            className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[92lvh] overflow-y-auto"
+            style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+              <div className="sheet-grabber" />
+              <h3 className="text-[20px] font-extrabold tracking-[-0.02em] mb-3">{t('account.changePassword')}</h3>
+              {passwordError && <div className="text-[14px] text-[var(--color-warn)] mb-3" role="alert">{passwordError}</div>}
+              {passwordSuccess && <div className="text-[14px] text-[var(--color-tint)] font-semibold mb-3" role="status">{t('account.passwordChanged')}</div>}
+              <form onSubmit={(e) => { e.preventDefault(); changePasswordMutation.mutate(); }} className="flex flex-col gap-2.5">
                 <div>
                   <PasswordInput placeholder={t('account.currentPassword')} value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)} required />
                   <button type="button" onClick={() => { setShowChangePassword(false); navigate('/forgot-password'); }}
-                    className="text-forest-500 text-xs font-semibold mt-1.5">{t('account.forgotPassword')}</button>
+                    className="text-[var(--color-tint)] text-[13px] font-semibold mt-2 px-1">{t('account.forgotPassword')}</button>
                 </div>
                 <PasswordInput placeholder={t('account.newPassword')} value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)} required minLength={8} />
                 <button type="submit" disabled={changePasswordMutation.isPending || !currentPassword || !newPassword}
-                  className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
+                  className="cta">
                   {changePasswordMutation.isPending ? t('account.saving') : t('account.changePassword')}
                 </button>
                 <button type="button" onClick={() => { setShowChangePassword(false); setCurrentPassword(''); setNewPassword(''); }}
-                  className="w-full text-center text-muted text-sm py-1">{t('account.cancel')}</button>
+                  className="w-full text-center text-[var(--color-label-2)] text-[15px] font-semibold py-2">{t('account.cancel')}</button>
               </form>
           </Modal>
         )}
 
         {/* Sign Out & Delete */}
-        <p className="sh">{t('account.title')}</p>
         <div className="grp">
           <div className="row" {...pressable(() => logout.mutate())}>
-            <div className="ic ic-tile"><LogOut size={16} strokeWidth={1.8} /></div>
+            <ArrowDoorOut3 size={18} className="text-[var(--color-label-2)] shrink-0" />
             <div className="nm"><div className="t">{t('account.signOut')}</div></div>
           </div>
           <div className="row" {...pressable(() => setShowDeleteAccount(true))}>
-            <div className="ic ic-tile warn"><Trash2 size={16} strokeWidth={1.8} /></div>
+            <Trash size={18} className="text-[var(--color-warn)] shrink-0" />
             <div className="nm"><div className="t" style={{ color: 'var(--color-warn)' }}>{t('account.deleteAccount')}</div></div>
           </div>
         </div>
 
-        <p className="text-center text-[10.5px] text-[var(--color-label-3)] mt-6">
+        <p className="text-center text-[12px] text-[var(--color-label-2)] pt-1">
           {t('account.version', { version: __APP_VERSION__ })}
         </p>
 
         {/* Delete Account Modal */}
         {showDeleteAccount && (
-          <Modal align="center" onClose={() => { setShowDeleteAccount(false); setDeletePassword(''); setDeleteError(''); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
-              <h3 className="text-lg font-bold text-red-500 mb-1">{t('account.deleteAccountTitle')}</h3>
-              <p className="text-sm text-muted mb-3">{t('account.deleteAccountMessage')}</p>
-              {deleteError && <div className="text-red-500 text-sm bg-red-50 p-2.5 rounded-xl mb-3">{deleteError}</div>}
+          <Modal align="end" onClose={() => { setShowDeleteAccount(false); setDeletePassword(''); setDeleteError(''); }}
+            className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[92lvh] overflow-y-auto"
+            style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+              <div className="sheet-grabber" />
+              <h3 className="text-[20px] font-extrabold tracking-[-0.02em] mb-1">{t('account.deleteAccountTitle')}</h3>
+              <p className="text-[15px] text-[var(--color-label-2)] mb-4">{t('account.deleteAccountMessage')}</p>
+              {deleteError && <div className="text-[14px] text-[var(--color-warn)] mb-3" role="alert">{deleteError}</div>}
               <PasswordInput placeholder={t('account.password')} value={deletePassword}
                 onChange={(e) => setDeletePassword(e.target.value)}
-                className="w-full p-3 pr-12 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none mb-3" />
+                className="input pr-12 mb-3" />
               <div className="flex gap-2">
                 <button onClick={() => { setShowDeleteAccount(false); setDeletePassword(''); setDeleteError(''); }}
-                  className="flex-1 p-3 rounded-xl bg-warm-100 text-forest-500 font-semibold text-sm">
+                  className="gbtn flex-1">
                   {t('account.cancel')}
                 </button>
                 <button onClick={() => deleteAccountMutation.mutate()}
                   disabled={!deletePassword || deleteAccountMutation.isPending}
-                  className="flex-1 p-3 rounded-xl bg-red-500 text-white font-bold text-sm disabled:opacity-50">
+                  className="cta flex-1" style={{ background: 'var(--color-warn)' }}>
                   {deleteAccountMutation.isPending ? t('account.deleting') : t('account.deleteAccountConfirm')}
                 </button>
               </div>

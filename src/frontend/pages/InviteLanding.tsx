@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
+import AuthLayout from '../components/AuthLayout';
+import { Gift, Users, ArrowDoorIn } from '../lib/ui-icons';
 
 export default function InviteLanding() {
   const { token } = useParams<{ token: string }>();
@@ -37,71 +39,61 @@ export default function InviteLanding() {
 
   if (isLoading) {
     return (
-      <div className="h-full bg-warm-50 flex items-center justify-center">
-        <div className="text-muted text-sm">{t('invite.loading')}</div>
+      <div className="h-lvh bg-[var(--color-warm-50)] flex items-center justify-center">
+        <div className="text-[14px] text-[var(--color-label-2)]">{t('invite.loading')}</div>
       </div>
     );
   }
 
   if (isError || !invite) {
     return (
-      <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
-        <div className="w-full max-w-sm text-center">
-          <h1 className="wordmark mb-6">stock<span>'d</span></h1>
-          <div className="text-4xl mb-3">😕</div>
-          <h2 className="text-2xl font-semibold tracking-tight mb-2">{t('invite.expiredTitle')}</h2>
-          <p className="text-muted text-sm mb-8">{t('invite.expiredMessage')}</p>
-          <Link to="/login" className="cta inline-block text-center">{t('invite.goToLogin')}</Link>
-        </div>
-      </div>
+      <AuthLayout icon={Gift} title={t('invite.expiredTitle')} subtitle={t('invite.expiredMessage')}>
+        <Link to="/login" className="cta flex items-center justify-center">{t('invite.goToLogin')}</Link>
+      </AuthLayout>
     );
   }
 
   if (joined) {
     return (
-      <div className="h-full bg-warm-50 flex flex-col items-center justify-center p-6">
-        <div className="text-4xl mb-3">🎉</div>
-        <h1 className="text-2xl font-semibold tracking-tight mb-2">{t('invite.welcomeTitle')}</h1>
-        <p className="text-muted text-sm">{t('invite.joinedMessage', { name: invite.household_name })}</p>
-      </div>
+      <AuthLayout icon={Gift} title={t('invite.welcomeTitle')}
+        subtitle={t('invite.joinedMessage', { name: invite.household_name })}>
+        {null}
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <h1 className="wordmark">stock<span>'d</span></h1>
-          <p className="text-muted text-sm mt-3">{t('invite.invitedTitle')}</p>
-        </div>
-
-        <div className="inv mb-6">
-          <div className="lbl">{t('invite.inviteCodeLabel')}</div>
-          <div className="code">{invite.invite_code}</div>
-          <div className="hint">{t('invite.joinMessage', { name: invite.household_name })}</div>
-        </div>
-
-        {error && <div className="text-red-500 text-sm bg-red-50 p-3 rounded-xl mb-3">{error}</div>}
-
-        {isAuthenticated ? (
-          user?.household_id ? (
-            <p className="text-muted text-sm text-center">{t('invite.alreadyHousehold')}</p>
-          ) : (
-            <button onClick={handleJoin} disabled={joining} className="cta">
-              {joining ? t('invite.joining') : t('invite.joinButton', { name: invite.household_name })}
-            </button>
-          )
-        ) : (
-          <div className="space-y-2.5">
-            <Link to={`/register?invite=${token}`} className="cta inline-block text-center">
-              {t('invite.createAndJoin')}
-            </Link>
-            <Link to={`/login?invite=${token}`} className="gbtn inline-block text-center">
-              {t('invite.signInAndJoin')}
-            </Link>
+    <AuthLayout icon={Gift} title={t('invite.invitedTitle')} subtitle={t('invite.joinMessage', { name: invite.household_name })}>
+      <div className="grp p-4 flex items-center gap-3">
+        <span className="ic-tile w-11 h-11 rounded-[14px]"><Users size={20} /></span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[17px] font-bold tracking-[-0.015em] truncate">{invite.household_name}</div>
+          <div className="text-[13px] text-[var(--color-label-2)] tabular-nums">
+            {t('invite.inviteCodeLabel')} · {invite.invite_code}
           </div>
-        )}
+        </div>
       </div>
-    </div>
+
+      {error && <div className="auth-error" role="alert">{error}</div>}
+
+      {isAuthenticated ? (
+        user?.household_id ? (
+          <p className="text-[15px] text-[var(--color-label-2)] text-center">{t('invite.alreadyHousehold')}</p>
+        ) : (
+          <button onClick={handleJoin} disabled={joining} className="cta">
+            {joining ? t('invite.joining') : t('invite.joinButton', { name: invite.household_name })}
+          </button>
+        )
+      ) : (
+        <>
+          <Link to={`/register?invite=${token}`} className="cta flex items-center justify-center">
+            {t('invite.createAndJoin')}
+          </Link>
+          <Link to={`/login?invite=${token}`} className="gbtn flex items-center justify-center gap-2">
+            <ArrowDoorIn size={18} /> {t('invite.signInAndJoin')}
+          </Link>
+        </>
+      )}
+    </AuthLayout>
   );
 }

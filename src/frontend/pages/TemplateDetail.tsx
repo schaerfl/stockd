@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Play, X, Search, Minus } from 'lucide-react';
+import { Plus, CartShopping, Xmark, Magnifier } from '../lib/ui-icons';
+import Stepper from '../components/Stepper';
+import TabBar from '../components/TabBar';
 import { api } from '../lib/api';
 import Fab from '../components/Fab';
 import Modal from '../components/Modal';
 import { pressable } from '../lib/a11y';
-import { IconTile } from '../lib/icons';
+import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import SwipeToDelete from '../components/SwipeToDelete';
 import PageHeader from '../components/PageHeader';
@@ -169,24 +171,23 @@ export default function TemplateDetail() {
   });
 
   const tplName = template?.name ?? '';
-  const tplEmoji = template?.emoji ?? '📋';
 
   return (
     <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
-        title={<><span className="mr-2">{tplEmoji}</span>{tplName}</>}
-        sub={t(items.length === 1 ? 'templates.itemCount' : 'templates.itemsCount', { count: String(items.length) })}
+        title={tplName}
+        tag={String(items.length)}
         back={{ label: t('templates.back'), onClick: () => navigate('/templates') }}
-        backActions={
-          <>
-            <button onClick={() => createListMutation.mutate()} className="hbtn">
-              <Play size={15} strokeWidth={2} />
-            </button>
-          </>
-        }
       />
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32 scroll-container">
+      <div className="flex-1 overflow-y-auto px-4 pt-1 pb-tabbar scroll-container flex flex-col gap-3">
+        {items.length > 0 && (
+          <button onClick={() => createListMutation.mutate()} disabled={createListMutation.isPending}
+            className="cta flex items-center justify-center gap-2">
+            <CartShopping size={18} /> {t('templates.startList')}
+          </button>
+        )}
+
         {items.length === 0 && (
           <div className="text-center py-12">
             <p className="text-muted text-sm mb-4">{t('templates.noItems')}</p>
@@ -197,42 +198,41 @@ export default function TemplateDetail() {
         )}
 
         {Object.values(grouped).map((group) => (
-          <div key={group.category.id}>
-            <p className="sh">{group.category.emoji} {translateCategoryName(group.category.name, t)}</p>
+          <div key={group.category.id} className="flex flex-col gap-2">
+            <p className="flex items-center gap-2 px-1 pt-1.5 text-[13.5px] font-bold"
+              style={{ color: `var(--cat-${resolveTone(group.category.emoji, group.category.name)}-fg)` }}>
+              <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={15} />
+              {translateCategoryName(group.category.name, t)}
+            </p>
             <div className="grp">
               {group.items.map((item) => (
                 <SwipeToDelete key={`${item.name}-${item._idx}`} onDelete={() => removeItem(item._idx)}>
                   <div className="row">
+                    <IconTile emoji={group.category.emoji} name={group.category.name} size={32} />
                     <div className="nm"><div className="t">{item.name}</div></div>
-                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <button onClick={() => changeQty(item._idx, -1)}
-                        aria-label={t('common.decrease')}
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
-                        <Minus size={11} strokeWidth={2.2} />
-                      </button>
-                      {editingQtyIdx === item._idx ? (
+                    {editingQtyIdx === item._idx ? (
                         <input
                           type="number" value={editQtyVal}
                           onChange={(e) => setEditQtyVal(e.target.value)}
                           onBlur={() => commitQtyEdit(item._idx)}
                           onKeyDown={(e) => { if (e.key === 'Enter') commitQtyEdit(item._idx); }}
-                          className="w-10 text-center text-[14px] font-medium text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 outline-none"
+                          className="w-16 h-9 text-center text-[15px] font-bold bg-[var(--color-fill)] rounded-[10px] outline-none tabular-nums"
                           autoFocus
                         />
                       ) : (
-                        <button onClick={() => { setEditingQtyIdx(item._idx); setEditQtyVal(String(item.quantity)); }}
-                          className="min-w-[1.5rem] text-center text-[14px] font-medium text-[var(--color-label)] py-0.5"
-                          style={{ fontFeatureSettings: '"tnum"' }}>
-                          {item.quantity}
-                        </button>
+                        <Stepper
+                          value={
+                            <button onClick={(e) => { e.stopPropagation(); setEditingQtyIdx(item._idx); setEditQtyVal(String(item.quantity)); }}>
+                              {item.quantity}
+                            </button>
+                          }
+                          unit={item.unit || 'pcs'}
+                          onDec={() => changeQty(item._idx, -1)}
+                          onInc={() => changeQty(item._idx, 1)}
+                          decLabel={t('common.decrease')}
+                          incLabel={t('common.increase')}
+                        />
                       )}
-                      <button onClick={() => changeQty(item._idx, 1)}
-                        aria-label={t('common.increase')}
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
-                        <Plus size={11} strokeWidth={2.2} />
-                      </button>
-                      <span className="text-[12px] text-[var(--color-label-2)] ml-1 min-w-[2rem]">{item.unit || 'pcs'}</span>
-                    </div>
                   </div>
                 </SwipeToDelete>
               ))}
@@ -242,24 +242,27 @@ export default function TemplateDetail() {
       </div>
 
       {/* Add item modal */}
-      <Fab onClick={() => { setShowAddItem(true); setAddTab('existing'); setExistingSearch(''); }} label={t('fab.addItem')} aboveTabBar={false} />
+      <Fab onClick={() => { setShowAddItem(true); setAddTab('existing'); setExistingSearch(''); }} label={t('fab.addItem')} />
 
       {showAddItem && (
-        <Modal align="end" onClose={() => setShowAddItem(false)} className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[75dvh] flex flex-col modal-sheet">
+        <Modal align="end" onClose={() => setShowAddItem(false)}
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg max-h-[85lvh] flex flex-col modal-sheet"
+          style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+            <div className="sheet-grabber" />
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-semibold text-forest-500">{t('templates.addItem')}</h3>
-              <button onClick={() => setShowAddItem(false)} aria-label={t('common.close')}><X size={20} className="text-muted" /></button>
+              <h3 className="text-[20px] font-extrabold tracking-[-0.02em]">{t('templates.addItem')}</h3>
+              <button onClick={() => setShowAddItem(false)} aria-label={t('common.close')} className="hbtn"><Xmark size={16} /></button>
             </div>
 
-            <div className="seg mb-3">
-              <button className={addTab === 'existing' ? 'on' : ''} onClick={() => setAddTab('existing')}>{t('stock.tabExisting')}</button>
-              <button className={addTab === 'new' ? 'on' : ''} onClick={() => setAddTab('new')}>{t('stock.tabNew')}</button>
+            <div className="flex gap-1.5 mb-3">
+              <button className={`chip ${addTab === 'existing' ? 'on' : ''}`} onClick={() => setAddTab('existing')}>{t('stock.tabExisting')}</button>
+              <button className={`chip ${addTab === 'new' ? 'on' : ''}`} onClick={() => setAddTab('new')}>{t('stock.tabNew')}</button>
             </div>
 
             {addTab === 'existing' ? (
               <div className="flex-1 overflow-y-auto min-h-0">
                 <div className="search-pill mb-3">
-                  <Search size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
+                  <Magnifier size={14} className="text-[var(--color-label-2)]" />
                   <input type="text" value={existingSearch} onChange={(e) => setExistingSearch(e.target.value)}
                     placeholder={t('stock.searchExisting')} />
                 </div>
@@ -267,9 +270,9 @@ export default function TemplateDetail() {
                 <div className="grp">
                   {filteredHistory.map((item) => (
                     <div key={item.name} className="row" {...pressable(() => addExistingItem(item))}>
-                      <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
+                      <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
                       <div className="nm"><div className="t">{item.name}</div></div>
-                      <Plus size={14} className="text-forest-500" />
+                      <span className="add-pill"><Plus size={16} className="text-[var(--color-tint)]" /></span>
                     </div>
                   ))}
                   {filteredHistory.length === 0 && (
@@ -278,23 +281,19 @@ export default function TemplateDetail() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
-                <div className="grp">
-                  <div className="field">
-                    <label>{t('templates.itemNamePlaceholder')}</label>
-                    <input type="text" value={itemName} onChange={(e) => setItemName(e.target.value)} autoFocus />
+              <div className="flex flex-col gap-3">
+                <div>
+                  <label htmlFor="tpl-item-name" className="lbl">{t('templates.itemNamePlaceholder')}</label>
+                  <input id="tpl-item-name" type="text" className="input" value={itemName} onChange={(e) => setItemName(e.target.value)} autoFocus />
+                </div>
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <label htmlFor="tpl-item-qty" className="lbl">{t('addItem.qty')}</label>
+                    <input id="tpl-item-qty" type="number" className="input" value={itemQty} onChange={(e) => setItemQty(e.target.value)} min={1} />
                   </div>
-                  <div className="h-px bg-[var(--color-separator)] mx-3.5" />
-                  <div className="flex">
-                    <div className="field flex-1">
-                      <label>{t('addItem.qty')}</label>
-                      <input type="number" value={itemQty} onChange={(e) => setItemQty(e.target.value)} min={1} />
-                    </div>
-                    <div className="w-px bg-[var(--color-separator)] my-3" />
-                    <div className="field flex-1">
-                      <label>{t('addItem.unit')}</label>
-                      <input type="text" value={itemUnit} onChange={(e) => setItemUnit(e.target.value)} placeholder={t('templates.unitPlaceholder')} />
-                    </div>
+                  <div className="flex-1">
+                    <label htmlFor="tpl-item-unit" className="lbl">{t('addItem.unit')}</label>
+                    <input id="tpl-item-unit" type="text" className="input" value={itemUnit} onChange={(e) => setItemUnit(e.target.value)} placeholder={t('templates.unitPlaceholder')} />
                   </div>
                 </div>
                 <button onClick={addItem} disabled={!itemName.trim()} className="cta">
@@ -304,6 +303,8 @@ export default function TemplateDetail() {
             )}
         </Modal>
       )}
+
+      <TabBar />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search as SearchIcon, Check, Trash2, ChevronDown, Pencil, SlidersHorizontal, X } from 'lucide-react';
+import { Magnifier, Check, Trash, Pen3, Sliders, Xmark, Plus, CartShopping } from '../lib/ui-icons';
 import { api } from '../lib/api';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import TabBar from '../components/TabBar';
@@ -14,6 +14,7 @@ import { translateCategoryName } from '../lib/categoryNames';
 import Modal from '../components/Modal';
 import { UNITS, CATEGORY_EMOJIS, LOW_STOCK_THRESHOLD } from '../lib/constants';
 import { pressable } from '../lib/a11y';
+import { useCurrency } from '../hooks/useCurrency';
 
 type StockFilter = 'all' | 'in' | 'low' | 'out';
 
@@ -29,12 +30,14 @@ type SearchItem = {
   store_id?: string | null;
   price?: number;
   unit?: string | null;
+  bought_count?: number;
   lists: ListEntry[];
 };
 
 export default function SearchPage() {
   const qc = useQueryClient();
   const { t } = useI18n();
+  const { money } = useCurrency();
   const { deleteWithUndo, isPendingDelete } = useUndo();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<{ id: string; name: string; emoji: string } | null>(null);
@@ -42,7 +45,6 @@ export default function SearchPage() {
   const [addQty, setAddQty] = useState(1);
   const [addUnit, setAddUnit] = useState('pcs');
   const [selectedListId, setSelectedListId] = useState<string | null>(null);
-  const [expandedItem, setExpandedItem] = useState<string | null>(null);
   const [newItemName, setNewItemName] = useState('');
   const [newItemDesc, setNewItemDesc] = useState('');
   const [newItemPrice, setNewItemPrice] = useState(0);
@@ -95,8 +97,8 @@ export default function SearchPage() {
   // list are already loaded, so no extra API round-trips (and no new Redis
   // cache keys) are needed.
   const stockByName = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const s of stockItems) map[s.name.toLowerCase().trim()] = s.quantity;
+    const map: Record<string, { quantity: number; unit: string | null }> = {};
+    for (const s of stockItems) map[s.name.toLowerCase().trim()] = { quantity: s.quantity, unit: s.unit };
     return map;
   }, [stockItems]);
 
@@ -120,7 +122,7 @@ export default function SearchPage() {
         if (units.size === 0) units.add('pcs');
         if (!filterUnits.some((u) => units.has(u))) return false;
       }
-      const stockQty = stockByName[item.name.toLowerCase().trim()] ?? 0;
+      const stockQty = stockByName[item.name.toLowerCase().trim()]?.quantity ?? 0;
       if (filterStock === 'in' && stockQty <= LOW_STOCK_THRESHOLD) return false;
       if (filterStock === 'low' && !(stockQty > 0 && stockQty <= LOW_STOCK_THRESHOLD)) return false;
       if (filterStock === 'out' && stockQty > 0) return false;
@@ -236,39 +238,39 @@ export default function SearchPage() {
   function AddToListModal() {
     if (!addToListItem) return null;
     return (
-      <Modal align="center" onClose={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
+      <Modal align="end" onClose={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }}
+        className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet"
+        style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+          <div className="sheet-grabber" />
           <h3 className="text-lg font-bold text-forest-500 mb-1">{t('search.addToListTitle')}</h3>
-          <p className="text-sm text-muted mb-2">"{addToListItem.name}"</p>
+          <p className="text-sm text-muted mb-3">"{addToListItem.name}"</p>
 
           {/* Qty & Unit */}
           <div className="grid grid-cols-2 gap-2 mb-3">
             <div>
-              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.qty')}</label>
+              <label className="lbl">{t('addItem.qty')}</label>
               <input type="number" value={addQty} onChange={(e) => setAddQty(Math.max(1, Number(e.target.value)))} min={1}
-                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+                className="input text-center" />
             </div>
             <div>
-              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.unit')}</label>
+              <label className="lbl">{t('addItem.unit')}</label>
               <select value={addUnit} onChange={(e) => setAddUnit(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
+                className="input">
                 {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
               </select>
             </div>
           </div>
 
           {/* List picker */}
-          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('search.selectList')}</label>
-          <div className="space-y-1.5 max-h-48 overflow-y-auto mb-3">
+          <label className="lbl">{t('search.selectList')}</label>
+          <div className="grp max-h-48 overflow-y-auto mb-3">
             {lists.map((list) => (
               <button key={list.id}
                 onClick={() => setSelectedListId(list.id)}
-                className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all
-                  ${selectedListId === list.id
-                    ? 'bg-forest-500/10 border-1.5 border-forest-500'
-                    : 'bg-warm-50 border-1.5 border-transparent'}`}>
+                className={`row w-full text-left ${selectedListId === list.id ? 'bg-[var(--color-tint-soft)]' : ''}`}>
                 <CategoryGlyph emoji={list.emoji} name={list.name} size={17} />
-                <span className="flex-1 text-[15px] font-medium text-forest-500">{list.name}</span>
-                {selectedListId === list.id && <Check size={16} className="text-forest-500" />}
+                <span className="nm"><span className="t">{list.name}</span></span>
+                {selectedListId === list.id && <Check size={16} className="text-forest-500 shrink-0" />}
               </button>
             ))}
           </div>
@@ -290,11 +292,11 @@ export default function SearchPage() {
               }
             }}
             disabled={!selectedListId || addItemMutation.isPending}
-            className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50 mb-2">
+            className="cta mb-2">
             {addItemMutation.isPending ? t('search.adding') : t('search.confirm')}
           </button>
           <button onClick={() => { setAddToListItem(null); setAddQty(1); setAddUnit('pcs'); setSelectedListId(null); }}
-            className="w-full text-center text-muted text-sm">
+            className="gbtn">
             {t('search.cancel')}
           </button>
       </Modal>
@@ -304,23 +306,26 @@ export default function SearchPage() {
   function EditCategoryModal() {
     if (!editingCat) return null;
     return (
-      <Modal align="center" onClose={() => setEditingCat(null)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
+      <Modal align="end" onClose={() => setEditingCat(null)}
+        className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet"
+        style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+          <div className="sheet-grabber" />
           <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.editCategoryTitle')}</h3>
 
-          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('search.emoji')}</label>
-          <div className="flex gap-1.5 flex-wrap mb-2.5">
+          <label className="lbl">{t('search.emoji')}</label>
+          <div className="flex gap-1.5 flex-wrap mb-3">
             {CATEGORY_EMOJIS.map((e) => (
               <button key={e} onClick={() => setEditCatEmoji(e)}
-                className={`w-9 h-9 rounded-lg text-base flex items-center justify-center border-1.5 transition-all
-                  ${editCatEmoji === e ? 'bg-forest-500 border-forest-500' : 'bg-warm-50 border-transparent'}`}>
+                className={`w-9 h-9 rounded-lg text-base flex items-center justify-center transition-all
+                  ${editCatEmoji === e ? 'bg-[var(--color-brand)] text-white' : 'bg-[var(--color-fill)]'}`}>
                 {e}
               </button>
             ))}
           </div>
 
-          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('search.name')}</label>
+          <label className="lbl">{t('search.name')}</label>
           <input type="text" value={editCatName} onChange={(e) => setEditCatName(e.target.value)}
-            className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none mb-3" />
+            className="input mb-3" />
 
           <button
             onClick={() => {
@@ -329,11 +334,11 @@ export default function SearchPage() {
               }
             }}
             disabled={!editCatName.trim() || !editCatEmoji.trim() || updateCatMutation.isPending}
-            className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50 mb-2">
+            className="cta mb-2">
             {updateCatMutation.isPending ? t('search.saving') : t('search.saveChanges')}
           </button>
           <button onClick={() => setEditingCat(null)}
-            className="w-full text-center text-muted text-sm">
+            className="gbtn">
             {t('search.cancel')}
           </button>
       </Modal>
@@ -342,154 +347,224 @@ export default function SearchPage() {
 
   function EditItemModal() {
     if (!editingItem || !editingItem.history_id) return null;
+    const stock = stockByName[editingItem.name.toLowerCase().trim()];
     return (
-      <Modal align="center" onClose={() => setEditingItem(null)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
-          <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.editItemTitle')}</h3>
+      <Modal align="end" onClose={() => setEditingItem(null)}
+        className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[92lvh] overflow-y-auto"
+        style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+          <div className="sheet-grabber" />
 
-          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('search.name')}</label>
-          <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
-            className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none mb-2.5" />
+          {/* Header: tile, name, category, close */}
+          <div className="flex items-center gap-3.5 mb-4">
+            <IconTile emoji={editingItem.category_emoji} name={editingItem.category_name} size={48} />
+            <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span className="text-[20px] font-extrabold tracking-[-0.03em] truncate">{editingItem.name}</span>
+              <span className="text-[13px] text-[var(--color-label-2)]">
+                {editingItem.category_name ? translateCategoryName(editingItem.category_name, t) : ''}
+              </span>
+            </div>
+            <button onClick={() => setEditingItem(null)} aria-label={t('common.close')} className="hbtn shrink-0">
+              <Xmark size={16} />
+            </button>
+          </div>
 
-          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('search.description')}</label>
-          <input type="text" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder={t('search.descriptionPlaceholder')}
-            className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 placeholder:text-muted/50 focus:border-forest-500 focus:bg-white outline-none mb-2.5" />
+          {/* Stat tiles */}
+          <div className="grid grid-cols-3 gap-2 mb-4">
+            <div className="rounded-[16px] bg-[var(--color-fill)] p-3 flex flex-col gap-0.5">
+              <span className="text-[17px] font-extrabold tracking-[-0.02em]">
+                {stock && stock.quantity > 0 ? `${stock.quantity}${stock.unit ? ` ${stock.unit}` : ''}` : '–'}
+              </span>
+              <span className="text-[12px] text-[var(--color-label-2)]">{t('search.atHome')}</span>
+            </div>
+            <div className="rounded-[16px] bg-[var(--color-fill)] p-3 flex flex-col gap-0.5">
+              <span className="text-[17px] font-extrabold tracking-[-0.02em]">
+                {editingItem.price && editingItem.price > 0 ? money(editingItem.price) : '–'}
+              </span>
+              <span className="text-[12px] text-[var(--color-label-2)]">{t('search.lastPrice')}</span>
+            </div>
+            <div className="rounded-[16px] bg-[var(--color-fill)] p-3 flex flex-col gap-0.5">
+              <span className="text-[17px] font-extrabold tracking-[-0.02em]">
+                {editingItem.bought_count != null ? `${editingItem.bought_count}×` : '–'}
+              </span>
+              <span className="text-[12px] text-[var(--color-label-2)]">{t('search.bought')}</span>
+            </div>
+          </div>
 
-          <div className="grid grid-cols-2 gap-2 mb-2.5">
-            <div>
-              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.store')}</label>
-              <select value={editStoreId || ''} onChange={(e) => setEditStoreId(e.target.value || null)}
-                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
+          {/* Lists the item is on, with the existing remove-from-list action */}
+          {editingItem.lists.length > 0 && (
+            <div className="flex flex-col gap-2 mb-4">
+              {editingItem.lists.map((l) => (
+                <div key={l.item_id} className="flex items-center gap-3 rounded-[16px] bg-[var(--color-fill)] py-2.5 pl-3.5 pr-2.5">
+                  <CartShopping size={17} className="text-[var(--color-tint)] shrink-0" />
+                  <span className="flex-1 min-w-0 text-[15px] font-semibold truncate">
+                    {t('search.onListNamed', { list: l.list_name })}
+                  </span>
+                  <button
+                    onClick={() => deleteItemMutation.mutate({ listId: l.list_id, itemId: l.item_id })}
+                    disabled={deleteItemMutation.isPending}
+                    className="h-9 px-3 rounded-[12px] text-[13px] font-bold text-[var(--color-label-2)] shrink-0">
+                    {t('family.kick')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="grp mb-4">
+            <div className="field">
+              <label>{t('search.name')}</label>
+              <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} />
+            </div>
+            <div className="h-px bg-[var(--color-separator)] mx-4" />
+            <div className="field">
+              <label>{t('search.description')}</label>
+              <input type="text" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder={t('search.descriptionPlaceholder')} />
+            </div>
+            <div className="h-px bg-[var(--color-separator)] mx-4" />
+            <div className="field">
+              <label>{t('addItem.store')}</label>
+              <select value={editStoreId || ''} onChange={(e) => setEditStoreId(e.target.value || null)}>
                 <option value="">{t('addItem.noStore')}</option>
                 {stores.map((s: { id: string; name: string }) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
-            <div>
-              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.price')}</label>
-              <input type="number" value={editPrice || ''} onChange={(e) => setEditPrice(Number(e.target.value))} min={0} step={0.01}
-                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
+            <div className="h-px bg-[var(--color-separator)] mx-4" />
+            <div className="field">
+              <label>{t('addItem.price')}</label>
+              <input type="number" value={editPrice || ''} onChange={(e) => setEditPrice(Number(e.target.value))} min={0} step={0.01} placeholder="0.00" />
             </div>
           </div>
 
-          <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('addItem.category')}</label>
-          <div className="flex gap-1.5 flex-wrap mb-3">
+          <label className="lbl">{t('addItem.category')}</label>
+          <div className="flex gap-1.5 flex-wrap mb-4">
             {categories.map((c) => (
               <button key={c.id} onClick={() => setEditCategoryId(editCategoryId === c.id ? null : c.id)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
-                  ${editCategoryId === c.id ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
-                <CategoryGlyph emoji={c.emoji} name={c.name} size={13} />
+                className={`chip ${editCategoryId === c.id ? 'on' : ''}`}>
+                <CategoryGlyph emoji={c.emoji} name={c.name} size={14} />
                 {translateCategoryName(c.name, t)}
               </button>
             ))}
           </div>
 
-          <button
-            onClick={() => {
-              if (editingItem.history_id && editName.trim()) {
-                editItemMutation.mutate({
-                  id: editingItem.history_id,
-                  data: {
-                    name: editName.trim(),
-                    description: editDesc.trim() || null,
-                    category_id: editCategoryId,
-                    store_id: editStoreId,
-                    price: editPrice || 0,
-                  },
-                });
-              }
-            }}
-            disabled={!editName.trim() || editItemMutation.isPending}
-            className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50 mb-2">
-            {editItemMutation.isPending ? t('search.saving') : t('search.saveChanges')}
-          </button>
-          <div className="flex items-center justify-between">
-            <button onClick={() => setEditingItem(null)}
-              className="text-muted text-sm">
-              {t('search.cancel')}
+          <div className="flex gap-2">
+            <button onClick={() => { if (editingItem.history_id) deleteHistoryMutation.mutate(editingItem.history_id); }}
+              disabled={deleteHistoryMutation.isPending}
+              aria-label={t('search.deleteItem')}
+              className="w-[54px] h-[54px] rounded-[18px] bg-[var(--color-fill)] text-[var(--color-warn)] flex items-center justify-center shrink-0">
+              <Trash size={19} />
             </button>
-            {editingItem.history_id && (
-              <button onClick={() => { if (editingItem.history_id) deleteHistoryMutation.mutate(editingItem.history_id); }}
-                disabled={deleteHistoryMutation.isPending}
-                className="text-red-400 text-sm font-semibold">
-                {deleteHistoryMutation.isPending ? t('search.deleting') : t('search.deleteItem')}
-              </button>
-            )}
+            <button
+              onClick={() => {
+                if (editingItem.history_id && editName.trim()) {
+                  editItemMutation.mutate({
+                    id: editingItem.history_id,
+                    data: {
+                      name: editName.trim(),
+                      description: editDesc.trim() || null,
+                      category_id: editCategoryId,
+                      store_id: editStoreId,
+                      price: editPrice || 0,
+                    },
+                  });
+                }
+              }}
+              disabled={!editName.trim() || editItemMutation.isPending}
+              className="cta flex-1">
+              {editItemMutation.isPending ? t('search.saving') : t('search.saveChanges')}
+            </button>
           </div>
       </Modal>
     );
   }
 
+  // One catalog row: tone tile, name, trailing add/check button.
   function ItemRow({ item }: { item: SearchItem }) {
-    const allChecked = item.lists.length > 0 && item.lists.every((l) => l.is_checked);
-    const isExpanded = expandedItem === item.name;
-    const hasLists = item.lists.length > 0;
+    const onList = item.lists.length > 0;
+    const row = (
+      <div className="row" {...(item.history_id ? pressable(() => openEditModal(item)) : {})}>
+        <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
+        <span className="flex-1 min-w-0 text-[16px] font-semibold truncate">{item.name}</span>
+        <button
+          onClick={(e) => { e.stopPropagation(); openAddModal({ name: item.name, category_id: item.category_id ?? undefined }); }}
+          aria-label={onList ? t('search.onList') : t('search.addToListTitle')}
+          aria-pressed={onList}
+          className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0
+            ${onList ? 'bg-[var(--color-brand)] text-white' : 'bg-[var(--color-fill)] text-[var(--color-tint)]'}`}>
+          {onList ? <Check size={16} /> : <Plus size={16} />}
+        </button>
+      </div>
+    );
+    return item.history_id ? (
+      <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.history_id!, message: t('undo.historyDeleted', { name: item.name }), onCommit: () => deleteHistoryMutation.mutate(item.history_id!) })}>
+        {row}
+      </SwipeToDelete>
+    ) : row;
+  }
 
+  function NewItemCard({ categoryId, heading }: { categoryId: string | null; heading: string }) {
     return (
-      <div className="bg-white">
-        <div className="flex items-center gap-3 py-2.5 cursor-pointer"
-          {...pressable(() => hasLists ? setExpandedItem(isExpanded ? null : item.name) : undefined)}>
-          <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0
-            ${allChecked ? 'bg-forest-500' : 'border-2 border-forest-100'}`}>
-            {allChecked && <Check size={11} className="text-white" strokeWidth={3} />}
+      <div className="bg-[var(--color-warm-100)] border border-[var(--color-separator)] rounded-[22px] p-4 flex flex-col gap-3">
+        <span className="lbl m-0">{heading}</span>
+        <input type="text" placeholder={t('search.itemNamePlaceholder')} value={newItemName}
+          onChange={(e) => setNewItemName(e.target.value)}
+          className="input"
+          autoFocus />
+        <input type="text" placeholder={t('search.descOptional')} value={newItemDesc}
+          onChange={(e) => setNewItemDesc(e.target.value)}
+          className="input" />
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="lbl">{t('addItem.store')}</label>
+            <select value={newItemStoreId || ''} onChange={(e) => setNewItemStoreId(e.target.value || null)}
+              className="input">
+              <option value="">{t('addItem.noStore')}</option>
+              {stores.map((s: { id: string; name: string }) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
           </div>
-          <div className="flex-1 min-w-0">
-            <span className={`text-[15px] font-medium ${allChecked ? 'line-through text-muted' : 'text-forest-500'}`}>
-              {item.name}
-            </span>
-            {item.description && (
-              <div className="text-xs text-muted mt-0.5">{item.description}</div>
-            )}
-            {!isExpanded && hasLists && !item.description && (
-              <div className="flex gap-1.5 mt-0.5 flex-wrap">
-                {item.lists.map((l) => (
-                  <span key={l.item_id} className="text-xs text-muted">
-                    {l.list_emoji} {l.list_name}
-                  </span>
-                ))}
-              </div>
-            )}
-            {!hasLists && !item.description && (
-              <div className="text-xs text-muted mt-0.5">{t('search.notOnAnyList')}</div>
-            )}
+          <div>
+            <label className="lbl">{t('addItem.price')}</label>
+            <input type="number" value={newItemPrice || ''} onChange={(e) => setNewItemPrice(Number(e.target.value))} min={0} step={0.01}
+              className="input text-center" />
           </div>
-          {item.history_id && (
-            <button onClick={(e) => { e.stopPropagation(); openEditModal(item); }}
-              aria-label={t('common.edit')}
-              className="p-1.5 text-muted shrink-0">
-              <Pencil size={13} />
-            </button>
-          )}
-          <button onClick={(e) => { e.stopPropagation(); openAddModal({ name: item.name, category_id: item.category_id ?? undefined }); }}
-            className="text-forest-500 text-[13px] font-bold shrink-0 px-1">
-            {t('search.addButton')}
-          </button>
-          {hasLists && (
-            <ChevronDown size={14} className={`text-muted transition-transform shrink-0 ${isExpanded ? 'rotate-180' : ''}`} />
-          )}
         </div>
-
-        {isExpanded && hasLists && (
-          <div className="pl-9 pb-2 space-y-1">
-            {item.lists.map((l) => (
-              <div key={l.item_id} className="flex items-center gap-2 py-1.5 px-2.5 rounded-xl bg-warm-50">
-                <span className="text-sm">{l.list_emoji}</span>
-                <span className="flex-1 text-[13px] text-forest-500 font-medium">{l.list_name}</span>
-                {l.quantity > 1 || l.unit ? (
-                  <span className="text-xs text-muted">{l.quantity} {l.unit || 'pcs'}</span>
-                ) : null}
-                <span className={`text-xs font-medium ${l.is_checked ? 'text-forest-500' : 'text-muted'}`}>
-                  {l.is_checked ? '✓' : t('search.pending')}
-                </span>
-                <button
-                  onClick={() => deleteItemMutation.mutate({ listId: l.list_id, itemId: l.item_id })}
-                  disabled={deleteItemMutation.isPending}
-                  aria-label={t('common.delete')}
-                  className="p-1 text-red-400 active:text-red-600">
-                  <Trash2 size={14} />
+        {!categoryId && (
+          <>
+            <label className="lbl">{t('addItem.category')}</label>
+            <div className="flex gap-1.5 flex-wrap">
+              {categories.map((c) => (
+                <button key={c.id} onClick={() => setNewItemCategoryId(newItemCategoryId === c.id ? null : c.id)}
+                  className={`chip ${newItemCategoryId === c.id ? 'on' : ''}`}>
+                  <CategoryGlyph emoji={c.emoji} name={c.name} size={14} />
+                  {translateCategoryName(c.name, t)}
                 </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </>
         )}
+        <button onClick={() => {
+            if (newItemName.trim()) {
+              saveItemMutation.mutate({ name: newItemName.trim(), description: newItemDesc.trim() || undefined, category_id: categoryId ?? newItemCategoryId ?? undefined, store_id: newItemStoreId || undefined, price: newItemPrice || undefined });
+            }
+          }}
+          disabled={!newItemName.trim() || saveItemMutation.isPending}
+          className="cta">
+          {saveItemMutation.isPending ? t('search.saving') : t('search.saveItem')}
+        </button>
+        <div className="flex gap-2">
+          <button onClick={() => {
+              if (newItemName.trim()) {
+                openAddModal({ name: newItemName.trim(), category_id: categoryId ?? newItemCategoryId ?? undefined });
+              }
+            }}
+            disabled={!newItemName.trim()}
+            className="gbtn flex-1">
+            {t('search.saveAndAddToList')}
+          </button>
+          <button onClick={() => { setShowNewItemForm(false); setNewItemName(''); setNewItemDesc(''); setNewItemPrice(0); setNewItemStoreId(null); setNewItemCategoryId(null); }}
+            className="gbtn flex-1">
+            {t('search.cancel')}
+          </button>
+        </div>
       </div>
     );
   }
@@ -500,90 +575,28 @@ export default function SearchPage() {
       <ViewTransition viewKey={selectedCategory.id}>
       <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
-        title={<><span className="text-4xl mr-3">{selectedCategory.emoji}</span>{translateCategoryName(selectedCategory.name, t)}</>}
+        title={translateCategoryName(selectedCategory.name, t)}
         back={{ label: t('search.items'), onClick: () => { setSelectedCategory(null); setShowNewItemForm(false); setNewItemName(''); } }}
-        backActions={
-          <>
-            <button onClick={() => { setEditingCat(selectedCategory); setEditCatName(selectedCategory.name); setEditCatEmoji(selectedCategory.emoji); }}
-              className="hbtn">
-              <Pencil size={15} strokeWidth={2} />
-            </button>
-          </>
+        actions={
+          <button onClick={() => { setEditingCat(selectedCategory); setEditCatName(selectedCategory.name); setEditCatEmoji(selectedCategory.emoji); }}
+            className="hbtn" aria-label={t('common.edit')}>
+            <Pen3 size={18} />
+          </button>
         }
       />
-        <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32">
+        <div className="flex-1 overflow-y-auto px-4 pt-2 pb-tabbar scroll-container flex flex-col gap-3">
           {/* New item form */}
           {showNewItemForm && (
-            <div className="bg-white rounded-2xl border border-forest-500/7 p-3 mt-3 mb-2">
-              <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">
-                {t('search.newItemFor', { category: translateCategoryName(selectedCategory.name, t) })}
-              </label>
-              <input type="text" placeholder={t('search.itemNamePlaceholder')} value={newItemName}
-                onChange={(e) => setNewItemName(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2"
-                autoFocus />
-              <input type="text" placeholder={t('search.descOptional')} value={newItemDesc}
-                onChange={(e) => setNewItemDesc(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 placeholder:text-muted/50 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2" />
-              <div className="grid grid-cols-2 gap-2 mb-2">
-                <div>
-                  <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.store')}</label>
-                  <select value={newItemStoreId || ''} onChange={(e) => setNewItemStoreId(e.target.value || null)}
-                    className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
-                    <option value="">{t('addItem.noStore')}</option>
-                    {stores.map((s: { id: string; name: string }) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.price')}</label>
-                  <input type="number" value={newItemPrice || ''} onChange={(e) => setNewItemPrice(Number(e.target.value))} min={0} step={0.01}
-                    className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
-                </div>
-              </div>
-              <div className="flex flex-col gap-2">
-                <button onClick={() => {
-                    if (newItemName.trim()) {
-                      saveItemMutation.mutate({ name: newItemName.trim(), description: newItemDesc.trim() || undefined, category_id: selectedCategory.id, store_id: newItemStoreId || undefined, price: newItemPrice || undefined });
-                    }
-                  }}
-                  disabled={!newItemName.trim() || saveItemMutation.isPending}
-                  className="w-full p-2.5 rounded-xl bg-forest-500 text-white text-[13px] font-bold disabled:opacity-50">
-                  {saveItemMutation.isPending ? t('search.saving') : t('search.saveItem')}
-                </button>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => {
-                      if (newItemName.trim()) {
-                        openAddModal({ name: newItemName.trim(), category_id: selectedCategory.id });
-                      }
-                    }}
-                    disabled={!newItemName.trim()}
-                    className="flex-1 p-2.5 rounded-xl bg-transparent border-1.5 border-forest-500 text-forest-500 text-[13px] font-bold disabled:opacity-50">
-                    {t('search.saveAndAddToList')}
-                  </button>
-                  <button onClick={() => { setShowNewItemForm(false); setNewItemName(''); setNewItemDesc(''); setNewItemPrice(0); setNewItemStoreId(null); }}
-                    className="p-2.5 rounded-xl bg-warm-100 text-muted text-[13px] font-semibold">
-                    {t('search.cancel')}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <NewItemCard categoryId={selectedCategory.id}
+              heading={t('search.newItemFor', { category: translateCategoryName(selectedCategory.name, t) })} />
           )}
 
           {categoryItems.length > 0 ? (
             <>
               <p className="sh">{t('search.items')} · {categoryItems.length}</p>
-              <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-                {categoryItems.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item, i) => (
-                  <div key={item.name}
-                    className={i < categoryItems.length - 1 ? 'border-b border-forest-500/7' : ''}>
-                    {item.history_id ? (
-                      <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.history_id!, message: t('undo.historyDeleted', { name: item.name }), onCommit: () => deleteHistoryMutation.mutate(item.history_id!) })}>
-                        <ItemRow item={item} />
-                      </SwipeToDelete>
-                    ) : (
-                      <ItemRow item={item} />
-                    )}
-                  </div>
+              <div className="grp">
+                {categoryItems.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => (
+                  <ItemRow key={item.name} item={item} />
                 ))}
               </div>
             </>
@@ -592,7 +605,7 @@ export default function SearchPage() {
               <div className="text-4xl mb-3">{selectedCategory.emoji}</div>
               <p className="text-muted text-sm">{t('search.noItemsInCategory', { category: selectedCategory.name })}</p>
               <button onClick={() => setShowNewItemForm(true)}
-                className="mt-3 px-5 py-2.5 bg-forest-500 text-white rounded-xl font-bold text-sm">
+                className="cta max-w-[16rem] mx-auto mt-3">
                 {t('search.addFirstItem')}
               </button>
             </div>
@@ -613,41 +626,43 @@ export default function SearchPage() {
     <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={t('search.title')}
-        sub={t('search.catalogCount', { count: allItems.length })}
-      />
-      <div className="px-3.5 pb-2">
-        <div className="search-pill">
-          <SearchIcon size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
-          <input type="text" placeholder={t('search.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        tag={String(allItems.length)}
+        actions={
           <button onClick={() => setShowFilters(true)} aria-label={t('search.filters')}
-            className="relative -mr-1 p-1 text-[var(--color-label-2)]">
-            <SlidersHorizontal size={15} strokeWidth={1.8} />
+            className="hbtn relative">
+            <Sliders size={18} />
             {activeFilterCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-forest-500 text-white text-[9px] font-bold flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--color-brand)] text-white text-[10px] font-bold flex items-center justify-center">
                 {activeFilterCount}
               </span>
             )}
           </button>
+        }
+      />
+      <div className="px-4 pt-2 pb-2 flex flex-col gap-2">
+        <div className="search-pill">
+          <Magnifier size={17} className="text-[var(--color-label-2)]" />
+          <input type="text" placeholder={t('search.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {/* Active filters — individually removable, plus a reset-all chip */}
         {filtersActive && (
-          <div className="flex gap-1.5 flex-wrap mt-2">
+          <div className="flex gap-1.5 flex-wrap">
             {filterUnits.map((u) => (
               <button key={u} onClick={() => setFilterUnits(filterUnits.filter((x) => x !== u))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-forest-500 text-white text-[11px] font-semibold">
-                {u} <X size={11} />
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-brand)] text-white text-[11px] font-semibold">
+                {u} <Xmark size={11} />
               </button>
             ))}
             {filterStock !== 'all' && (
               <button onClick={() => setFilterStock('all')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-forest-500 text-white text-[11px] font-semibold">
-                {t(filterStock === 'in' ? 'search.stockIn' : filterStock === 'low' ? 'search.stockLow' : 'search.stockOut')} <X size={11} />
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-brand)] text-white text-[11px] font-semibold">
+                {t(filterStock === 'in' ? 'search.stockIn' : filterStock === 'low' ? 'search.stockLow' : 'search.stockOut')} <Xmark size={11} />
               </button>
             )}
             {(qtyMin !== null || qtyMax !== null) && (
               <button onClick={() => { setFilterQtyMin(''); setFilterQtyMax(''); }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-forest-500 text-white text-[11px] font-semibold">
-                {t('search.filterQty')}: {qtyMin ?? 0}–{qtyMax ?? '∞'} <X size={11} />
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-brand)] text-white text-[11px] font-semibold">
+                {t('search.filterQty')}: {qtyMin ?? 0}–{qtyMax ?? '∞'} <Xmark size={11} />
               </button>
             )}
             <button onClick={resetFilters}
@@ -658,22 +673,13 @@ export default function SearchPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32 scroll-container">
+      <div className="flex-1 overflow-y-auto px-4 pt-1 pb-tabbar scroll-container flex flex-col gap-3">
         {query.length > 0 && filteredResults.length > 0 ? (
           <>
             <p className="sh">{t('search.results')} · {filteredResults.length}</p>
-            <div className="bg-white rounded-2xl border border-forest-500/7 px-3.5 py-0.5">
-              {filteredResults.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item, i) => (
-                <div key={item.name}
-                  className={i < filteredResults.length - 1 ? 'border-b border-forest-500/7' : ''}>
-                  {item.history_id ? (
-                    <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.history_id!, message: t('undo.historyDeleted', { name: item.name }), onCommit: () => deleteHistoryMutation.mutate(item.history_id!) })}>
-                      <ItemRow item={item} />
-                    </SwipeToDelete>
-                  ) : (
-                    <ItemRow item={item} />
-                  )}
-                </div>
+            <div className="grp">
+              {filteredResults.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => (
+                <ItemRow key={item.name} item={item} />
               ))}
             </div>
           </>
@@ -686,101 +692,50 @@ export default function SearchPage() {
         ) : (
           <>
             {/* New item form (root) */}
-            {showNewItemForm && (
-              <div className="bg-white rounded-2xl border border-forest-500/7 p-3 mt-3 mb-2">
-                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">
-                  {t('search.newItem')}
-                </label>
-                <input type="text" placeholder={t('search.itemNamePlaceholder')} value={newItemName}
-                  onChange={(e) => setNewItemName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2"
-                  autoFocus />
-                <input type="text" placeholder={t('search.descOptional')} value={newItemDesc}
-                  onChange={(e) => setNewItemDesc(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 placeholder:text-muted/50 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2" />
-                <div className="grid grid-cols-2 gap-2 mb-2">
-                  <div>
-                    <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.store')}</label>
-                    <select value={newItemStoreId || ''} onChange={(e) => setNewItemStoreId(e.target.value || null)}
-                      className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none font-sans">
-                      <option value="">{t('addItem.noStore')}</option>
-                      {stores.map((s: { id: string; name: string }) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1 block">{t('addItem.price')}</label>
-                    <input type="number" value={newItemPrice || ''} onChange={(e) => setNewItemPrice(Number(e.target.value))} min={0} step={0.01}
-                      className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 text-center focus:border-forest-500 focus:bg-white outline-none" />
-                  </div>
-                </div>
-                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('addItem.category')}</label>
-                <div className="flex gap-1.5 flex-wrap mb-3">
-                  {categories.map((c) => (
-                    <button key={c.id} onClick={() => setNewItemCategoryId(newItemCategoryId === c.id ? null : c.id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold border-1.5 transition-all
-                        ${newItemCategoryId === c.id ? 'bg-forest-500 border-forest-500 text-white' : 'bg-white border-forest-500/15 text-forest-500'}`}>
-                      <CategoryGlyph emoji={c.emoji} name={c.name} size={13} />
-                      {translateCategoryName(c.name, t)}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => {
-                      if (newItemName.trim()) {
-                        saveItemMutation.mutate({ name: newItemName.trim(), description: newItemDesc.trim() || undefined, category_id: newItemCategoryId || undefined, store_id: newItemStoreId || undefined, price: newItemPrice || undefined });
-                      }
-                    }}
-                    disabled={!newItemName.trim() || saveItemMutation.isPending}
-                    className="flex-1 p-2.5 rounded-xl bg-forest-500 text-white text-[13px] font-bold disabled:opacity-50">
-                    {saveItemMutation.isPending ? t('search.saving') : t('search.saveItem')}
-                  </button>
-                  <button onClick={() => { setShowNewItemForm(false); setNewItemName(''); setNewItemDesc(''); setNewItemPrice(0); setNewItemStoreId(null); setNewItemCategoryId(null); }}
-                    className="p-2.5 rounded-xl bg-warm-100 text-muted text-[13px] font-semibold">
-                    {t('search.cancel')}
-                  </button>
-                </div>
-              </div>
-            )}
+            {showNewItemForm && <NewItemCard categoryId={null} heading={t('search.newItem')} />}
 
             {/* New category form */}
             {showNewCat && (
-              <div className="bg-white rounded-2xl border border-forest-500/7 p-3.5 mt-3 mb-2">
-                <label className="text-[11px] font-bold tracking-wider uppercase text-muted mb-1.5 block">{t('search.newCategory')}</label>
-                <div className="flex gap-1.5 flex-wrap mb-2.5">
+              <div className="bg-[var(--color-warm-100)] border border-[var(--color-separator)] rounded-[22px] p-4 flex flex-col gap-3">
+                <span className="lbl m-0">{t('search.newCategory')}</span>
+                <div className="flex gap-1.5 flex-wrap">
                   {CATEGORY_EMOJIS.map((e) => (
                     <button key={e} onClick={() => setNewCatEmoji(e)}
-                      className={`w-9 h-9 rounded-lg text-base flex items-center justify-center border-1.5 transition-all
-                        ${newCatEmoji === e ? 'bg-forest-500 border-forest-500' : 'bg-warm-50 border-transparent'}`}>
+                      className={`w-9 h-9 rounded-lg text-base flex items-center justify-center transition-all
+                        ${newCatEmoji === e ? 'bg-[var(--color-brand)] text-white' : 'bg-[var(--color-fill)]'}`}>
                       {e}
                     </button>
                   ))}
                 </div>
                 <input type="text" placeholder={t('search.categoryNamePlaceholder')} value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-warm-100 border-1.5 border-transparent text-forest-500 focus:border-forest-500 focus:bg-white outline-none text-[14px] mb-2" />
+                  className="input" />
                 <div className="flex gap-2">
                   <button onClick={() => { if (newCatName.trim() && newCatEmoji) createCatMutation.mutate(); }}
                     disabled={!newCatName.trim() || !newCatEmoji || createCatMutation.isPending}
-                    className="flex-1 p-2.5 rounded-xl bg-forest-500 text-white text-[13px] font-bold disabled:opacity-50">
+                    className="cta flex-1">
                     {createCatMutation.isPending ? t('search.saving') : t('search.create')}
                   </button>
                   <button onClick={() => { setShowNewCat(false); setNewCatName(''); setNewCatEmoji(''); }}
-                    className="p-2.5 rounded-xl bg-warm-100 text-muted text-[13px] font-semibold">
+                    className="gbtn flex-1">
                     {t('search.cancel')}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Category filter chips — a horizontal strip, per the mockup */}
+            {/* Category chip strip — "All" plus one chip per category */}
             {categories.length > 0 && (
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-3.5 px-3.5 mb-1">
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4">
+                <span className="chip on flex-shrink-0">{t('search.all')}</span>
                 {categories.map((cat) => {
                   const tone = resolveTone(cat.emoji, cat.name);
                   return (
                     <button key={cat.id} onClick={() => setSelectedCategory(cat)}
-                      className={`chip tile-${tone} flex-shrink-0`}>
-                      <CategoryGlyph emoji={cat.emoji} name={cat.name} size={14} strokeWidth={2} />
+                      className="chip flex-shrink-0 text-[var(--color-label)]">
+                      <span className="flex" style={{ color: `var(--cat-${tone}-fg)` }}>
+                        <CategoryGlyph emoji={cat.emoji} name={cat.name} size={14} />
+                      </span>
                       <span className="whitespace-nowrap">{translateCategoryName(cat.name, t)}</span>
                     </button>
                   );
@@ -792,23 +747,10 @@ export default function SearchPage() {
             {filteredAll.length > 0 && (
               <>
                 <p className="sh">{t('search.allItems')} · {filteredAll.length}</p>
-                {/* 2-up card grid; the tinted tile carries the category and the
-                    status line says where the item currently is. */}
-                <div className="sgrid stagger-in">
-                  {filteredAll.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => {
-                    const onLists = item.lists?.length ?? 0;
-                    return (
-                      <div key={item.name} className={`scell${item.history_id ? '' : ' cursor-default'}`} {...(item.history_id ? pressable(() => openEditModal(item)) : {})}>
-                        <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
-                        <div className="itm-nm">{item.name}</div>
-                        <div className={`itm-st ${onLists > 0 ? 'on' : ''}`}>
-                          {onLists > 0
-                            ? (onLists === 1 ? t('search.onList') : t('search.onLists', { count: String(onLists) }))
-                            : t('search.notOnAnyList')}
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="grp stagger-in">
+                  {filteredAll.filter((item) => !item.history_id || !isPendingDelete(item.history_id)).map((item) => (
+                    <ItemRow key={item.name} item={item} />
+                  ))}
                 </div>
               </>
             )}
@@ -822,11 +764,14 @@ export default function SearchPage() {
       {AddToListModal()}
       {EditItemModal()}
       {showFilters && (
-        <Modal align="end" onClose={() => setShowFilters(false)} className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet">
+        <Modal align="end" onClose={() => setShowFilters(false)}
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet"
+          style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+            <div className="sheet-grabber" />
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-forest-500">{t('search.filters')}</h3>
-              <button onClick={() => setShowFilters(false)} aria-label={t('common.cancel')}>
-                <X size={20} className="text-muted" />
+              <button onClick={() => setShowFilters(false)} aria-label={t('common.cancel')} className="hbtn">
+                <Xmark size={16} />
               </button>
             </div>
 
@@ -866,7 +811,7 @@ export default function SearchPage() {
 
             <div className="flex gap-2">
               <button onClick={resetFilters} disabled={!filtersActive}
-                className="flex-1 p-3 rounded-xl bg-transparent border-1.5 border-forest-500 text-forest-500 text-[13px] font-bold disabled:opacity-50">
+                className="gbtn flex-1">
                 {t('search.resetFilters')}
               </button>
               <button onClick={() => setShowFilters(false)} className="cta flex-1">
@@ -876,12 +821,15 @@ export default function SearchPage() {
         </Modal>
       )}
       {showCreateChoice && (
-        <Modal align="center" onClose={() => setShowCreateChoice(false)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
+        <Modal align="end" onClose={() => setShowCreateChoice(false)}
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet"
+          style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+            <div className="sheet-grabber" />
             <h3 className="text-lg font-bold text-forest-500 mb-3">{t('search.createWhat')}</h3>
-            <div className="space-y-2 mb-2">
+            <div className="space-y-2 mb-3">
               <button
                 onClick={() => { setShowCreateChoice(false); setShowNewCat(true); }}
-                className="w-full flex items-center gap-3 p-3 rounded-xl bg-warm-50 border-1.5 border-transparent hover:border-forest-500 text-left">
+                className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-[var(--color-fill)] text-left">
                 <span className="text-xl">🏷️</span>
                 <div className="flex-1">
                   <div className="text-[15px] font-bold text-forest-500">{t('search.newCategory')}</div>
@@ -890,7 +838,7 @@ export default function SearchPage() {
               </button>
               <button
                 onClick={() => { setShowCreateChoice(false); setShowNewItemForm(true); }}
-                className="w-full flex items-center gap-3 p-3 rounded-xl bg-warm-50 border-1.5 border-transparent hover:border-forest-500 text-left">
+                className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-[var(--color-fill)] text-left">
                 <span className="text-xl">📦</span>
                 <div className="flex-1">
                   <div className="text-[15px] font-bold text-forest-500">{t('search.newItem')}</div>
@@ -899,7 +847,7 @@ export default function SearchPage() {
               </button>
             </div>
             <button onClick={() => setShowCreateChoice(false)}
-              className="w-full text-center text-muted text-sm mt-2">
+              className="gbtn">
               {t('search.cancel')}
             </button>
         </Modal>

@@ -1,5 +1,8 @@
 import { useNavigate, useLocation } from 'react-router';
-import { List, Package, Users, User, Warehouse } from 'lucide-react';
+import {
+  UnorderedList, UnorderedListFill, Box, BoxFill, Vault3, Vault3Fill,
+  Users, UsersFill, User, UserFill, type IconComponent,
+} from '../lib/ui-icons';
 import { useI18n } from '../i18n/I18nContext';
 
 export default function TabBar() {
@@ -7,12 +10,12 @@ export default function TabBar() {
   const location = useLocation();
   const { t } = useI18n();
 
-  const tabs = [
-    { path: '/', icon: List, label: t('tabBar.lists') },
-    { path: '/search', icon: Package, label: t('tabBar.items') },
-    { path: '/stock', icon: Warehouse, label: t('tabBar.stock') },
-    { path: '/family', icon: Users, label: t('tabBar.family') },
-    { path: '/account', icon: User, label: t('tabBar.account') },
+  const tabs: { path: string; icon: IconComponent; iconFill: IconComponent; label: string }[] = [
+    { path: '/', icon: UnorderedList, iconFill: UnorderedListFill, label: t('tabBar.lists') },
+    { path: '/search', icon: Box, iconFill: BoxFill, label: t('tabBar.items') },
+    { path: '/stock', icon: Vault3, iconFill: Vault3Fill, label: t('tabBar.stock') },
+    { path: '/family', icon: Users, iconFill: UsersFill, label: t('tabBar.family') },
+    { path: '/account', icon: User, iconFill: UserFill, label: t('tabBar.account') },
   ];
 
   function isActive(path: string) {
@@ -21,20 +24,21 @@ export default function TabBar() {
   }
 
   return (
-    <nav className="tab-bar no-select flex items-stretch">
+    <nav className="tab-bar no-select">
       {tabs.map((tab) => {
         const active = isActive(tab.path);
-        return (
+        // Outline everywhere; the filled variant marks the active tab.
+        const Icon = active ? tab.iconFill : tab.icon;
+        return active ? (
           <button key={tab.path} onClick={() => navigate(tab.path, { viewTransition: true })}
-            className="relative flex flex-col items-center justify-center gap-[3px] flex-1 pt-2.5 pb-2 bg-transparent border-none cursor-pointer transition-transform active:scale-[0.92]">
-            {/* Pill wraps the icon so icon+label centre as one group */}
-            <span className={active ? 'tab-pill' : 'flex items-center justify-center w-12 h-8'}>
-              <tab.icon size={20} strokeWidth={active ? 2.1 : 1.7}
-                className={active ? 'text-forest-500' : 'text-muted'} />
-            </span>
-            <span className={`text-[10px] leading-none ${active ? 'text-forest-500 font-bold' : 'text-muted font-medium'}`}>
-              {tab.label}
-            </span>
+            className="tab-pill" aria-current="page">
+            <Icon size={18} />
+            <span>{tab.label}</span>
+          </button>
+        ) : (
+          <button key={tab.path} onClick={() => navigate(tab.path, { viewTransition: true })}
+            className="tab-btn" aria-label={tab.label}>
+            <Icon size={20} />
           </button>
         );
       })}

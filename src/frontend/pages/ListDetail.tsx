@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Check, Trash2, Pencil, Archive, RotateCcw, Receipt, FileText, Camera, Upload, Minus, Store, ScanLine } from 'lucide-react';
+import { Check, Pen3, BoxArchive, Refresh2, FileContent, Camera, ImageIcon, Shop } from '../lib/ui-icons';
 import { api } from '../lib/api';
-import Avatar from '../components/Avatar';
 import SwipeToDelete from '../components/SwipeToDelete';
 import Reorderable from '../components/Reorderable';
 import { useUndo } from '../components/UndoToast';
 import TabBar from '../components/TabBar';
 import Fab from '../components/Fab';
 import PageHeader from '../components/PageHeader';
+import SummaryCard from '../components/SummaryCard';
+import Stepper from '../components/Stepper';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
-import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
-import ProgressRing from '../components/ProgressRing';
+import { CategoryGlyph, resolveTone } from '../lib/icons';
 import Modal from '../components/Modal';
 import { UNITS } from '../lib/constants';
 import { useCurrency } from '../hooks/useCurrency';
@@ -27,7 +27,6 @@ export default function ListDetail() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showCompletionPopup, setShowCompletionPopup] = useState(false);
   const [completionStep, setCompletionStep] = useState<'main' | 'receipt' | 'template'>('main');
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
@@ -60,9 +59,6 @@ export default function ListDetail() {
     queryFn: () => api.getItems(id!),
     enabled: !!id,
   });
-
-  const { data: stockItems = [] } = useQuery({ queryKey: ['stock'], queryFn: api.getStock });
-  const stockByName = new Map(stockItems.map((s) => [s.name.toLowerCase(), s]));
 
   const toggleMutation = useMutation({
     mutationFn: ({ itemId, checked }: { itemId: string; checked: boolean }) =>
@@ -112,14 +108,6 @@ export default function ListDetail() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['items', id] });
       qc.invalidateQueries({ queryKey: ['lists'] });
-    },
-  });
-
-  const deleteListMutation = useMutation({
-    mutationFn: () => api.deleteList(id!),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['lists'] });
-      navigate('/');
     },
   });
 
@@ -212,32 +200,25 @@ export default function ListDetail() {
   // unit picker and swipe-to-delete behave identically either way.
   const renderItem = (item: ListItem) => (
     <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.itemDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
-      <div
-        onClick={() => toggleMutation.mutate({ itemId: item.id, checked: !item.is_checked })}
-        className={`row ${item.is_checked ? 'dn' : ''}`}>
-        <div className={`cbx ${item.is_checked ? 'on' : ''}`}>
-          <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg>
+      <div className="row" style={{ padding: '0 8px 0 4px', cursor: 'default' }}>
+        <button
+          onClick={() => toggleMutation.mutate({ itemId: item.id, checked: !item.is_checked })}
+          aria-label={item.name}
+          className="w-11 h-11 flex items-center justify-center shrink-0">
+          <span className={`cbx ${item.is_checked ? 'on' : ''}`}>
+            <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg>
+          </span>
+        </button>
+        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+          <span className={`text-[16px] font-semibold truncate ${item.is_checked ? 'line-through text-[var(--color-label-2)]' : ''}`}>
+            {item.name}
+          </span>
+          {item.price > 0 && (
+            <span className="text-[12px] text-[var(--color-label-2)]">{money(item.price)}</span>
+          )}
         </div>
-        <div className="nm">
-          <div className="t">{item.name}</div>
-          {(() => {
-            const stock = stockByName.get(item.name.toLowerCase());
-            return stock && stock.quantity > 0 ? (
-              <div className="s text-amber-700">
-                {t('stock.inStock', { qty: String(stock.quantity) })}{stock.unit ? ` ${stock.unit}` : ''}
-              </div>
-            ) : null;
-          })()}
-        </div>
-        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-          <button
-            onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity - 1 })}
-            disabled={item.quantity <= 1}
-            aria-label={t('common.decrease')}
-            className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)] disabled:opacity-30 disabled:hover:bg-transparent">
-            <Minus size={11} strokeWidth={2.2} />
-          </button>
-          {editingQty === item.id ? (
+        {!item.is_checked && (
+          editingQty === item.id ? (
             <input
               type="number"
               value={editQtyVal}
@@ -254,44 +235,46 @@ export default function ListDetail() {
                   setEditingQty(null);
                 }
               }}
-              className="w-10 text-center text-[14px] font-medium text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 outline-none"
+              className="w-12 text-center text-[15px] font-bold text-[var(--color-tint)] bg-[var(--color-fill)] rounded-lg py-1 outline-none"
               autoFocus
             />
           ) : (
-            <button
-              onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
-              className="min-w-[1.5rem] text-center text-[14px] font-medium text-[var(--color-label)] py-0.5"
-              style={{ fontFeatureSettings: '"tnum"' }}>
-              {item.quantity}
-            </button>
-          )}
-          <button
-            onClick={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity + 1 })}
-            aria-label={t('common.increase')}
-            className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
-            <Plus size={11} strokeWidth={2.2} />
-          </button>
-          {editingUnit === item.id ? (
-            <select
-              value={item.unit || 'pcs'}
-              onChange={(e) => {
-                updateQtyMutation.mutate({ itemId: item.id, unit: e.target.value });
-                setEditingUnit(null);
-              }}
-              onBlur={() => setEditingUnit(null)}
-              autoFocus
-              className="w-16 text-xs text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 px-1 outline-none font-sans">
-              {/* Keep a unit that isn't in the preset list (e.g. "Stk") selectable
-                  instead of the select silently showing the first option. */}
-              {[...new Set([item.unit || 'pcs', ...UNITS])].map((u) => <option key={u} value={u}>{u}</option>)}
-            </select>
-          ) : (
-            <button onClick={() => setEditingUnit(item.id)}
-              className="text-[12px] text-[var(--color-label-2)] ml-1 min-w-[2.25rem] text-left">
-              {item.unit || 'pcs'}
-            </button>
-          )}
-        </div>
+            <Stepper
+              value={
+                <button type="button"
+                  onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
+                  aria-label={t('common.edit')}
+                  className="text-[15px] font-bold tabular-nums">
+                  {item.quantity}
+                </button>
+              }
+              unit={editingUnit === item.id ? (
+                <select
+                  value={item.unit || 'pcs'}
+                  onChange={(e) => {
+                    updateQtyMutation.mutate({ itemId: item.id, unit: e.target.value });
+                    setEditingUnit(null);
+                  }}
+                  onBlur={() => setEditingUnit(null)}
+                  autoFocus
+                  className="text-[12.5px] text-[var(--color-tint)] bg-[var(--color-fill)] rounded-md py-0.5 px-1 outline-none font-sans">
+                  {/* Keep a unit that isn't in the preset list (e.g. "Stk") selectable
+                      instead of the select silently showing the first option. */}
+                  {[...new Set([item.unit || 'pcs', ...UNITS])].map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+              ) : (
+                <button type="button" onClick={() => setEditingUnit(item.id)}
+                  className="text-[12.5px] font-medium text-[var(--color-label-2)]">
+                  {item.unit || 'pcs'}
+                </button>
+              )}
+              onDec={() => { if (item.quantity > 1) updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity - 1 }); }}
+              onInc={() => updateQtyMutation.mutate({ itemId: item.id, quantity: item.quantity + 1 })}
+              decLabel={t('common.decrease')}
+              incLabel={t('common.increase')}
+            />
+          )
+        )}
       </div>
     </SwipeToDelete>
   );
@@ -300,64 +283,18 @@ export default function ListDetail() {
     <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={list?.name ?? ''}
-        sub={
-          <div className="flex items-center gap-2 mt-0.5">
-            <div className="flex -space-x-1.5">
-              {list?.members.slice(0, 3).map((m) => (
-                <Avatar key={m.id} name={m.username} size={18} />
-              ))}
-            </div>
-            <span className="text-[12px] text-[var(--color-label-3)] truncate">
-              {list?.stores && list.stores.length > 0 ? list.stores.map((s) => s.name).join(' · ') : ''}
-            </span>
-          </div>
-        }
-        actions={list && <IconTile emoji={list.emoji} name={list.name} size={44} />}
         back={{ label: t('listDetail.back'), onClick: () => navigate('/') }}
-        backActions={
+        actions={
           <>
-            <button onClick={() => navigate(`/lists/${id}/edit`)} className="hbtn">
-              <Pencil size={15} strokeWidth={2} />
-            </button>
-            <button onClick={() => setShowDeleteConfirm(true)} className="hbtn">
-              <Trash2 size={15} strokeWidth={2} />
-            </button>
             <button onClick={() => navigate(`/receipt?list=${id}`)} className="hbtn" aria-label={t('receipt.title')}>
-              <ScanLine size={15} strokeWidth={2} />
+              <Camera size={18} />
+            </button>
+            <button onClick={() => navigate(`/lists/${id}/edit`)} className="hbtn" aria-label={t('common.edit')}>
+              <Pen3 size={18} />
             </button>
           </>
         }
       />
-
-      {/* Progress card — collected count, running total and completion ring */}
-      <div className="px-6 pt-1">
-        <div className="feat flex items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <p className="text-[16px] font-bold">
-              {t('listDetail.collected', { checked: String(checkedItems), total: String(totalItems) })}
-            </p>
-            {totalPrice > 0 && (
-              <p className="text-[12px] text-muted mt-1">
-                {t('listDetail.spentSoFar', { amount: money(totalPrice) })}
-              </p>
-            )}
-            <div className="pbar mt-3 max-w-[210px]"><i style={{ width: `${progress}%` }} /></div>
-          </div>
-          <ProgressRing pct={progress} />
-        </div>
-      </div>
-
-      {/* Grouping toggle — category (default) or store */}
-      <div className="px-6 pt-2">
-        <div className="seg">
-          <button className={grouping === 'category' ? 'on' : ''} onClick={() => changeGrouping('category')}>
-            {t('listDetail.groupByCategory')}
-          </button>
-          <button className={grouping === 'store' ? 'on' : ''} onClick={() => changeGrouping('store')}>
-            {t('listDetail.groupByStore')}
-          </button>
-        </div>
-      </div>
 
       {/* Pull to refresh indicator */}
       {pullDistance > 0 && (
@@ -366,19 +303,40 @@ export default function ListDetail() {
         </div>
       )}
 
-      {/* Items */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3.5 pt-1 pb-32 scroll-container">
+      {/* Summary, grouping chips and items all scroll together */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 pb-tabbar scroll-container flex flex-col gap-3">
+        <SummaryCard
+          label={t('listDetail.stillToGet')}
+          value={totalItems - checkedItems}
+          unit={t('home.itemsWord')}
+          tags={[
+            ...(totalPrice > 0 ? [t('listDetail.spent', { amount: money(totalPrice) })] : []),
+            ...(list?.stores && list.stores.length > 0 ? [list.stores.map((s) => s.name).join(' · ')] : []),
+          ]}
+          pct={progress}
+          caption={t('home.ofTotal', { done: checkedItems, total: totalItems })}
+        />
+
+        {/* Grouping toggle — category (default) or store */}
+        <div className="flex gap-1.5">
+          <button className={`chip ${grouping === 'category' ? 'on' : ''}`} onClick={() => changeGrouping('category')}>
+            {t('listDetail.groupByCategory')}
+          </button>
+          <button className={`chip ${grouping === 'store' ? 'on' : ''}`} onClick={() => changeGrouping('store')}>
+            {t('listDetail.groupByStore')}
+          </button>
+        </div>
+
         {isLoading && <div className="text-center text-muted py-8">{t('home.loading')}</div>}
 
         {grouping === 'category'
           ? groups.map((group) => (
             <div key={group.category.id}>
-              {/* Tinted category pill, colour-matched to the item tiles */}
-              <div className="mt-5 mb-2">
-                <span className={`cat-chip tile-${resolveTone(group.category.emoji, group.category.name)}`}>
-                  <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={13} strokeWidth={2.1} />
-                  {translateCategoryName(group.category.name, t)}
-                </span>
+              {/* Tone-coloured group heading, matched to the item tiles */}
+              <div className="flex items-center gap-2 px-1 pt-1.5 pb-2 text-[13.5px] font-bold"
+                style={{ color: `var(--cat-${resolveTone(group.category.emoji, group.category.name)}-fg)` }}>
+                <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={15} />
+                {translateCategoryName(group.category.name, t)}
               </div>
               <Reorderable
                 className="grp"
@@ -391,11 +349,9 @@ export default function ListDetail() {
           ))
           : storeGroups.map((sg) => (
             <div key={sg.key}>
-              <div className="mt-5 mb-2">
-                <span className="cat-chip tile-neutral">
-                  <Store size={13} strokeWidth={2.1} />
-                  {sg.name ?? t('listDetail.noStore')}
-                </span>
+              <div className="flex items-center gap-2 px-1 pt-1.5 pb-2 text-[13.5px] font-bold text-[var(--color-label-2)]">
+                <Shop size={15} />
+                {sg.name ?? t('listDetail.noStore')}
               </div>
               <div className="grp">
                 {sg.items.filter((i) => !isPendingDelete(i.id)).map((item) => (
@@ -430,9 +386,10 @@ export default function ListDetail() {
 
       {/* Completion popup — multi-step */}
       {showCompletionPopup && (
-        <Modal align="end-sm-center"
+        <Modal align="end"
           onClose={() => { setShowCompletionPopup(false); setCompletionStep('main'); setReceiptPreview(null); setTemplateSaved(false); setTemplateName(''); }}
-          className="bg-white rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-sm sm:mx-6 modal-sheet">
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet">
+            <div className="sheet-grabber" />
 
             {/* Step: Main */}
             {completionStep === 'main' && (
@@ -446,8 +403,8 @@ export default function ListDetail() {
                 <div className="space-y-2 mb-4">
                   {listMode === 'static' && (
                     <button onClick={() => setCompletionStep('receipt')}
-                      className="w-full p-3 rounded-xl bg-warm-50 border border-forest-500/10 flex items-center gap-3 text-left">
-                      <Receipt size={18} className="text-forest-500 shrink-0" />
+                      className="w-full p-3.5 rounded-2xl bg-[var(--color-fill)] flex items-center gap-3 text-left">
+                      <FileContent size={18} className="text-forest-500 shrink-0" />
                       <div>
                         <div className="text-[14px] font-semibold text-forest-500">{t('listDetail.addReceipt')}</div>
                         <div className="text-xs text-muted">{t('listDetail.addReceiptHint')}</div>
@@ -455,8 +412,8 @@ export default function ListDetail() {
                     </button>
                   )}
                   <button onClick={() => { setTemplateName(list?.name || ''); setCompletionStep('template'); }}
-                    className="w-full p-3 rounded-xl bg-warm-50 border border-forest-500/10 flex items-center gap-3 text-left">
-                    <FileText size={18} className="text-forest-500 shrink-0" />
+                    className="w-full p-3.5 rounded-2xl bg-[var(--color-fill)] flex items-center gap-3 text-left">
+                    <FileContent size={18} className="text-forest-500 shrink-0" />
                     <div>
                       <div className="text-[14px] font-semibold text-forest-500">{t('listDetail.saveAsTemplate')}</div>
                       <div className="text-xs text-muted">{t('listDetail.saveAsTemplateHint')}</div>
@@ -466,18 +423,18 @@ export default function ListDetail() {
 
                 <div className="flex gap-2">
                   <button onClick={() => { setShowCompletionPopup(false); setCompletionStep('main'); }}
-                    className="flex-1 p-3 rounded-xl bg-warm-100 text-forest-500 font-semibold text-sm">
+                    className="gbtn flex-1">
                     {t('listDetail.keepOpen')}
                   </button>
                   {listMode === 'static' ? (
                     <button onClick={() => archiveMutation.mutate()}
-                      className="flex-1 p-3 rounded-xl bg-forest-500 text-white font-bold text-sm flex items-center justify-center gap-1.5">
-                      <Archive size={14} /> {t('listDetail.archive')}
+                      className="cta flex-1 flex items-center justify-center gap-1.5">
+                      <BoxArchive size={14} /> {t('listDetail.archive')}
                     </button>
                   ) : (
                     <button onClick={() => clearMutation.mutate()}
-                      className="flex-1 p-3 rounded-xl bg-forest-500 text-white font-bold text-sm flex items-center justify-center gap-1.5">
-                      <RotateCcw size={14} /> {t('listDetail.clearItems')}
+                      className="cta flex-1 flex items-center justify-center gap-1.5">
+                      <Refresh2 size={14} /> {t('listDetail.clearItems')}
                     </button>
                   )}
                 </div>
@@ -491,13 +448,13 @@ export default function ListDetail() {
                 {!receiptPreview ? (
                   <div className="space-y-2 mb-4">
                     <button onClick={() => { fileInputRef.current?.setAttribute('capture', 'environment'); fileInputRef.current?.click(); }}
-                      className="w-full p-4 rounded-xl bg-warm-50 border border-forest-500/10 flex items-center gap-3">
+                      className="w-full p-3.5 rounded-2xl bg-[var(--color-fill)] flex items-center gap-3">
                       <Camera size={20} className="text-forest-500" />
                       <span className="text-[14px] font-semibold text-forest-500">{t('receipt.takePhoto')}</span>
                     </button>
                     <button onClick={() => { fileInputRef.current?.removeAttribute('capture'); fileInputRef.current?.click(); }}
-                      className="w-full p-4 rounded-xl bg-warm-50 border border-forest-500/10 flex items-center gap-3">
-                      <Upload size={20} className="text-forest-500" />
+                      className="w-full p-3.5 rounded-2xl bg-[var(--color-fill)] flex items-center gap-3">
+                      <ImageIcon size={20} className="text-forest-500" />
                       <span className="text-[14px] font-semibold text-forest-500">{t('receipt.upload')}</span>
                     </button>
                   </div>
@@ -506,7 +463,7 @@ export default function ListDetail() {
                     <img src={receiptPreview} alt={t('common.receiptPhotoAlt')} className="w-full rounded-xl max-h-48 object-cover mb-2" />
                     {receiptAttached ? (
                       <p className="text-xs text-forest-500 font-semibold text-center flex items-center justify-center gap-1">
-                        <Check size={13} strokeWidth={2.4} /> {t('receipt.attached')}
+                        <Check size={13} /> {t('receipt.attached')}
                       </p>
                     ) : (
                       <button
@@ -521,14 +478,14 @@ export default function ListDetail() {
                           }
                         }}
                         disabled={receiptAttaching}
-                        className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50">
+                        className="cta">
                         {receiptAttaching ? t('common.loading') : t('receipt.attach')}
                       </button>
                     )}
                   </div>
                 )}
                 <button onClick={() => setCompletionStep('main')}
-                  className="w-full p-3 rounded-xl bg-warm-100 text-forest-500 font-bold text-sm">
+                  className="gbtn mt-2">
                   {t('listDetail.backToSummary')}
                 </button>
               </>
@@ -543,10 +500,10 @@ export default function ListDetail() {
                     <p className="text-sm text-muted mb-3">{t(totalItems === 1 ? 'listDetail.templatePromptOne' : 'listDetail.templatePrompt', { count: String(totalItems) })}</p>
                     <input type="text" value={templateName} onChange={(e) => setTemplateName(e.target.value)}
                       placeholder={t('templates.namePlaceholder')}
-                      className="w-full px-3 py-2.5 rounded-xl bg-warm-50 border border-forest-500/10 text-[15px] text-forest-500 mb-3" />
+                      className="input mb-3" />
                     <button onClick={() => saveTemplateMutation.mutate()}
                       disabled={!templateName.trim() || saveTemplateMutation.isPending}
-                      className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm disabled:opacity-50 mb-2">
+                      className="cta mb-2">
                       {saveTemplateMutation.isPending ? t('common.loading') : t('listDetail.saveTemplate')}
                     </button>
                   </>
@@ -557,7 +514,7 @@ export default function ListDetail() {
                   </div>
                 )}
                 <button onClick={() => setCompletionStep('main')}
-                  className="w-full p-3 rounded-xl bg-warm-100 text-forest-500 font-semibold text-sm">
+                  className="gbtn">
                   {t('listDetail.backToSummary')}
                 </button>
               </>
@@ -565,25 +522,6 @@ export default function ListDetail() {
         </Modal>
       )}
 
-      {/* Delete confirmation */}
-      {showDeleteConfirm && (
-        <Modal align="center" onClose={() => setShowDeleteConfirm(false)} className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel">
-            <h3 className="text-lg font-bold text-forest-500 mb-1">{t('listDetail.deleteTitle')}</h3>
-            <p className="text-sm text-muted mb-4">{t('listDetail.deleteMessage', { name: list?.name ?? '' })}</p>
-            <div className="flex gap-2">
-              <button onClick={() => setShowDeleteConfirm(false)}
-                className="flex-1 p-3 rounded-xl bg-warm-100 text-forest-500 font-semibold text-sm">
-                {t('listDetail.cancel')}
-              </button>
-              <button onClick={() => deleteListMutation.mutate()}
-                disabled={deleteListMutation.isPending}
-                className="flex-1 p-3 rounded-xl bg-red-500 text-white font-bold text-sm disabled:opacity-60 flex items-center justify-center gap-1.5">
-                {deleteListMutation.isPending && <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
-                {t('listDetail.delete')}
-              </button>
-            </div>
-        </Modal>
-      )}
 
       <TabBar />
     </div>

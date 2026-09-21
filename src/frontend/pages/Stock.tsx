@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { Minus, Plus, X, Search as SearchIcon, AlertTriangle, Target, ChevronRight } from 'lucide-react';
+import { Plus, Xmark, Magnifier, Target, ChevronRight, Tags, BoltLightning } from '../lib/ui-icons';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import Fab from '../components/Fab';
 import SwipeToDelete from '../components/SwipeToDelete';
 import { useUndo } from '../components/UndoToast';
 import PageHeader from '../components/PageHeader';
+import Stepper from '../components/Stepper';
+import Toggle from '../components/Toggle';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
-import { IconTile, CategoryGlyph } from '../lib/icons';
+import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import Modal from '../components/Modal';
 import { LOW_STOCK_THRESHOLD } from '../lib/constants';
 import { pressable } from '../lib/a11y';
@@ -36,7 +38,9 @@ export default function Stock() {
   const { t } = useI18n();
   const { deleteWithUndo, isPendingDelete } = useUndo();
   const [search, setSearch] = useState('');
-  const [view, setView] = useState<'grid' | 'list' | 'category'>('grid');
+  const [showSearch, setShowSearch] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'low' | 'auto'>('all');
+  const [view, setView] = useState<'list' | 'category'>('list');
   const [showAdd, setShowAdd] = useState(false);
   const [addTab, setAddTab] = useState<'existing' | 'new'>('existing');
   const [existingSearch, setExistingSearch] = useState('');
@@ -114,34 +118,31 @@ export default function Stock() {
   }
 
   // Rows inside their undo window drop out here rather than at each render
-  // site, so the grid, the list, the category groups, the header count and the
-  // low-stock banner all agree about what is on the shelf.
+  // site, so the sections, the category groups, the header count and the
+  // auto-added banner all agree about what is on the shelf.
   const visible = stockItems.filter((s) => !isPendingDelete(s.id));
   const filtered = search
     ? visible.filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
     : visible;
 
-  // Fill level against the household's target for that item. Items without a
-  // target have no meaningful "full" level, so the bar degrades to a plain
-  // low/ok indicator rather than inventing a denominator.
-  const fillPct = (s: StockItem) => {
-    if (s.target_quantity && s.target_quantity > 0) {
-      return Math.min(100, Math.max(4, Math.round((s.quantity / s.target_quantity) * 100)));
-    }
-    return s.quantity <= LOW_STOCK_THRESHOLD ? 12 : 100;
-  };
-  const hasTarget = (s: StockItem) => !!s.target_quantity && s.target_quantity > 0;
-
-  const lowItems = filtered.filter((s) => s.quantity <= LOW_STOCK_THRESHOLD);
-  const wellItems = filtered.filter((s) => s.quantity > LOW_STOCK_THRESHOLD);
-
-  const autoItems = visible.filter((s) => s.auto_replenish);
+  const isLow = (s: StockItem) => s.quantity <= LOW_STOCK_THRESHOLD;
   // Auto-enabled items currently at or below their minimum — the rule has
-  // already put them on the replenish list, so the banner reports a result.
-  const autoAddedItems = visible.filter((s) => s.auto_replenish && s.min_quantity !== null && s.quantity <= s.min_quantity);
+  // already put them on the replenish list.
+  const isAutoAdded = (s: StockItem) => s.auto_replenish && s.min_quantity !== null && s.quantity <= s.min_quantity;
+
+  const lowItems = filtered.filter(isLow);
+  const wellItems = filtered.filter((s) => !isLow(s));
+  const autoAddedItems = visible.filter(isAutoAdded);
+
+  // The chip filter is a pure client-side slice of the same stock list.
+  const chipItems = filter === 'low' ? filtered.filter(isLow)
+    : filter === 'auto' ? filtered.filter(isAutoAdded)
+    : filtered;
+  const chipLow = chipItems.filter(isLow);
+  const chipWell = chipItems.filter((s) => !isLow(s));
 
   const grouped: Record<string, { category: { id: string; name: string; emoji: string }; items: StockItem[] }> = {};
-  for (const item of filtered) {
+  for (const item of chipItems) {
     const catKey = item.category_id ?? 'uncategorized';
     if (!grouped[catKey]) {
       grouped[catKey] = {
@@ -152,78 +153,62 @@ export default function Stock() {
     grouped[catKey].items.push(item);
   }
 
-  function StockCell({ item, low }: { item: StockItem; low: boolean }) {
+  // Running-low row: name, amber amount and a quick +1. Row tap opens the
+  // target editor (the fill bars and target icon button are gone).
+  function LowRow({ item }: { item: StockItem }) {
     return (
-      <div className={`scell ${low ? 'low' : ''}`} {...pressable(() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); })}>
-        {/* The "running low" dot comes from .scell.low::after — don't add one. */}
-        <IconTile emoji={item.category_emoji} name={item.category_name} size={36} />
-        <div className="nm">{item.name}</div>
-        {editingQty === item.id ? (
-          <input
-            type="number"
-            value={editQtyVal}
-            onChange={(e) => setEditQtyVal(e.target.value)}
-            onBlur={() => commitQtyEdit(item)}
-            onKeyDown={(e) => { if (e.key === 'Enter') commitQtyEdit(item); }}
-            className="qty bg-[var(--color-fill)] rounded-md px-1 outline-none"
-            style={{ width: '4rem' }}
-            autoFocus
-            onClick={(e) => e.stopPropagation()}
-          />
-        ) : (
-          <div className="qty">{item.quantity}<small>{item.unit || 'pcs'}</small></div>
-        )}
-        {/* Fill against target_quantity when the household has set one. Tap
-            the bar to set or change the target for this item. */}
-        <div className="pbar mt-1 cursor-pointer" role="button" aria-label={t('stock.setTarget')}
-          title={hasTarget(item) ? `${item.quantity} / ${item.target_quantity} ${item.unit ?? ''}` : t('stock.setTarget')}
-          onClick={(e) => { e.stopPropagation(); openTargetEditor(item); }}>
-          <i className={low ? 'is-low' : ''} style={{ width: `${fillPct(item)}%` }} />
+      <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
+        <div className="row" {...pressable(() => openTargetEditor(item))}>
+          <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
+          <div className="nm"><div className="t">{item.name}</div></div>
+          {item.auto_replenish && <BoltLightning size={13} className="text-[var(--color-label-2)] shrink-0" />}
+          <span className="text-[14px] font-semibold text-[var(--color-low)] whitespace-nowrap shrink-0">
+            {item.quantity} {item.unit || 'pcs'}
+          </span>
+          <button
+            onClick={(e) => { e.stopPropagation(); updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 }); }}
+            aria-label={t('common.increase')}
+            className="w-10 h-10 rounded-[12px] bg-[var(--color-fill)] text-[var(--color-tint)] flex items-center justify-center shrink-0">
+            <Plus size={15} />
+          </button>
         </div>
-      </div>
+      </SwipeToDelete>
     );
   }
 
   function StockRow({ item }: { item: StockItem }) {
     return (
       <SwipeToDelete onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
-        <div className="row">
-          <IconTile emoji={item.category_emoji} name={item.category_name} size={40} />
+        <div className="row" {...pressable(() => openTargetEditor(item))}>
+          <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
           <div className="nm"><div className="t">{item.name}</div></div>
-          <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-            <button onClick={() => updateMutation.mutate({ id: item.id, quantity: Math.max(0, item.quantity - 1) })}
-              aria-label={t('common.decrease')}
-              className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--color-label-2)] hover:bg-[var(--color-fill)]">
-              <Minus size={11} strokeWidth={2.2} />
-            </button>
-            {editingQty === item.id ? (
-              <input
-                type="number" value={editQtyVal}
-                onChange={(e) => setEditQtyVal(e.target.value)}
-                onBlur={() => commitQtyEdit(item)}
-                onKeyDown={(e) => { if (e.key === 'Enter') commitQtyEdit(item); }}
-                className="w-10 text-center text-[14px] font-medium text-forest-500 bg-[var(--color-fill)] rounded-md py-0.5 outline-none"
-                autoFocus
-              />
-            ) : (
-              <button onClick={() => { setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
-                className="min-w-[1.5rem] text-center text-[14px] font-medium text-[var(--color-label)] py-0.5"
-                style={{ fontFeatureSettings: '"tnum"' }}>
-                {item.quantity}
-              </button>
-            )}
-            <button onClick={() => updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 })}
-              aria-label={t('common.increase')}
-              className="w-6 h-6 rounded-full flex items-center justify-center text-forest-500 hover:bg-[var(--color-tint-soft)]">
-              <Plus size={11} strokeWidth={2.2} />
-            </button>
-            <span className="text-[12px] text-[var(--color-label-2)] ml-1 min-w-[2rem]">{item.unit || 'pcs'}</span>
-            <button onClick={() => openTargetEditor(item)} aria-label={t('stock.setTarget')}
-              title={hasTarget(item) ? `${item.quantity} / ${item.target_quantity} ${item.unit ?? ''}` : t('stock.setTarget')}
-              className={`w-6 h-6 rounded-full flex items-center justify-center hover:bg-[var(--color-tint-soft)] ${hasTarget(item) ? 'text-forest-500' : 'text-[var(--color-label-3)]'}`}>
-              <Target size={11} strokeWidth={2.2} />
-            </button>
-          </div>
+          {item.auto_replenish && <BoltLightning size={13} className="text-[var(--color-label-2)] shrink-0" />}
+          {editingQty === item.id ? (
+            <input
+              type="number" value={editQtyVal}
+              onChange={(e) => setEditQtyVal(e.target.value)}
+              onBlur={() => commitQtyEdit(item)}
+              onKeyDown={(e) => { if (e.key === 'Enter') commitQtyEdit(item); }}
+              className="w-14 text-center text-[15px] font-bold text-[var(--color-tint)] bg-[var(--color-fill)] rounded-lg py-1 outline-none shrink-0"
+              autoFocus
+              onClick={(e) => e.stopPropagation()}
+            />
+          ) : (
+            <Stepper
+              value={
+                <button type="button"
+                  onClick={(e) => { e.stopPropagation(); setEditingQty(item.id); setEditQtyVal(String(item.quantity)); }}
+                  className="text-[15px] font-bold tabular-nums">
+                  {item.quantity}
+                </button>
+              }
+              unit={item.unit || 'pcs'}
+              onDec={() => updateMutation.mutate({ id: item.id, quantity: Math.max(0, item.quantity - 1) })}
+              onInc={() => updateMutation.mutate({ id: item.id, quantity: item.quantity + 1 })}
+              decLabel={t('common.decrease')}
+              incLabel={t('common.increase')}
+            />
+          )}
         </div>
       </SwipeToDelete>
     );
@@ -233,90 +218,75 @@ export default function Stock() {
     <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={t('stock.title')}
-        sub={
+        tag={lowItems.length > 0 ? t('stock.lowTag', { count: String(lowItems.length) }) : undefined}
+        tagTone="amber"
+        actions={
           <>
-            {t(stockItems.length === 1 ? 'stock.itemCount' : 'stock.itemsCount', { count: String(stockItems.length) })}
-            {lowItems.length > 0 ? ` · ${t('stock.runningLowSummary', { count: String(lowItems.length) })}` : ''}
-            {autoItems.length > 0 ? ` · ${t('stock.autoCount', { count: String(autoItems.length) })}` : ''}
+            <button onClick={() => setShowSearch(!showSearch)} className="hbtn" aria-label={t('stock.searchPlaceholder')}>
+              <Magnifier size={18} />
+            </button>
+            <button onClick={() => setView(view === 'category' ? 'list' : 'category')}
+              className="hbtn" aria-pressed={view === 'category'} aria-label={t('stock.viewByCategory')}>
+              <Tags size={18} />
+            </button>
           </>
         }
       />
 
-      <div className="px-6">
+      <div className="px-4 pt-2 flex flex-col gap-2">
+        {(showSearch || search !== '') && (
+          <div className="search-pill">
+            <Magnifier size={16} className="text-[var(--color-label-3)]" />
+            <input type="text" placeholder={t('stock.searchPlaceholder')} value={search} autoFocus
+              onChange={(e) => setSearch(e.target.value)} />
+          </div>
+        )}
+
+        {/* Client-side filter chips over the same stock list */}
+        <div className="flex gap-1.5">
+          <button className={`chip ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>{t('stock.filterAll')}</button>
+          <button className={`chip ${filter === 'low' ? 'on' : ''}`} onClick={() => setFilter('low')}>{t('stock.filterLow')}</button>
+          <button className={`chip ${filter === 'auto' ? 'on' : ''}`} onClick={() => setFilter('auto')}>{t('stock.filterAuto')}</button>
+        </div>
+
         {/* Auto-added banner — a result, not a warning, hence the forest tint */}
-        {autoAddedItems.length > 0 ? (
-          <div className="lowbar ok mb-3">
-            <span className="lowbar-ic"><Target size={18} strokeWidth={2} /></span>
+        {autoAddedItems.length > 0 && (
+          <div className="lowbar ok">
+            <span className="lowbar-ic"><Target size={18} /></span>
             <div className="min-w-0 flex-1">
               <p className="lowbar-t">{t('stock.autoAddedTitle', { count: String(autoAddedItems.length) })}</p>
               <p className="lowbar-s">{autoAddedItems.slice(0, 4).map((i) => i.name).join(' · ')}{replenishList ? ` → ${replenishList.name}` : ''}</p>
             </div>
             <button className="lowbar-btn" onClick={() => replenishList ? navigate(`/lists/${replenishList.id}`) : navigate('/family')}>{t('stock.autoAddedAction')}</button>
           </div>
-        ) : lowItems.length > 0 && (
-          <div className="lowbar mb-3">
-            <span className="lowbar-ic"><AlertTriangle size={18} strokeWidth={2} /></span>
-            <div className="min-w-0 flex-1">
-              <p className="lowbar-t">{t('stock.runningLowSummary', { count: String(lowItems.length) })}</p>
-              <p className="lowbar-s">{lowItems.slice(0, 4).map((i) => i.name).join(' · ')}</p>
-            </div>
-            <button className="lowbar-btn" onClick={() => navigate('/search')}>{t('stock.addAll')}</button>
-          </div>
         )}
-
-        <div className="search-pill mb-3">
-          <SearchIcon size={16} className="text-[var(--color-label-3)]" strokeWidth={1.8} />
-          <input type="text" placeholder={t('stock.searchPlaceholder')} value={search}
-            onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <div className="seg mb-2">
-          <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')}>{t('stock.viewGrid')}</button>
-          <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>{t('stock.viewList')}</button>
-          <button className={view === 'category' ? 'on' : ''} onClick={() => setView('category')}>{t('stock.viewByCategory')}</button>
-        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 pt-1 pb-32 scroll-container">
+      <div className="flex-1 overflow-y-auto px-4 pt-1 pb-tabbar scroll-container">
         {isLoading && <div className="text-center text-muted py-8 text-sm">{t('common.loading')}</div>}
 
-        {/* Grid view */}
-        {view === 'grid' && (
-          <>
-            {lowItems.length > 0 && (
-              <>
-                <p className="sh">{t('stock.runningLow')}</p>
-                <div className="sgrid mb-2">
-                  {lowItems.map((item) => <StockCell key={item.id} item={item} low />)}
-                </div>
-              </>
-            )}
-            {wellItems.length > 0 && (
-              <>
-                <p className="sh">{t('stock.wellStocked')}</p>
-                <div className="sgrid">
-                  {wellItems.map((item) => <StockCell key={item.id} item={item} low={false} />)}
-                </div>
-              </>
-            )}
-          </>
-        )}
-
         {/* List view */}
-        {view === 'list' && filtered.length > 0 && (
+        {view === 'list' && chipItems.length > 0 && (
           <>
-            {lowItems.length > 0 && (
+            {chipLow.length > 0 && (
               <>
-                <p className="sh">{t('stock.runningLow')}</p>
+                <div className="flex items-center justify-between">
+                  <p className="sh">{t('stock.runningLow')}</p>
+                  <button onClick={() => navigate('/search')}
+                    className="text-[13px] font-semibold text-[var(--color-tint)] h-8">
+                    {t('stock.addAll')}
+                  </button>
+                </div>
                 <div className="grp mb-3">
-                  {lowItems.map((item) => <StockRow key={item.id} item={item} />)}
+                  {chipLow.map((item) => <LowRow key={item.id} item={item} />)}
                 </div>
               </>
             )}
-            {wellItems.length > 0 && (
+            {chipWell.length > 0 && (
               <>
-                <p className="sh">{t('stock.wellStocked')}</p>
+                <p className="sh">{t('stock.inStockTitle')}</p>
                 <div className="grp">
-                  {wellItems.map((item) => <StockRow key={item.id} item={item} />)}
+                  {chipWell.map((item) => <StockRow key={item.id} item={item} />)}
                 </div>
               </>
             )}
@@ -326,17 +296,20 @@ export default function Stock() {
         {/* Category view */}
         {view === 'category' && Object.values(grouped).map((group) => (
           <div key={group.category.id}>
-            <p className="sh flex items-center gap-1.5">
-              <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={13} />
+            <div className="flex items-center gap-2 px-1 pt-3 pb-2 text-[13.5px] font-bold"
+              style={{ color: `var(--cat-${resolveTone(group.category.emoji, group.category.name)}-fg)` }}>
+              <CategoryGlyph emoji={group.category.emoji} name={group.category.name} size={15} />
               {translateCategoryName(group.category.name, t)}
-            </p>
+            </div>
             <div className="grp">
-              {group.items.map((item) => <StockRow key={item.id} item={item} />)}
+              {group.items.map((item) => isLow(item)
+                ? <LowRow key={item.id} item={item} />
+                : <StockRow key={item.id} item={item} />)}
             </div>
           </div>
         ))}
 
-        {!isLoading && filtered.length === 0 && !showAdd && (
+        {!isLoading && chipItems.length === 0 && !showAdd && (
           <div className="text-center py-12">
             <p className="text-muted text-sm">{t('stock.empty')}</p>
             <p className="text-[var(--color-label-3)] text-xs mt-1 mb-4">{t('stock.emptyHint')}</p>
@@ -349,16 +322,18 @@ export default function Stock() {
 
       <Fab onClick={() => setShowAdd(true)} label={t('fab.addStock')} />
 
-      {/* Target quantity editor — the "full" level the fill bar measures against */}
+      {/* Target quantity editor — the "full" level the item is measured against */}
       {targetFor && (
         <Modal align="end" onClose={() => setTargetFor(null)}
-          className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet">
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet"
+          style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+            <div className="sheet-grabber" />
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-forest-500">
                 {t('stock.targetTitle', { name: targetFor.name })}
               </h3>
-              <button onClick={() => setTargetFor(null)} aria-label={t('common.cancel')}>
-                <X size={20} className="text-muted" />
+              <button onClick={() => setTargetFor(null)} aria-label={t('common.cancel')} className="hbtn">
+                <Xmark size={16} />
               </button>
             </div>
             <p className="text-sm text-muted mb-3">{t('stock.targetHint')}</p>
@@ -381,10 +356,7 @@ export default function Stock() {
             <div className="grp mb-3">
               <div className="row">
                 <div className="nm"><div className="t">{t('stock.autoAdd')}</div></div>
-                <button role="switch" aria-checked={autoOn} aria-label={t('stock.autoAdd')}
-                  className={`toggle-track ${autoOn ? 'active' : ''}`} onClick={() => setAutoOn(!autoOn)}>
-                  <span className="toggle-knob" />
-                </button>
+                <Toggle on={autoOn} onChange={setAutoOn} label={t('stock.autoAdd')} />
               </div>
             </div>
             <div className="grp mb-3">
@@ -411,7 +383,7 @@ export default function Stock() {
             <div className="flex gap-2">
               <button onClick={() => { setTargetVal(''); setMinVal(''); setAutoOn(false); targetMutation.mutate({ id: targetFor.id, target_quantity: null, min_quantity: null, auto_replenish: false }); }}
                 disabled={targetMutation.isPending}
-                className="flex-1 p-3 rounded-xl bg-transparent border-1.5 border-forest-500 text-forest-500 text-[13px] font-bold disabled:opacity-50">
+                className="gbtn flex-1">
                 {t('stock.noTarget')}
               </button>
               <button onClick={commitTarget} disabled={targetMutation.isPending} className="cta flex-1">
@@ -424,11 +396,13 @@ export default function Stock() {
       {/* Add stock modal */}
       {showAdd && (
         <Modal align="end" onClose={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }}
-          className="bg-white rounded-t-3xl p-5 w-full max-w-lg max-h-[80vh] flex flex-col modal-sheet">
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg max-h-[80vh] flex flex-col modal-sheet"
+          style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+            <div className="sheet-grabber" />
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-forest-500">{t('stock.addTitle')}</h3>
-              <button onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }} aria-label={t('common.close')}>
-                <X size={20} className="text-muted" />
+              <button onClick={() => { setShowAdd(false); setExistingSearch(''); setAddTab('existing'); }} aria-label={t('common.close')} className="hbtn">
+                <Xmark size={16} />
               </button>
             </div>
 
@@ -440,7 +414,7 @@ export default function Stock() {
             {addTab === 'existing' ? (
               <div className="flex-1 overflow-y-auto min-h-0">
                 <div className="search-pill mb-2">
-                  <SearchIcon size={14} className="text-[var(--color-label-2)]" strokeWidth={1.8} />
+                  <Magnifier size={14} className="text-[var(--color-label-2)]" />
                   <input type="text" value={existingSearch} onChange={(e) => setExistingSearch(e.target.value)}
                     placeholder={t('stock.searchExisting')} autoFocus />
                 </div>

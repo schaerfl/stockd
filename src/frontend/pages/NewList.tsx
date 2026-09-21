@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, X, FileText, ChevronRight, Store } from 'lucide-react';
+import { Plus, Xmark, FileContent, Check } from '../lib/ui-icons';
 import { api } from '../lib/api';
-import { IconTile } from '../lib/icons';
+import { CategoryGlyph, resolveTone } from '../lib/icons';
+import PageHeader from '../components/PageHeader';
+import Toggle from '../components/Toggle';
+import ListIconPicker from '../components/ListIconPicker';
 import { useI18n } from '../i18n/I18nContext';
-import { LIST_EMOJIS } from '../lib/constants';
 import { pressable } from '../lib/a11y';
-
-const EMOJIS = LIST_EMOJIS;
 
 export default function NewList() {
   const navigate = useNavigate();
@@ -16,7 +16,6 @@ export default function NewList() {
   const { t } = useI18n();
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🛒');
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [selectedStoreIds, setSelectedStoreIds] = useState<string[]>([]);
   const [showNewStore, setShowNewStore] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
@@ -63,125 +62,102 @@ export default function NewList() {
 
   return (
     <div className="flex flex-col h-lvh bg-warm-50">
-      <div className="px-3.5" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-        <div className="flex items-center justify-between min-h-[38px]">
-          <button onClick={() => navigate(-1)} className="text-forest-500 text-[15px]">{t('newList.cancel')}</button>
-          <span className="text-[15px] font-semibold">{t('newList.title')}</span>
-          <button onClick={() => createMutation.mutate()} disabled={!name || createMutation.isPending}
-            className="text-forest-500 text-[15px] font-semibold disabled:text-[var(--color-label-3)]">{t('newList.create')}</button>
-        </div>
-      </div>
+      <PageHeader
+        title={t('newList.title')}
+        back={{ label: t('newList.cancel'), onClick: () => navigate(-1) }}
+        actions={
+          <button onClick={() => navigate(-1)} className="h-11 px-3 text-[15px] font-bold text-[var(--color-tint)]">
+            {t('newList.cancel')}
+          </button>
+        }
+      />
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-6 pb-6 scroll-container">
-        {/* Icon picker */}
-        <div className="flex flex-col items-center gap-3 mb-6">
-          <button onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            className="w-[72px] h-[72px] rounded-[22px] bg-white flex items-center justify-center text-[36px] border border-[var(--color-separator)] shadow-sm">
-            {emoji}
-          </button>
-          <button onClick={() => setShowEmojiPicker(!showEmojiPicker)} className="text-forest-500 text-[13px]">
-            {t('newList.iconLabel')}
-          </button>
+      <div className="flex-1 overflow-y-auto px-4 pt-1 pb-6 scroll-container flex flex-col gap-3">
+        <div>
+          <label htmlFor="list-name" className="lbl">{t('newList.nameLabel')}</label>
+          <input id="list-name" type="text" className="input" placeholder={t('newList.namePlaceholder')}
+            value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </div>
 
-        {showEmojiPicker && (
-          <div className="grp p-3 mb-4">
-            <div className="flex gap-1.5 flex-wrap">
-              {EMOJIS.map((e) => (
-                <button key={e} onClick={() => { setEmoji(e); setShowEmojiPicker(false); }}
-                  className={`w-9 h-9 rounded-lg text-base flex items-center justify-center transition-all
-                    ${emoji === e ? 'bg-forest-500 text-white' : 'bg-[var(--color-fill)]'}`}>
-                  {e}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="grp mb-6">
-          <div className="field">
-            <label>{t('newList.nameLabel')}</label>
-            <input type="text" placeholder={t('newList.namePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          </div>
+        <div>
+          <span className="lbl">{t('newList.iconLabel')}</span>
+          <ListIconPicker value={emoji} onChange={setEmoji} label={t('newList.iconLabel')} />
         </div>
 
         {/* Stores */}
-        <p className="sh">{t('newList.storesLabel')}</p>
-        <div className="flex gap-2 flex-wrap mb-4">
-          {stores.map((s) => (
-            <button key={s.id} onClick={() => toggleStore(s.id)}
-              className={`chip ${selectedStoreIds.includes(s.id) ? 'on' : ''}`}>
-              <Store size={13} strokeWidth={2} /> {s.name}
-            </button>
-          ))}
-          {!showNewStore && (
-            <button onClick={() => setShowNewStore(true)} className="chip"
-              style={{ background: 'transparent', border: '1px dashed var(--color-label-3)', color: 'var(--color-label-2)' }}>
-              <Plus size={12} /> {t('newList.newStore')}
-            </button>
-          )}
+        <div>
+          <span className="lbl">{t('newList.storesLabel')}</span>
+          <div className="flex gap-2 flex-wrap">
+            {stores.map((s) => {
+              const on = selectedStoreIds.includes(s.id);
+              return (
+                <button key={s.id} onClick={() => toggleStore(s.id)} aria-pressed={on} className={`chip ${on ? 'on' : ''}`}>
+                  {on && <Check size={14} />} {s.name}
+                </button>
+              );
+            })}
+            {!showNewStore && (
+              <button onClick={() => setShowNewStore(true)} className="chip" style={{ borderStyle: 'dashed' }}>
+                <Plus size={14} /> {t('newList.newStore')}
+              </button>
+            )}
+          </div>
         </div>
 
         {showNewStore && (
-          <div className="grp mb-4">
-            {storeError && <p className="text-xs text-red-500 px-4 pt-3">{storeError}</p>}
-            <div className="flex items-center gap-2 p-3">
+          <div className="grp p-3 flex flex-col gap-2">
+            {storeError && <p className="text-[13px] text-[var(--color-warn)] px-1">{storeError}</p>}
+            <div className="flex items-center gap-2">
               <input type="text" placeholder={t('newList.storeName')} value={newStoreName}
                 onChange={(e) => setNewStoreName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && newStoreName.trim()) createStoreMutation.mutate(newStoreName.trim()); }}
-                className="flex-1 px-3 py-2 rounded-lg bg-[var(--color-fill)] outline-none text-[15px]"
-                autoFocus />
+                className="input flex-1" autoFocus />
               <button onClick={() => { if (newStoreName.trim()) createStoreMutation.mutate(newStoreName.trim()); }}
                 disabled={!newStoreName.trim() || createStoreMutation.isPending}
-                className="px-3 py-2 rounded-lg bg-forest-500 text-white text-[13px] font-semibold disabled:opacity-50">
+                className="h-[50px] px-4 rounded-[14px] bg-[var(--color-brand)] text-[var(--color-on-brand)] text-[14px] font-bold disabled:opacity-50">
                 {t('newList.addStore')}
               </button>
               <button onClick={() => { setShowNewStore(false); setNewStoreName(''); setStoreError(''); }}
-                className="hbtn"><X size={14} /></button>
+                className="hbtn" aria-label={t('common.cancel')}><Xmark size={16} /></button>
             </div>
           </div>
         )}
 
         {/* Save as template */}
-        <button onClick={() => setSaveAsTemplate(!saveAsTemplate)} className="grp w-full text-left mb-6">
-          <div className="row">
-            <div className={`cbx ${saveAsTemplate ? 'on' : ''}`}>
-              <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></svg>
-            </div>
+        <div className="grp">
+          <div className="row" {...pressable(() => setSaveAsTemplate(!saveAsTemplate))}>
             <div className="nm">
               <div className="t">{t('newList.saveAsTemplate')}</div>
               <div className="s">{t('newList.saveAsTemplateHint')}</div>
             </div>
+            <Toggle on={saveAsTemplate} onChange={setSaveAsTemplate} label={t('newList.saveAsTemplate')} />
           </div>
-        </button>
+        </div>
 
+        {/* Start from a template */}
+        <div>
+          <span className="lbl">{t('newList.orFromTemplate')}</span>
+          <div className="flex gap-2 flex-wrap">
+            {templates.map((tpl) => (
+              <button key={tpl.id} onClick={() => fromTemplateMutation.mutate(tpl.id)}
+                disabled={fromTemplateMutation.isPending} className="chip">
+                <span style={{ color: `var(--cat-${resolveTone(tpl.emoji, tpl.name)}-fg)` }} className="flex">
+                  <CategoryGlyph emoji={tpl.emoji} name={tpl.name} size={15} />
+                </span>
+                {tpl.name}
+              </button>
+            ))}
+            <button onClick={() => navigate('/templates')} className="chip" style={{ borderStyle: 'dashed' }}>
+              <FileContent size={14} /> {t('newList.manageTemplates')}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="shrink-0 px-4 pt-2" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
         <button onClick={() => createMutation.mutate()} disabled={!name || createMutation.isPending} className="cta">
           {createMutation.isPending ? t('newList.creating') : t('newList.createList')}
         </button>
-
-        {/* Start from */}
-        <p className="sh mt-6">{t('newList.orFromTemplate')}</p>
-        <div className="grp">
-          {templates.map((tpl) => (
-            <div key={tpl.id} {...pressable(() => fromTemplateMutation.mutate(tpl.id))} className="row">
-              <IconTile emoji={tpl.emoji} name={tpl.name} size={40} />
-              <div className="nm">
-                <div className="t">{tpl.name}</div>
-                <div className="s">{t(tpl.item_count === 1 ? 'templates.itemCount' : 'templates.itemsCount', { count: String(tpl.item_count) })}</div>
-              </div>
-              <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
-            </div>
-          ))}
-          <div className="row" {...pressable(() => navigate('/templates'))}>
-            <div className="ic">
-              <FileText size={15} className="text-forest-500" strokeWidth={1.7} />
-            </div>
-            <div className="nm">
-              <div className="t">{t('newList.manageTemplates')}</div>
-            </div>
-            <ChevronRight size={14} className="text-[var(--color-label-3)] shrink-0" strokeWidth={2.2} />
-          </div>
-        </div>
       </div>
     </div>
   );

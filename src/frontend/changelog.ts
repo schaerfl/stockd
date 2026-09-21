@@ -25,6 +25,26 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.6.0',
+    date: '2026-09-22',
+    en: [
+      'Fresh new look across the whole app, in light and dark mode, with a new typeface and icons',
+      'The tab bar now floats above the content and shows the name of the tab you are on',
+      'Cleaner stock overview: items running low come first, and filters show only low or auto-refilled items',
+      'The item catalogue is now one searchable list with category chips instead of a grid',
+      'Deleting a list has moved into "Edit list"',
+      'The two-factor code now has one box per digit',
+    ],
+    de: [
+      'Neues Aussehen in der ganzen App, hell und dunkel, mit neuer Schrift und neuen Symbolen',
+      'Die Tab-Leiste schwebt jetzt über dem Inhalt und zeigt den Namen des aktiven Tabs',
+      'Übersichtlicherer Vorrat: knappe Artikel stehen zuerst, und Filter zeigen nur knappe oder automatisch aufgefüllte Artikel',
+      'Der Artikelkatalog ist jetzt eine durchsuchbare Liste mit Kategorie-Chips statt eines Rasters',
+      'Das Löschen einer Liste befindet sich jetzt unter „Liste bearbeiten“',
+      'Der Zwei-Faktor-Code hat jetzt ein Feld pro Ziffer',
+    ],
+  },
+  {
     version: '1.5.0',
     date: '2026-09-21',
     en: [

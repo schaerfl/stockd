@@ -1,6 +1,6 @@
 {
   "name": "stockd",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,12 +14,14 @@
     "reindex:quickwit": "bun run src/api/scripts/reindex-quickwit.ts"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
     "@node-rs/argon2": "^2.2.1",
     "@tanstack/react-query": "^5.103.2",
-    "lucide-react": "^1.47.0",
     "mysql2": "^3.24.4",
     "nanoid": "^6.0.1",
     "nodemailer": "^10.0.10",
+    "nucleo-ui-essential-fill-18": "1.1.7",
+    "nucleo-ui-essential-outline-18": "1.1.8",
     "otpauth": "^9.5.2",
     "qrcode": "^1.5.4",
     "react": "^19.3.0",

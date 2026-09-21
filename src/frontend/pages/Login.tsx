@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
 import PasswordInput from '../components/PasswordInput';
-import { ShoppingBasket, QrCode } from 'lucide-react';
+import { BasketShopping, Users } from '../lib/ui-icons';
+import AuthLayout from '../components/AuthLayout';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -38,57 +39,41 @@ export default function Login() {
   }
 
   return (
-    <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-16 pb-8 overflow-y-auto">
-      <div className="w-full max-w-sm">
-        {/* Left-aligned brand block, per the mockup: mark, then a greeting
-            headline rather than a centred wordmark. */}
-        <div className="mb-9">
-          <div className="auth-mark"><ShoppingBasket size={30} strokeWidth={1.9} /></div>
-          <h1 className="text-[34px] font-bold leading-tight tracking-[-0.025em] mt-6">
-            {t('login.welcome')}
-          </h1>
-          <p className="text-muted text-[15px] leading-relaxed mt-2 max-w-[290px]">{t('login.subtitle')}</p>
+    <AuthLayout icon={BasketShopping} title={t('login.welcome')} subtitle={t('login.subtitle')}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+        {error && <div className="auth-error" role="alert">{error}</div>}
+
+        <div className="grp">
+          <div className="auth-field">
+            <label htmlFor="login-email">{t('login.email')}</label>
+            <input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+          </div>
+          <div className="auth-field">
+            <label htmlFor="login-password">{t('login.password')}</label>
+            <PasswordInput id="login-password" value={password} onChange={(e) => setPassword(e.target.value)}
+              required autoComplete="current-password" className="pr-10" />
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
+        <button type="submit" disabled={login.isPending} className="cta">
+          {login.isPending ? t('login.signingIn') : t('login.signIn')}
+        </button>
+      </form>
 
-          <div className="grp">
-            <div className="field">
-              <label>{t('login.email')}</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-            </div>
-            <div className="h-px bg-[var(--color-separator)] mx-3.5" />
-            <div className="field">
-              <label>{t('login.password')}</label>
-              <PasswordInput
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="w-full bg-transparent border-none outline-none p-0 pr-8 text-[15px]"
-              />
-            </div>
-          </div>
-
-          <button type="submit" disabled={login.isPending} className="cta mt-4">
-            {login.isPending ? t('login.signingIn') : t('login.signIn')}
-          </button>
-        </form>
-
-        <p className="text-right mt-3">
-          <Link to="/forgot-password" className="text-muted text-[13px]">{t('login.forgotPassword')}</Link>
-        </p>
-
-        {/* Joining with a code is a first-class path, not buried in a link */}
-        <Link to="/setup" className="gbtn mt-4 flex items-center justify-center gap-2 no-underline">
-          <QrCode size={19} strokeWidth={1.8} />
-          {t('login.joinWithCode')}
-        </Link>
-
-        <p className="text-center text-muted text-[13px] mt-6">
-          {t('login.noAccount')} <Link to={inviteTarget !== '/' ? `/register?invite=${invite}` : '/register'} className="text-forest-500 font-semibold">{t('login.signUp')}</Link>
-        </p>
+      <div className="flex justify-end -mt-1">
+        <Link to="/forgot-password" className="auth-link">{t('login.forgotPassword')}</Link>
       </div>
-    </div>
+
+      {/* Joining with a code is a first-class path, not buried in a link */}
+      <Link to="/setup" className="gbtn flex items-center justify-center gap-2 no-underline">
+        <Users size={18} />
+        {t('login.joinWithCode')}
+      </Link>
+
+      <p className="text-center text-[15px] text-[var(--color-label-2)] mt-2">
+        {t('login.noAccount')}{' '}
+        <Link to={inviteTarget !== '/' ? `/register?invite=${invite}` : '/register'} className="font-bold text-[var(--color-tint)]">{t('login.signUp')}</Link>
+      </p>
+    </AuthLayout>
   );
 }

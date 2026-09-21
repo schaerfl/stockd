@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { Play, X } from 'lucide-react';
+import { Xmark } from '../lib/ui-icons';
+import TabBar from '../components/TabBar';
+import ListIconPicker from '../components/ListIconPicker';
 import { api } from '../lib/api';
 import Fab from '../components/Fab';
 import Modal from '../components/Modal';
@@ -50,11 +52,11 @@ export default function Templates() {
     <div className="flex flex-col h-lvh bg-warm-50 relative">
       <PageHeader
         title={t('templates.title')}
-        sub={t('templates.subtitle')}
+        tag={templates.length > 0 ? String(templates.length) : undefined}
         back={{ label: t('templates.back'), onClick: () => navigate('/') }}
       />
 
-      <div className="flex-1 overflow-y-auto px-3.5 pt-2 pb-32 scroll-container">
+      <div className="flex-1 overflow-y-auto px-4 pt-1 pb-tabbar scroll-container flex flex-col gap-2">
         {isLoading && <div className="text-center text-muted py-8 text-sm">{t('home.loading')}</div>}
 
         {!isLoading && templates.length === 0 && (
@@ -71,26 +73,25 @@ export default function Templates() {
             the list rows gave no sense of what a template actually holds. */}
         {templates.filter((tpl) => !isPendingDelete(tpl.id)).map((tpl) => (
           <SwipeToDelete key={tpl.id} onDelete={() => deleteWithUndo({ id: tpl.id, message: t('undo.templateDeleted', { name: tpl.name }), onCommit: () => deleteMutation.mutate(tpl.id) })}>
-            <div className="grp mb-3 p-4" {...pressable(() => navigate(`/templates/${tpl.id}`))}>
-              <div className="flex items-center gap-3.5">
-                <IconTile emoji={tpl.emoji} name={tpl.name} size={52} />
+            <div className="bg-[var(--color-warm-100)] border border-[var(--color-separator)] rounded-[20px] p-3.5 flex flex-col gap-3"
+              {...pressable(() => navigate(`/templates/${tpl.id}`))}>
+              <div className="flex items-center gap-3">
+                <IconTile emoji={tpl.emoji} name={tpl.name} size={44} />
                 <div className="flex-1 min-w-0">
-                  <div className="text-[17px] font-bold truncate">{tpl.name}</div>
-                  <div className="text-[11.5px] text-[var(--color-label-3)] mt-0.5">
+                  <div className="text-[17px] font-bold tracking-[-0.015em] truncate">{tpl.name}</div>
+                  <div className="text-[12.5px] text-[var(--color-label-2)] mt-0.5">
                     {t(tpl.item_count === 1 ? 'templates.itemCount' : 'templates.itemsCount', { count: String(tpl.item_count) })}
                   </div>
                 </div>
                 <button onClick={(e) => { e.stopPropagation(); createListMutation.mutate(tpl.id); }}
                   className="tpl-use shrink-0">
-                  <Play size={13} strokeWidth={2.2} />
                   {t('templates.use')}
                 </button>
               </div>
 
               {tpl.items.length > 0 && (
                 <>
-                  <div className="h-px bg-[var(--color-separator)] my-3.5" />
-                  <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
                     {tpl.items.slice(0, 3).map((i) => (
                       <span key={i.id} className="tpl-chip">{i.name}</span>
                     ))}
@@ -105,33 +106,27 @@ export default function Templates() {
         ))}
       </div>
 
-      <Fab onClick={() => setShowCreate(true)} label={t('fab.newTemplate')} aboveTabBar={false} />
+      <Fab onClick={() => setShowCreate(true)} label={t('fab.newTemplate')} />
 
       {/* Create modal */}
       {showCreate && (
-        <Modal align="end" onClose={() => setShowCreate(false)} className="bg-white rounded-t-3xl p-5 w-full max-w-lg modal-sheet">
+        <Modal align="end" onClose={() => setShowCreate(false)}
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[92lvh] overflow-y-auto"
+          style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+            <div className="sheet-grabber" />
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-forest-500">{t('templates.createTitle')}</h3>
-              <button onClick={() => setShowCreate(false)} aria-label={t('common.close')}><X size={20} className="text-muted" /></button>
+              <h3 className="text-[20px] font-extrabold tracking-[-0.02em]">{t('templates.createTitle')}</h3>
+              <button onClick={() => setShowCreate(false)} aria-label={t('common.close')} className="hbtn"><Xmark size={16} /></button>
             </div>
-            <div className="space-y-3">
-              <div className="grp">
-                <div className="field">
-                  <label>{t('templates.name')}</label>
-                  <input type="text" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('templates.namePlaceholder')} autoFocus />
-                </div>
+            <div className="flex flex-col gap-3">
+              <div>
+                <label htmlFor="tpl-name" className="lbl">{t('templates.name')}</label>
+                <input id="tpl-name" type="text" className="input" value={newName} onChange={(e) => setNewName(e.target.value)}
+                  placeholder={t('templates.namePlaceholder')} autoFocus />
               </div>
               <div>
-                <p className="sh m-0 mb-2">{t('templates.emoji')}</p>
-                <div className="flex gap-2 flex-wrap">
-                  {EMOJIS.map((e) => (
-                    <button key={e} onClick={() => setNewEmoji(e)}
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg transition-all
-                        ${newEmoji === e ? 'bg-forest-500 text-white' : 'bg-[var(--color-fill)]'}`}>
-                      {e}
-                    </button>
-                  ))}
-                </div>
+                <span className="lbl">{t('templates.emoji')}</span>
+                <ListIconPicker value={newEmoji} onChange={setNewEmoji} label={t('templates.emoji')} emojis={EMOJIS} />
               </div>
               <button onClick={() => createMutation.mutate()} disabled={!newName.trim() || createMutation.isPending} className="cta">
                 {t('templates.create')}
@@ -139,6 +134,8 @@ export default function Templates() {
             </div>
         </Modal>
       )}
+
+      <TabBar />
     </div>
   );
 }

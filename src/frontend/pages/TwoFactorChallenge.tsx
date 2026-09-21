@@ -3,6 +3,8 @@ import { useNavigate, useLocation } from 'react-router';
 import { api } from '../lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useI18n } from '../i18n/I18nContext';
+import AuthLayout from '../components/AuthLayout';
+import { ShieldCheck, ChevronLeft } from '../lib/ui-icons';
 
 export default function TwoFactorChallenge() {
   const { t } = useI18n();
@@ -38,33 +40,37 @@ export default function TwoFactorChallenge() {
   }
 
   return (
-    <div className="h-full bg-warm-50 flex flex-col items-center justify-start px-6 pt-20 pb-8 overflow-y-auto">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-12">
-          <h1 className="wordmark">stock<span>'d</span></h1>
-          <p className="text-muted text-sm mt-3">{t('twoFactor.instructions')}</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          {error && <div className="text-red-600 text-sm bg-red-50 p-3 rounded-xl">{error}</div>}
+    <AuthLayout icon={ShieldCheck} title={t('twoFactor.title')} subtitle={t('twoFactor.instructions')}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+        {error && <div className="auth-error" role="alert">{error}</div>}
+        <label htmlFor="otp" className="sr-only">{t('twoFactor.codeLabel')}</label>
+        {/* One real input (so one-time-code autofill works) drawn as six boxes. */}
+        <div className="relative">
           <input
-            type="text" inputMode="numeric" pattern="\d{6}" maxLength={6}
-            placeholder={t('twoFactor.placeholder')} value={code}
+            id="otp" type="text" inputMode="numeric" pattern="\d{6}" maxLength={6}
+            autoComplete="one-time-code" value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            className="w-full p-4 rounded-xl bg-white text-[var(--color-label)] text-center text-2xl font-semibold tracking-[0.3em] outline-none border border-[var(--color-separator)] focus:border-forest-500"
-            style={{ fontFeatureSettings: '"tnum"' }}
+            className="peer absolute inset-0 w-full h-full opacity-0 cursor-text"
             autoFocus required
           />
-          <button type="submit" disabled={loading || code.length !== 6} className="cta mt-2">
-            {loading ? t('twoFactor.verifying') : t('twoFactor.verify')}
-          </button>
-        </form>
-
-        <button onClick={() => navigate('/login', { replace: true })}
-          className="w-full text-center text-muted text-[13px] mt-5">
-          {t('twoFactor.backToLogin')}
+          <div className="grid grid-cols-6 gap-2 pointer-events-none" aria-hidden="true">
+            {Array.from({ length: 6 }, (_, i) => (
+              <span key={i}
+                className={`h-14 rounded-[14px] flex items-center justify-center text-[24px] font-extrabold tabular-nums bg-[var(--color-warm-100)] ${
+                  i === Math.min(code.length, 5) ? 'border-2 border-[var(--color-tint)]' : 'border border-[var(--color-separator)]'}`}>
+                {code[i] ?? ''}
+              </span>
+            ))}
+          </div>
+        </div>
+        <button type="submit" disabled={loading || code.length !== 6} className="cta">
+          {loading ? t('twoFactor.verifying') : t('twoFactor.verify')}
         </button>
-      </div>
-    </div>
+      </form>
+
+      <button onClick={() => navigate('/login', { replace: true })} className="auth-link self-start">
+        <ChevronLeft size={16} /> {t('twoFactor.backToLogin')}
+      </button>
+    </AuthLayout>
   );
 }

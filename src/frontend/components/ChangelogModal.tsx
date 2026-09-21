@@ -19,18 +19,20 @@ export default function ChangelogModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 modal-backdrop" onClick={dismiss}>
-      <div className="bg-white rounded-2xl p-5 mx-6 w-full max-w-sm modal-panel max-h-[70vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-lg font-bold text-forest-500 mb-1">{t('changelog.title')}</h3>
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45 modal-backdrop" onClick={dismiss}>
+      <div className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[80lvh] overflow-y-auto"
+        style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-grabber" />
+        <h3 className="text-[20px] font-extrabold tracking-[-0.02em] mb-3">{t('changelog.title')}</h3>
         {entries.map((entry) => (
           <div key={entry.version} className="mb-3">
-            <p className="text-xs text-muted mb-1">
+            <p className="text-[13px] font-semibold text-[var(--color-label-2)] mb-1">
               {t('changelog.version', { version: entry.version })} · {entry.date}
             </p>
-            <ul className="text-sm text-forest-500">
+            <ul className="text-[15px] leading-[1.45] flex flex-col gap-1">
               {(locale === 'de' ? entry.de : entry.en).map((bullet, i) => (
                 <li key={i} className="flex gap-2">
-                  <span>·</span>
+                  <span className="text-[var(--color-tint)]">·</span>
                   <span>{bullet}</span>
                 </li>
               ))}
@@ -38,7 +40,7 @@ export default function ChangelogModal() {
           </div>
         ))}
         <button onClick={dismiss}
-          className="w-full p-3 rounded-xl bg-forest-500 text-white font-bold text-sm">
+          className="cta mt-2">
           {t('changelog.dismiss')}
         </button>
       </div>

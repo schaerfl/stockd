@@ -11,7 +11,7 @@ export default function Modal({ align, onClose, className, style, children }: {
 }) {
   const items = align === 'end' ? 'items-end' : align === 'center' ? 'items-center' : 'items-end sm:items-center';
   return (
-    <div className={`fixed inset-0 z-50 flex ${items} justify-center bg-black/40 modal-backdrop`} onClick={onClose}>
+    <div className={`fixed inset-0 z-50 flex ${items} justify-center bg-black/45 modal-backdrop`} onClick={onClose}>
       <div className={className} style={style} onClick={(e) => e.stopPropagation()}>
         {children}
       </div>

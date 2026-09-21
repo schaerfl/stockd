@@ -10,6 +10,7 @@ import PageTransition from './components/PageTransition';
 import ChangelogModal from './components/ChangelogModal';
 import { UndoProvider } from './components/UndoToast';
 import { useDarkMode } from './hooks/useDarkMode';
+import { BasketShopping } from './lib/ui-icons';
 
 // Route-based code splitting: only the start routes (Login, Home) stay in the
 // main bundle; every other page loads on demand.
@@ -35,10 +36,8 @@ const InviteLanding = lazy(() => import('./pages/InviteLanding'));
 // Shared loading state (auth check + lazy route fallback)
 function LoadingScreen() {
   return (
-    <div className="flex flex-col h-lvh bg-warm-50">
-      <div className="bg-forest-500 px-4 pb-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <h1 className="text-xl font-bold text-white">Stockd</h1>
-      </div>
+    <div className="flex h-lvh items-center justify-center bg-[var(--color-warm-50)]">
+      <span className="auth-mark"><BasketShopping size={28} /></span>
     </div>
   );
 }

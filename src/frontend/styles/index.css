@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
-/* === Stockd · "SOFT" design tokens =========================================
-   Warm neutral ground, white cards on layered soft shadows, sage accent and
-   pastel category tints. Ported from the Penpot SOFT mockups.
-   Re-pointing the existing forest-* / warm-* scales keeps every page in the
-   codebase wired up — pages read as the new palette automatically. */
+/* === Stockd · redesign design tokens =======================================
+   Warm paper ground, white hairline-bordered cards with no drop shadows, a
+   single brand green used sparingly for fills and a lighter accent for dark
+   mode. Amber marks "running low". Re-pointing the existing forest-* / warm-*
+   scales keeps every page in the codebase wired up — pages read as the new
+   palette automatically. */
 @theme {
-  /* System font stack: picks up Segoe UI on Windows, SF on Apple, Roboto on
-     Android. Referencing a locally installed font needs no webfont licence. */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, 'Helvetica Neue', sans-serif;
-  --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, monospace;
+  /* Bricolage Grotesque (variable, bundled via @fontsource) with the platform
+     stack as fallback. */
+  --font-sans: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', -apple-system, system-ui, sans-serif;
 
   /* sage accent */
   --color-forest-50:  #e8f0ea;   /* tint-soft / icon backgrounds */
@@ -18,46 +18,54 @@
   --color-forest-300: #7fa98d;
   --color-forest-400: #5c8f6c;
   --color-forest-500: #4a7c59;   /* primary tint */
-  --color-forest-600: #3d6a4a;
+  --color-forest-600: #4a7c59;
   --color-forest-700: #356044;
   --color-forest-800: #24402f;
 
   /* warm neutrals */
   --color-warm-50:  #f4f2ee;     /* app background */
   --color-warm-100: #ffffff;     /* card / list surface */
-  --color-warm-200: #edeae4;     /* sunk / track */
+  --color-warm-200: #efece6;     /* sunk / track */
 
-  --color-muted:      #8b857c;
-  --color-muted-dark: #3b3833;
+  --color-muted:      #6a6f68;
+  --color-muted-dark: #1c1e1b;
 
   /* extra design-system tokens (used by utility classes below) */
   --color-tint:        #4a7c59;
-  --color-tint-2:      #5c8f6c;
+  --color-tint-2:      #4a7c59;
   --color-tint-soft:   #e8f0ea;
   --color-on-tint:     #ffffff;
   --color-warn:        #c4643f;
-  --color-separator:   #e4e0d9;
-  --color-line:        #e9e6e0;
-  --color-fill:        #edeae4;
-  --color-fill-2:      #e2ded7;
-  --color-label:       #1f1d1a;
-  --color-label-2:     #8b857c;
-  --color-label-3:     #a9a399;
+  --color-separator:   #e6e2da;
+  --color-line:        #e6e2da;
+  --color-fill:        #efece6;
+  --color-fill-2:      #e6e2da;
+  --color-label:       #1c1e1b;
+  --color-label-2:     #6a6f68;
+  --color-label-3:     #6a6f68;
+
+  /* Brand fills stay the same green in both modes; on-brand text stays white.
+     "low" is the running-low amber, separate from the destructive warn. */
+  --color-brand:       #4a7c59;
+  --color-on-brand:    #ffffff;
+  --color-low:         #b0701a;
+  --color-low-soft:    #fbf2df;
 
   /* category tones — fg / bg pairs used by .tile and category chips */
   --cat-produce-fg: #4a7c59;  --cat-produce-bg: #e8f0ea;
-  --cat-dairy-fg:   #5b7fa8;  --cat-dairy-bg:   #eaf0f6;
-  --cat-bakery-fg:  #b8862a;  --cat-bakery-bg:  #fbf2df;
-  --cat-meat-fg:    #c4643f;  --cat-meat-bg:    #fbede7;
-  --cat-pantry-fg:  #8b6f9e;  --cat-pantry-bg:  #f2edf6;
-  --cat-care-fg:    #5b7fa8;  --cat-care-bg:    #eaf0f6;
-  --cat-house-fg:   #8b6f9e;  --cat-house-bg:   #f2edf6;
-  --cat-neutral-fg: #8b857c;  --cat-neutral-bg: #edeae4;
+  --cat-dairy-fg:   #4f739c;  --cat-dairy-bg:   #eaf0f6;
+  --cat-bakery-fg:  #a3761f;  --cat-bakery-bg:  #fbf2df;
+  --cat-meat-fg:    #b85a36;  --cat-meat-bg:    #fbede7;
+  --cat-pantry-fg:  #7f6394;  --cat-pantry-bg:  #f2edf6;
+  --cat-care-fg:    #4f739c;  --cat-care-bg:    #eaf0f6;
+  --cat-house-fg:   #7f6394;  --cat-house-bg:   #f2edf6;
+  --cat-neutral-fg: #6a6f68;  --cat-neutral-bg: #efece6;
 
-  /* elevation */
-  --shadow-soft: 0 1px 2px rgba(42, 37, 32, .05), 0 8px 24px -6px rgba(42, 37, 32, .10);
-  --shadow-lift: 0 2px 4px rgba(42, 37, 32, .06), 0 16px 36px -8px rgba(42, 37, 32, .16);
-  --shadow-tint: 0 10px 26px -6px rgba(74, 124, 89, .45);
+  /* elevation — cards carry a hairline instead of a shadow; only floating
+     chrome (tab bar, FAB) lifts off the ground */
+  --shadow-soft: none;
+  --shadow-lift: 0 20px 40px -10px rgba(42, 37, 32, .18);
+  --shadow-tint: 0 6px 16px rgba(28, 30, 27, .22);
 }
 
 * {
@@ -71,13 +79,17 @@ html, body {
   background: var(--color-warm-50);
   color: var(--color-label);
   font-family: var(--font-sans);
-  letter-spacing: -0.004em;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
   overflow: hidden;
   /* 100lvh = largest viewport height — guaranteed full screen on iOS. */
   height: 100lvh;
   width: 100%;
+}
+
+body {
+  /* Quantity steppers, counts and prices line up without a mono font. */
+  font-variant-numeric: tabular-nums;
 }
 
 #root {
@@ -88,35 +100,40 @@ html, body {
 /* === Dark mode — warm dark, not inverted light ============================ */
 html.dark {
   /* sage brightened so it stays legible on a dark warm ground */
-  --color-forest-50:  #1e2e23;
+  --color-forest-50:  #1a2a1f;
   --color-forest-100: #24382b;
   --color-forest-200: #7a746a;
   --color-forest-300: #5c9670;
   --color-forest-400: #63a179;
-  --color-forest-500: #6faf84;   /* dark-tint */
+  --color-forest-500: #8cc39d;   /* dark-tint */
   --color-forest-600: #8cc39d;
   --color-forest-700: #a9d8b9;
   --color-forest-800: #cde9d6;
 
-  --color-warm-50:  #121110;     /* app background */
-  --color-warm-100: #1d1b19;     /* card / list surface */
-  --color-warm-200: #282522;     /* sunk / track */
+  --color-warm-50:  #0d0f0d;     /* app background */
+  --color-warm-100: #161916;     /* card / list surface */
+  --color-warm-200: #1f231f;     /* sunk / track */
 
-  --color-muted:      #a09a8f;
-  --color-muted-dark: #ddd7cd;
+  --color-muted:      #9ba49a;
+  --color-muted-dark: #eef1ec;
 
-  --color-tint:        #6faf84;
+  --color-tint:        #8cc39d;
   --color-tint-2:      #8cc39d;
-  --color-tint-soft:   #1e2e23;
-  --color-on-tint:     #102016;
+  --color-tint-soft:   #1a2a1f;
+  --color-on-tint:     #0d1a11;
   --color-warn:        #e08a63;
-  --color-separator:   #312d29;
-  --color-line:        #2b2825;
-  --color-fill:        #282522;
-  --color-fill-2:      #332f2a;
-  --color-label:       #f5f1ea;
-  --color-label-2:     #a09a8f;
-  --color-label-3:     #7a746a;
+  --color-separator:   #2a2f2a;
+  --color-line:        #2a2f2a;
+  --color-fill:        #1f231f;
+  --color-fill-2:      #2a2f2a;
+  --color-label:       #eef1ec;
+  --color-label-2:     #9ba49a;
+  --color-label-3:     #9ba49a;
+
+  --color-brand:       #4a7c59;
+  --color-on-brand:    #ffffff;
+  --color-low:         #e5b45f;
+  --color-low-soft:    #2f2718;
 
   --cat-produce-fg: #6faf84;  --cat-produce-bg: #1e2e23;
   --cat-dairy-fg:   #83a9d2;  --cat-dairy-bg:   #1c2733;
@@ -125,12 +142,12 @@ html.dark {
   --cat-pantry-fg:  #b694c8;  --cat-pantry-bg:  #271f2e;
   --cat-care-fg:    #83a9d2;  --cat-care-bg:    #1c2733;
   --cat-house-fg:   #b694c8;  --cat-house-bg:   #271f2e;
-  --cat-neutral-fg: #a09a8f;  --cat-neutral-bg: #282522;
+  --cat-neutral-fg: #9ba49a;  --cat-neutral-bg: #1f231f;
 
   /* shadows barely read on dark — cards get a hairline edge instead */
-  --shadow-soft: 0 2px 6px rgba(0, 0, 0, .35);
-  --shadow-lift: 0 10px 28px -6px rgba(0, 0, 0, .5);
-  --shadow-tint: 0 10px 26px -6px rgba(0, 0, 0, .55);
+  --shadow-soft: none;
+  --shadow-lift: 0 20px 40px -10px rgba(0, 0, 0, .6);
+  --shadow-tint: 0 6px 16px rgba(0, 0, 0, .5);
 }
 /* color-scheme must sit on the ROOT element, not on body: the native <select>
    popup is painted outside the document flow and reads the root's value. With
@@ -139,7 +156,7 @@ html.dark {
    selects as their own sheet. */
 :root { color-scheme: light; }
 html.dark { color-scheme: dark; }
-html.dark body { color: #f5f1ea; }
+html.dark body { color: #eef1ec; }
 
 /* Tailwind-class dark fixups for the classes pages reach for */
 html.dark .bg-white,
@@ -151,7 +168,8 @@ html.dark .text-red-600 { color: var(--color-warn); }
 html.dark .bg-red-50 { background-color: var(--cat-meat-bg); }
 html.dark .bg-amber-50 { background-color: var(--cat-bakery-bg); }
 html.dark .border-amber-200 { border-color: #4a3c1e; }
-html.dark .text-amber-700 { color: var(--cat-bakery-fg); }
+html.dark .text-amber-700,
+html.dark .text-amber-600 { color: var(--color-low); }
 html.dark .border-black\/6,
 html.dark .border-black\/10 { border-color: var(--color-separator); }
 html.dark .shadow-sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
@@ -212,6 +230,12 @@ select option {
   -webkit-overflow-scrolling: touch;
   overflow-y: auto;
 }
+/* A scrolling flex column must not squeeze its blocks to fit the viewport —
+   they keep their natural height and the column scrolls instead. */
+.overflow-y-auto.flex-col > * { flex-shrink: 0; }
+/* The column's gap already spaces blocks; a section label only adds a little. */
+.overflow-y-auto.flex-col > .sh,
+.overflow-y-auto.flex-col > * > .sh { margin: 6px 4px 0; }
 
 .no-select {
   user-select: none;
@@ -226,21 +250,35 @@ select option {
 }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* === Tab bar ============================================================= */
+/* === Tab bar =============================================================
+   Floating pill bar: the active tab is a filled brand pill with icon + label,
+   the inactive tabs are bare icon buttons. */
 .tab-bar {
-  padding-bottom: env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--color-warm-100) 92%, transparent);
+  position: fixed; left: 16px; right: 16px;
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  height: 64px; padding: 0 8px; border-radius: 32px;
+  display: flex; align-items: center; justify-content: space-between;
+  z-index: 30;
+  background: color-mix(in srgb, var(--color-warm-100) 94%, transparent);
+  border: 1px solid var(--color-separator);
+  box-shadow: var(--shadow-lift);
   backdrop-filter: saturate(180%) blur(24px);
   -webkit-backdrop-filter: saturate(180%) blur(24px);
-  border-top: 1px solid var(--color-separator);
+  max-width: 520px; margin: 0 auto;
 }
-/* Pill behind the active tab's icon — icon and label are centred as one group
-   so all five tabs share a baseline (see the nav fix in the mockups). */
-.tab-pill {
+.tab-btn {
+  width: 48px; height: 48px; border-radius: 24px;
   display: flex; align-items: center; justify-content: center;
-  width: 48px; height: 32px; border-radius: 16px;
-  background: var(--color-tint-soft);
+  color: var(--color-label-2);
+  background: transparent; border: none; cursor: pointer;
 }
+.tab-pill {
+  height: 48px; padding: 0 18px 0 14px; border-radius: 24px;
+  display: flex; align-items: center; gap: 8px;
+  background: var(--color-brand); color: var(--color-on-brand);
+  font-size: 14px; font-weight: 700; border: none; cursor: pointer;
+}
+.tab-btn:active, .tab-pill:active { transform: scale(.94); }
 
 /* Catalog card: name then a status line saying where the item lives */
 .itm-nm {
@@ -254,25 +292,26 @@ select option {
 /* === Low-stock banner (Stock screen) ===================================== */
 .lowbar {
   display: flex; align-items: center; gap: 12px;
-  padding: 16px; border-radius: 26px;
-  background: var(--cat-meat-bg);
+  padding: 16px; border-radius: 22px;
+  background: var(--color-warm-100);
+  border: 1px solid var(--color-separator);
 }
 .lowbar-ic {
   width: 38px; height: 38px; border-radius: 14px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--cat-meat-fg) 18%, transparent);
-  color: var(--cat-meat-fg);
+  background: var(--color-low-soft);
+  color: var(--color-low);
 }
-.lowbar-t { font-size: 14.5px; font-weight: 700; color: var(--cat-meat-fg); }
+.lowbar-t { font-size: 14.5px; font-weight: 700; color: var(--color-low); }
 .lowbar-s {
-  font-size: 11px; margin-top: 2px; color: var(--cat-meat-fg); opacity: .75;
+  font-size: 11px; margin-top: 2px; color: var(--color-label-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .lowbar-btn {
   flex-shrink: 0; border: none; cursor: pointer;
-  padding: 7px 14px; border-radius: 13px;
-  background: var(--cat-meat-fg); color: var(--color-warm-100);
-  font-family: inherit; font-size: 11px; font-weight: 700;
+  height: 36px; padding: 0 14px; border-radius: 18px;
+  background: var(--color-brand); color: var(--color-on-brand);
+  font-family: inherit; font-size: 13px; font-weight: 700;
 }
 /* Auto-added state: a result, not a warning, so it wears the forest tint. */
 .lowbar.ok { background: var(--color-tint-soft); }
@@ -297,27 +336,29 @@ select option {
 .tile-house   { background: var(--cat-house-bg);   color: var(--cat-house-fg); }
 .tile-neutral { background: var(--cat-neutral-bg); color: var(--cat-neutral-fg); }
 
-/* Category pill (icon + label) used above grouped item lists */
+/* Category pill (icon + label) used above grouped item lists — plain
+   tone-coloured text plus icon, no chip background. */
 .cat-chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 12px 5px 10px; border-radius: 13px;
-  font-size: 10.5px; font-weight: 700; letter-spacing: .01em;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 0; border-radius: 13px;
+  background: transparent !important;
+  font-size: 13.5px; font-weight: 700; letter-spacing: 0;
 }
 
 /* === iOS-style toggle ==================================================== */
 .toggle-track {
-  width: 44px; height: 26px; border-radius: 13px;
+  width: 50px; height: 30px; border-radius: 15px;
   background: var(--color-fill-2);
   position: relative; transition: background .2s; cursor: pointer;
 }
 .toggle-track.active { background: var(--color-tint); }
 .toggle-knob {
-  width: 22px; height: 22px; border-radius: 11px; background: #fff;
+  width: 26px; height: 26px; border-radius: 13px; background: #fff;
   position: absolute; top: 2px; left: 2px;
   transition: transform .2s;
   box-shadow: 0 2px 4px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.04);
 }
-.toggle-track.active .toggle-knob { transform: translateX(18px); }
+.toggle-track.active .toggle-knob { transform: translateX(20px); }
 
 /* ============================================================================
    Apple-flavored utility classes — mirror the mockup atoms
@@ -331,30 +372,25 @@ select option {
 /* Section header above grouped lists */
 .sh {
   font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: var(--color-label-3);
-  margin: 22px 8px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-label-2);
+  margin: 20px 4px 8px;
 }
 
-/* Grouped inset list container */
+/* Grouped inset list container — a hairline border instead of a shadow */
 .grp {
   background: var(--color-warm-100);
-  border-radius: 26px;
+  border: 1px solid var(--color-separator);
+  border-radius: 22px;
   overflow: hidden;
-  box-shadow: var(--shadow-soft);
-}
-/* Shadows don't read on a dark ground, so cards get a hairline edge instead. */
-html.dark .grp {
-  box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator);
 }
 
 /* Row inside a .grp */
 .row {
-  display: flex; align-items: center; gap: 14px;
-  padding: 13px 16px; cursor: pointer;
+  display: flex; align-items: center; gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px 10px 16px; cursor: pointer;
   position: relative; transition: background .15s;
   color: inherit;
 }
@@ -364,28 +400,28 @@ html.dark .grp {
 .row + .row::before,
 .grp > * + * .row::before {
   content: ""; position: absolute;
-  top: 0; left: 58px; right: 0; height: 1px;
+  top: 0; left: 60px; right: 0; height: 1px;
   background: var(--color-separator);
 }
 /* Row icon tile */
 .row .ic, .ic-tile {
-  width: 40px; height: 40px; border-radius: 14px; flex-shrink: 0;
+  width: 32px; height: 32px; border-radius: 11px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   font-size: 17px;
   background: var(--color-tint-soft);
   color: var(--color-tint);
 }
-.ic-tile.tint { background: var(--color-tint); color: #fff; }
-.ic-tile.warn { background: rgba(217, 119, 87, .16); color: var(--color-warn); }
+.ic-tile.tint { background: var(--color-brand); color: var(--color-on-brand); }
+.ic-tile.warn { background: var(--color-low-soft); color: var(--color-low); }
 .ic-tile.fill { background: var(--color-fill-2); color: var(--color-label); }
 .row .nm { flex: 1; min-width: 0; }
 .row .nm .t {
-  font-size: 15.5px; font-weight: 600; letter-spacing: -.005em;
+  font-size: 16px; font-weight: 600; letter-spacing: -.01em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   color: var(--color-label);
 }
 .row .nm .s {
-  font-size: 11.5px; color: var(--color-label-3); margin-top: 2px;
+  font-size: 12.5px; color: var(--color-label-2); margin-top: 1px;
 }
 .row .ac {
   font-size: 20px; font-weight: 700; color: var(--color-label);
@@ -396,14 +432,14 @@ html.dark .grp {
 .cbx {
   width: 26px; height: 26px; border-radius: 50%;
   flex-shrink: 0;
-  border: 1.8px solid var(--color-label-3);
+  border: 1.5px solid var(--color-label-2);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; background: transparent;
   transition: all .25s cubic-bezier(.2, 1.4, .4, 1);
 }
-.cbx.on { background: var(--color-tint); border-color: var(--color-tint); }
+.cbx.on { background: var(--color-brand); border-color: var(--color-brand); }
 .cbx svg {
-  width: 14px; height: 14px; stroke: var(--color-on-tint); stroke-width: 3;
+  width: 14px; height: 14px; stroke: #fff; stroke-width: 3;
   fill: none; stroke-linecap: round; stroke-linejoin: round;
   opacity: 0; transform: scale(.4);
   transition: all .25s cubic-bezier(.2, 1.4, .4, 1);
@@ -423,7 +459,7 @@ html.dark .grp {
    scale from the inline transform) and its siblings fade back, so it's
    unmistakable what is moving. The group stops clipping so the scaled card
    and its shadow aren't cut off at the edges. */
-.grp.reorder-active { overflow: visible; }
+.reorder-active { overflow: visible; }
 .reorder-active > .reorder-row {
   opacity: .45;
   filter: grayscale(.6);
@@ -432,7 +468,7 @@ html.dark .grp {
   z-index: 5;
   opacity: 1;
   filter: none;
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--color-warm-100);
   box-shadow: 0 0 0 2px var(--color-tint), var(--shadow-lift);
 }
@@ -443,24 +479,24 @@ html.dark .grp {
 
 /* Pill chip */
 .chip {
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 8px 14px; border-radius: 980px;
-  background: var(--color-fill);
-  font-size: 12.5px; font-weight: 600; letter-spacing: -.003em;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 38px; padding: 0 16px; border-radius: 999px;
+  background: var(--color-warm-100);
+  border: 1px solid var(--color-separator);
+  font-size: 14px; font-weight: 600;
+  white-space: nowrap;
   cursor: pointer; transition: all .2s;
-  color: var(--color-label); border: none;
+  color: var(--color-label-2);
   font-family: inherit;
 }
-.chip:hover { transform: translateY(-1px); }
-.chip.on { background: var(--color-tint); color: var(--color-on-tint); }
+.chip.on { background: var(--color-label); color: var(--color-warm-50); border-color: var(--color-label); }
 
 /* Primary CTA */
 .cta {
-  width: 100%; padding: 17px; border-radius: 22px; border: none; cursor: pointer;
+  width: 100%; height: 54px; padding: 0 20px; border-radius: 18px; border: none; cursor: pointer;
   font-family: var(--font-sans); font-weight: 700; font-size: 16px;
-  letter-spacing: -.005em;
-  background: var(--color-tint); color: var(--color-on-tint);
-  box-shadow: var(--shadow-tint);
+  background: var(--color-brand); color: var(--color-on-brand);
+  box-shadow: none;
   transition: transform .15s, opacity .15s;
 }
 .cta:active { transform: scale(.98); opacity: .9; }
@@ -468,30 +504,43 @@ html.dark .grp {
 
 /* Secondary / grey button */
 .gbtn {
-  width: 100%; padding: 17px; border-radius: 22px; cursor: pointer;
-  font-family: var(--font-sans); font-weight: 600; font-size: 15px;
-  letter-spacing: -.005em;
-  background: var(--color-warm-100); color: var(--color-label); border: none;
-  box-shadow: var(--shadow-soft);
+  width: 100%; height: 54px; padding: 0 20px; border-radius: 18px; cursor: pointer;
+  font-family: var(--font-sans); font-weight: 600; font-size: 16px;
+  background: var(--color-warm-100); color: var(--color-label);
+  border: 1px solid var(--color-separator);
+  box-shadow: none;
   transition: background .15s;
 }
-html.dark .gbtn { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
 .gbtn:hover { background: var(--color-fill); }
+
+/* Stand-alone text field (outside a .grp). */
+.input {
+  width: 100%; height: 50px; padding: 0 14px; border-radius: 14px;
+  background: var(--color-fill); border: 1.5px solid transparent;
+  color: var(--color-label); font-family: inherit; font-size: 16px; outline: none;
+  transition: border-color .15s;
+}
+.input:focus { border-color: var(--color-tint); }
+.input::placeholder { color: var(--color-label-2); opacity: .7; }
+textarea.input { height: auto; min-height: 50px; padding: 12px 14px; }
+select.input { appearance: none; -webkit-appearance: none; }
+/* Label above a stand-alone field or chip group. */
+.lbl { display: block; font-size: 13px; font-weight: 600; color: var(--color-label-2); margin: 0 2px 6px; }
 
 /* Field — labelled input cell living inside a .grp */
 .field {
   background: transparent;
-  padding: 10px 14px;
+  padding: 12px 16px;
   display: flex; flex-direction: column;
 }
 .field label {
-  font-size: 10px; color: var(--color-label-2);
-  letter-spacing: .05em; font-weight: 500; text-transform: uppercase;
+  font-size: 12.5px; font-weight: 600; color: var(--color-label-2);
+  text-transform: none; letter-spacing: 0;
 }
 .field input, .field textarea, .field select {
   border: none; outline: none; background: transparent;
   font-family: var(--font-sans); font-size: 16px;
-  color: inherit; padding: 3px 0 0;
+  color: inherit; padding: 4px 0 0;
   letter-spacing: -.005em; width: 100%;
 }
 .field input::placeholder,
@@ -499,15 +548,16 @@ html.dark .gbtn { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-se
 
 /* Featured stat card */
 .feat {
-  background: var(--color-warm-100); border-radius: 30px;
-  padding: 20px; position: relative; overflow: hidden;
-  box-shadow: var(--shadow-lift);
+  background: var(--color-warm-100);
+  border: 1px solid var(--color-separator);
+  border-radius: 22px;
+  padding: 18px 18px 18px 20px; position: relative; overflow: hidden;
+  box-shadow: none;
 }
-html.dark .feat { box-shadow: var(--shadow-lift), inset 0 0 0 1px var(--color-separator); }
 
 /* Thin progress bar */
 .pbar {
-  height: 4px; background: var(--color-warm-200);
+  height: 6px; background: var(--color-fill);
   border-radius: 3px; overflow: hidden;
 }
 .pbar i {
@@ -515,42 +565,43 @@ html.dark .feat { box-shadow: var(--shadow-lift), inset 0 0 0 1px var(--color-se
   background: var(--color-tint); border-radius: 3px;
   transition: width .3s cubic-bezier(.2,.7,.2,1);
 }
-/* Running low — the bar carries the same warning colour as the dot. */
-.pbar i.is-low { background: var(--color-warn); }
+/* Running low — the bar carries the amber running-low colour. */
+.pbar i.is-low { background: var(--color-low); }
 
-/* Segmented control */
+/* Segmented control — the segments are chip-styled pills on a transparent
+   track, matching the filter chips. */
 .seg {
-  display: flex; background: var(--color-fill-2);
-  border-radius: 9px; padding: 2px;
+  display: flex; gap: 6px;
+  background: transparent; padding: 0;
   font-size: 13px; font-weight: 500; letter-spacing: -.003em;
 }
 .seg button {
-  flex: 1; text-align: center; padding: 6px 10px;
-  background: transparent; border: none; cursor: pointer;
-  color: var(--color-label); border-radius: 7px;
+  flex: 0 0 auto; text-align: center;
+  height: 38px; padding: 0 16px;
+  background: var(--color-warm-100);
+  border: 1px solid var(--color-separator); cursor: pointer;
+  color: var(--color-label-2); border-radius: 999px;
   font-family: inherit; font-size: inherit; font-weight: inherit;
   transition: background .2s;
 }
 .seg button.on {
-  background: var(--color-warm-100);
-  color: inherit;
-  box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 0 0 .5px rgba(0,0,0,.04);
+  background: var(--color-label);
+  color: var(--color-warm-50);
+  border-color: var(--color-label);
 }
-html.dark .seg button.on { background: var(--color-warm-100); box-shadow: none; }
 
 /* Stock grid cell */
 .sgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
 .scell {
-  background: var(--color-warm-100); border-radius: 24px;
+  background: var(--color-warm-100); border-radius: 20px;
+  border: 1px solid var(--color-separator);
   padding: 14px; cursor: pointer;
   display: flex; flex-direction: column; gap: 6px;
   position: relative;
-  box-shadow: var(--shadow-soft);
+  box-shadow: none;
   transition: transform .25s cubic-bezier(.2,.7,.2,1);
   color: inherit;
 }
-html.dark .scell { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
-.scell:hover { transform: translateY(-2px); }
 .scell .nm { font-size: 11px; font-weight: 500; color: var(--color-label-2); line-height: 1.2; text-align: right; }
 .scell .qty { font-size: 21px; font-weight: 700; font-feature-settings: "tnum"; letter-spacing: -.015em; }
 .scell .qty small { font-size: 10.5px; font-weight: 500; color: var(--color-label-3); margin-left: 4px; }
@@ -568,57 +619,56 @@ html.dark .scell { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-s
 
 /* Floating action button */
 .fab {
-  width: 60px; height: 60px; border-radius: 50%;
-  background: var(--color-tint); color: var(--color-on-tint); border: none; cursor: pointer;
+  width: 62px; height: 62px; border-radius: 50%;
+  background: var(--color-brand); color: var(--color-on-brand); border: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   box-shadow: var(--shadow-tint);
   transition: transform .25s cubic-bezier(.4, 1.4, .4, 1);
 }
 .fab:active { transform: scale(.92); }
-.fab:hover { transform: scale(1.05); }
 
 /* Header round button */
 .hbtn {
-  width: 40px; height: 40px; border-radius: 20px;
-  background: var(--color-warm-100); border: none; cursor: pointer;
+  width: 44px; height: 44px; border-radius: 14px;
+  background: var(--color-fill); border: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   color: var(--color-label);
-  box-shadow: var(--shadow-soft);
+  box-shadow: none;
   transition: transform .25s, background .25s;
 }
-html.dark .hbtn { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
 .hbtn:active { transform: scale(.92); }
-.hbtn:hover { background: var(--color-fill); }
+.hbtn:hover { background: var(--color-fill-2); }
 
 /* Inline pill search field */
 .search-pill {
   display: flex; align-items: center; gap: 10px;
-  padding: 15px 16px; background: var(--color-warm-100);
-  border-radius: 20px; color: inherit;
-  box-shadow: var(--shadow-soft);
+  height: 48px; padding: 0 16px; background: var(--color-warm-100);
+  border: 1px solid var(--color-separator);
+  border-radius: 16px; color: inherit;
+  box-shadow: none;
 }
-html.dark .search-pill { box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-separator); }
 .search-pill input {
   flex: 1; background: transparent; border: none; outline: none;
-  font-family: var(--font-sans); font-size: 15px; color: inherit;
+  font-family: var(--font-sans); font-size: 16px; color: inherit;
   letter-spacing: -.005em;
 }
 .search-pill input::placeholder { color: var(--color-label-2); }
 
 /* Invite-code card */
 .inv {
-  background: var(--color-tint-soft); border-radius: 30px;
-  padding: 22px 20px; text-align: center;
+  background: var(--color-warm-100);
+  border: 1px solid var(--color-separator);
+  border-radius: 22px;
+  padding: 22px 20px; text-align: left;
 }
 .inv .lbl {
-  font-size: 10.5px; font-weight: 700; color: var(--color-tint);
-  letter-spacing: .08em; text-transform: uppercase;
+  font-size: 13px; font-weight: 600; color: var(--color-label-2);
+  letter-spacing: 0; text-transform: none;
 }
 .inv .code {
-  font-size: 30px; font-weight: 800; color: var(--color-forest-700);
-  letter-spacing: .05em; margin: 8px 0 4px;
+  font-size: 28px; font-weight: 800; color: var(--color-label);
+  letter-spacing: .04em; margin: 8px 0 4px;
 }
-html.dark .inv .code { color: var(--color-forest-700); }
 .inv .hint { font-size: 12px; color: var(--color-label-2); }
 
 /* Wordmark */
@@ -665,10 +715,37 @@ html.dark .inv .code { color: var(--color-forest-700); }
   align-self: flex-start;
   margin-top: max(15vh, env(safe-area-inset-top));
 }
-.modal-sheet    { animation: modalSheetIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.modal-sheet    {
+  animation: modalSheetIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) both;
+  border-radius: 28px 28px 0 0;
+}
 @keyframes modalFadeIn  { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modalPanelIn { from { transform: scale(0.97); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes modalSheetIn { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+/* Grabber handle at the top of a bottom sheet */
+.sheet-grabber {
+  width: 36px; height: 5px; border-radius: 3px;
+  background: var(--color-fill-2);
+  margin: 0 auto 12px;
+}
+
+/* Small count / status tag next to titles and inside summary cards */
+.tag {
+  height: 24px; padding: 0 9px; border-radius: 12px;
+  font-size: 12.5px; font-weight: 700;
+  display: inline-flex; align-items: center;
+  white-space: nowrap; flex-shrink: 0;
+  background: var(--color-tint-soft); color: var(--color-tint);
+}
+.tag.amber { background: var(--color-low-soft); color: var(--color-low); }
+.tag.neutral {
+  background: var(--color-fill); color: var(--color-label-2);
+  font-weight: 600; font-size: 12px;
+}
+
+/* Clears the floating tab bar plus the FAB in scrolling content. */
+.pb-tabbar { padding-bottom: calc(env(safe-area-inset-bottom) + 184px); }
 
 /* Staggered list entrance */
 .stagger-in > * { animation: staggerFade 0.25s ease-out both; }
@@ -686,9 +763,10 @@ html.dark .inv .code { color: var(--color-forest-700); }
 
 /* Household role badge on the Account profile card */
 .role-badge {
-  display: inline-block; padding: 3px 10px; border-radius: 11px;
+  display: inline-flex; align-items: center;
+  height: 24px; padding: 0 9px; border-radius: 12px;
   background: var(--color-tint-soft); color: var(--color-tint);
-  font-size: 10px; font-weight: 700; letter-spacing: .02em;
+  font-size: 12.5px; font-weight: 700; letter-spacing: 0;
 }
 
 /* Invite card actions */
@@ -698,60 +776,78 @@ html.dark .inv .code { color: var(--color-forest-700); }
   font-family: inherit; font-size: 12.5px; font-weight: 700;
   background: var(--color-warm-100); color: var(--color-tint);
 }
-.inv-btn.primary { background: var(--color-tint); color: var(--color-on-tint); }
+.inv-btn.primary { background: var(--color-brand); color: var(--color-on-brand); }
 .inv-btn:disabled { opacity: .6; cursor: default; }
 .role-badge.muted { background: var(--color-fill); color: var(--color-label-2); }
 
 /* Template card: action pill + content preview chips */
 .tpl-use {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 9px 16px; border-radius: 17px; border: none; cursor: pointer;
-  background: var(--color-tint-soft); color: var(--color-tint);
-  font-family: inherit; font-size: 12.5px; font-weight: 700;
+  height: 36px; padding: 0 16px; border-radius: 18px; border: none; cursor: pointer;
+  background: var(--color-brand); color: var(--color-on-brand);
+  font-family: inherit; font-size: 14px; font-weight: 700;
 }
 .tpl-chip {
-  flex-shrink: 0; padding: 7px 13px; border-radius: 14px;
+  flex-shrink: 0; display: inline-flex; align-items: center;
+  height: 30px; padding: 0 12px; border-radius: 15px;
   background: var(--color-fill); color: var(--color-txt, var(--color-label-2));
-  font-size: 11px; font-weight: 500; white-space: nowrap;
+  font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
 .tpl-chip.more { color: var(--color-label-3); }
 
 /* Receipt scan hero */
 .scan-hero {
   position: relative; padding: 20px;
-  border-radius: 30px; background: var(--color-tint-soft);
+  border-radius: 22px; background: var(--color-warm-100);
+  border: 1.5px dashed var(--color-fill-2);
 }
 .scan-ic {
   display: flex; align-items: center; justify-content: center;
   width: 44px; height: 44px; border-radius: 16px;
   background: var(--color-warm-100); color: var(--color-tint);
 }
-.scan-t { font-size: 20px; font-weight: 700; color: var(--color-forest-700); margin-top: 16px; }
+.scan-t { font-size: 20px; font-weight: 700; color: var(--color-label); margin-top: 16px; }
 .scan-s {
   font-size: 12px; line-height: 1.5; margin-top: 6px;
-  color: var(--color-tint); max-width: 220px;
+  color: var(--color-label-2); max-width: 220px;
 }
 .scan-cam {
   position: absolute; right: 20px; bottom: 20px;
   width: 62px; height: 62px; border-radius: 50%; border: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  background: var(--color-tint); color: var(--color-on-tint);
-  box-shadow: var(--shadow-tint);
+  background: var(--color-brand); color: var(--color-on-brand);
+  box-shadow: none;
 }
 
 /* Add-item result affordance */
 .add-pill {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  flex-shrink: 0; min-width: 44px; height: 30px; padding: 0 12px;
-  border-radius: 15px; background: var(--color-fill);
+  flex-shrink: 0; min-width: 36px; height: 36px; padding: 0 10px;
+  border-radius: 18px; background: var(--color-fill);
   color: var(--color-label); font-size: 11.5px; font-weight: 700;
 }
-.add-pill.on { background: var(--color-tint); color: var(--color-on-tint); }
+.add-pill.on { background: var(--color-brand); color: var(--color-on-brand); }
 
 /* Auth brand mark */
 .auth-mark {
   display: flex; align-items: center; justify-content: center;
-  width: 64px; height: 64px; border-radius: 22px;
-  background: var(--color-tint); color: var(--color-on-tint);
-  box-shadow: var(--shadow-tint);
+  width: 56px; height: 56px; border-radius: 18px;
+  background: var(--color-brand); color: var(--color-on-brand);
+  box-shadow: none;
 }
+
+/* === Signed-out screens (components/AuthLayout.tsx) ====================== */
+/* Grouped field card: small label over a borderless input, hairline between. */
+.auth-field { display: block; padding: 10px 16px; position: relative; }
+.auth-field + .auth-field { border-top: 1px solid var(--color-separator); }
+.auth-field label { display: block; font-size: 12px; font-weight: 600; color: var(--color-label-2); margin-bottom: 2px; }
+.auth-field input {
+  width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0;
+  font-family: inherit; font-size: 16px; font-weight: 600; color: var(--color-label);
+}
+.auth-field input::placeholder { color: var(--color-label-2); font-weight: 500; opacity: .7; }
+.auth-link {
+  min-height: 36px; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 14px; font-weight: 600; color: var(--color-label-2);
+}
+.auth-error { font-size: 14px; color: var(--color-warn); }
