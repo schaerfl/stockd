@@ -35,8 +35,6 @@ export const createListSchema = z.object({
   emoji: z.string().max(8).optional().default('🛒'),
   store: z.string().max(100).optional(),
   store_ids: z.array(z.guid()).optional(),
-  share_mode: z.enum(['household', 'selected']).optional().default('household'),
-  member_ids: z.array(z.guid()).optional(),
 });
 
 export const updateListSchema = z.object({

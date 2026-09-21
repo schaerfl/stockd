@@ -52,13 +52,23 @@ export async function handleUpdateStock(req: Request, user: SessionUser, stockId
   const updates: string[] = [];
   const values: any[] = [];
 
-  if (body.quantity !== undefined) { updates.push('quantity = ?'); values.push(Math.max(0, Number(body.quantity))); }
+  if (body.quantity !== undefined) {
+    if (!Number.isFinite(Number(body.quantity))) return Response.json({ error: 'Invalid number' }, { status: 400 });
+    updates.push('quantity = ?');
+    values.push(Math.max(0, Number(body.quantity)));
+  }
   // null clears the target and returns the item to the low/ok indicator.
   if (body.target_quantity !== undefined) {
+    if (body.target_quantity !== null && !Number.isFinite(Number(body.target_quantity))) {
+      return Response.json({ error: 'Invalid number' }, { status: 400 });
+    }
     updates.push('target_quantity = ?');
     values.push(body.target_quantity === null ? null : Math.max(0, Number(body.target_quantity)));
   }
   if (body.min_quantity !== undefined) {
+    if (body.min_quantity !== null && !Number.isFinite(Number(body.min_quantity))) {
+      return Response.json({ error: 'Invalid number' }, { status: 400 });
+    }
     updates.push('min_quantity = ?');
     values.push(body.min_quantity === null ? null : Math.max(0, Number(body.min_quantity)));
   }
@@ -78,6 +88,7 @@ export async function handleUpdateStock(req: Request, user: SessionUser, stockId
     } catch {}
   }
 
+  broadcast(user.household_id, { type: 'STOCK_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }
 
@@ -88,6 +99,7 @@ export async function handleDeleteStock(req: Request, user: SessionUser, stockId
   if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
 
   await exec('DELETE FROM stock WHERE id = ? AND household_id = ?', [stockId, user.household_id]);
+  broadcast(user.household_id, { type: 'STOCK_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }
 
@@ -116,6 +128,7 @@ export async function handleAddStock(req: Request, user: SessionUser): Promise<R
     [id, user.household_id, name, quantity, unit, categoryId]
   );
 
+  broadcast(user.household_id, { type: 'STOCK_UPDATED', payload: {} });
   return Response.json({ id, name, quantity }, { status: 201 });
 }
 

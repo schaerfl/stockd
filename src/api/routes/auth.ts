@@ -190,6 +190,18 @@ export async function handle2faChallenge(req: Request): Promise<Response> {
   const delta = totp.validate({ token: code, window: 1 });
 
   if (delta === null) {
+    // Failed 2FA codes count toward the same lockout as bad passwords.
+    const ip = getClientIP(req);
+    const ua = req.headers.get('user-agent');
+    await logLoginAttempt(session.user_id, ip, false, '2fa_failed', ua);
+    const lockout = await checkLoginLockout(session.user_id, ip);
+    if (lockout.locked) {
+      await pool.execute('DELETE FROM sessions WHERE id = ?', [tempToken]);
+      return Response.json({ error: 'Too many login attempts. Please try again later.' }, {
+        status: 429,
+        headers: { 'Retry-After': String(lockout.retryAfter) },
+      });
+    }
     return Response.json({ error: 'Invalid 2FA code' }, { status: 401 });
   }
 
@@ -444,13 +456,21 @@ export async function handleForgotPassword(req: Request): Promise<Response> {
       [id, userId, tokenHash]
     );
 
-    const origin = process.env.CORS_ORIGIN || `https://${req.headers.get('host') || 'localhost'}`;
-    const resetUrl = `${origin}/reset-password?token=${token}`;
+    // The reset link must point at the configured public origin. Building it
+    // from the Host header would let an attacker inject their own domain and
+    // harvest reset tokens, so that fallback exists only outside production.
+    const origin = process.env.CORS_ORIGIN
+      || (process.env.NODE_ENV !== 'production' ? `https://${req.headers.get('host') || 'localhost'}` : null);
+    if (origin) {
+      const resetUrl = `${origin}/reset-password?token=${token}`;
 
-    try {
-      await sendPasswordResetEmail(email, resetUrl);
-    } catch (err) {
-      console.error('[forgotPassword] Email send failed:', err);
+      try {
+        await sendPasswordResetEmail(email, resetUrl);
+      } catch (err) {
+        console.error('[forgotPassword] Email send failed:', err);
+      }
+    } else {
+      console.error('[forgotPassword] CORS_ORIGIN is not set — refusing to build a reset link from the Host header');
     }
   } else {
     // Constant-time: still do some work to prevent timing-based enumeration

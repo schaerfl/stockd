@@ -3,6 +3,7 @@ import { parseBody, createStoreSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
+import { broadcast } from './ws';
 import { redisCachedJson, redisInvalidateQueryCache } from '../lib/redis';
 
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
@@ -46,6 +47,7 @@ export async function handleCreateStore(req: Request, user: SessionUser): Promis
   );
 
   await redisInvalidateQueryCache(user.household_id);
+  broadcast(user.household_id, { type: 'STORES_UPDATED', payload: {} });
   return Response.json({ id, name: data.name }, { status: 201 });
 }
 
@@ -58,5 +60,6 @@ export async function handleDeleteStore(req: Request, user: SessionUser, storeId
   );
 
   await redisInvalidateQueryCache(user.household_id);
+  broadcast(user.household_id, { type: 'STORES_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }

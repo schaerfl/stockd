@@ -7,6 +7,7 @@ import { getSessionUser } from './middleware/auth';
 import { getClientIP } from './middleware/ddos';
 import { generateSelfSignedCert } from './lib/selfSigned';
 import { DEMO_MODE, logDemoBanner } from './demo';
+import { startCleanupJob } from './lib/cleanup';
 
 function loadTLS(): { cert: string | Buffer; key: string | Buffer } {
   const certPath = process.env.TLS_CERT_PATH;
@@ -77,6 +78,7 @@ async function start() {
   } else {
     try {
       await runMigrations();
+      startCleanupJob();
     } catch (err) {
       console.error('[startup] Migration failed:', err);
       console.warn('[startup] Continuing without DB — migrations will retry on first request');

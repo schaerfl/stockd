@@ -118,38 +118,3 @@ export async function handleUploadReceipt(req: Request, user: SessionUser): Prom
 
   return Response.json({ id, total, items: items ?? [], matches }, { status: 201 });
 }
-
-/**
- * GET /api/receipts?list_id= — receipt metadata for the household, newest
- * first. Image bytes are served separately by /api/receipts/:id/image.
- */
-export async function handleGetReceipts(req: Request, user: SessionUser): Promise<Response> {
-  if (!user.household_id) return Response.json([], { status: 200 });
-
-  const listId = new URL(req.url).searchParams.get('list_id');
-  const [rows] = listId
-    ? await query('SELECT * FROM receipts WHERE household_id = ? AND list_id = ? ORDER BY created_at DESC', [user.household_id, listId])
-    : await query('SELECT * FROM receipts WHERE household_id = ? ORDER BY created_at DESC', [user.household_id]);
-
-  return Response.json(rows.map((r) => ({
-    id: r.id,
-    list_id: r.list_id,
-    total: r.total === null ? null : Number(r.total),
-    items: typeof r.items === 'string' ? JSON.parse(r.items) : r.items ?? [],
-    created_at: r.created_at,
-  })));
-}
-
-/** GET /api/receipts/:id/image — the photo itself, household-scoped. */
-export async function handleGetReceiptImage(req: Request, user: SessionUser, receiptId: string): Promise<Response> {
-  const [rows] = await query(
-    'SELECT image_ext FROM receipts WHERE id = ? AND household_id = ?',
-    [receiptId, user.household_id]
-  );
-  if (!rows[0]) return new Response('Not found', { status: 404 });
-
-  const file = Bun.file(`${RECEIPT_DIR}/${receiptId}.${rows[0].image_ext}`);
-  if (!(await file.exists())) return new Response('Not found', { status: 404 });
-
-  return new Response(file, { headers: { 'Cache-Control': 'private, max-age=3600' } });
-}

@@ -1,7 +1,9 @@
-import pool from '../db/connection';
+import pool, { withTransaction } from '../db/connection';
 import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
+import { broadcast } from './ws';
+import { isOwnedCategory } from '../lib/ownership';
 
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
 const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
@@ -50,24 +52,38 @@ export async function handleCreateTemplate(req: Request, user: SessionUser): Pro
     return Response.json({ error: 'Name is required' }, { status: 400 });
   }
 
-  const id = crypto.randomUUID();
-  await exec(
-    'INSERT INTO templates (id, household_id, name, emoji, created_by) VALUES (?, ?, ?, ?, ?)',
-    [id, user.household_id, body.name.trim(), body.emoji || '📋', user.id]
-  );
+  const householdId = user.household_id;
 
-  // Add items if provided
+  // A category id from another household is dropped, not rejected.
   if (Array.isArray(body.items)) {
-    for (let i = 0; i < body.items.length; i++) {
-      const item = body.items[i];
-      if (!item.name || typeof item.name !== 'string') continue;
-      await exec(
-        'INSERT INTO template_items (id, template_id, name, quantity, unit, category_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [crypto.randomUUID(), id, item.name.trim(), item.quantity ?? 1, item.unit ?? null, item.category_id ?? null, i]
-      );
+    for (const item of body.items) {
+      if (typeof item?.category_id === 'string' && !(await isOwnedCategory(householdId, item.category_id))) {
+        item.category_id = null;
+      }
     }
   }
 
+  const id = crypto.randomUUID();
+  await withTransaction(async (conn) => {
+    await conn.execute(
+      'INSERT INTO templates (id, household_id, name, emoji, created_by) VALUES (?, ?, ?, ?, ?)',
+      [id, householdId, body.name.trim(), body.emoji || '📋', user.id]
+    );
+
+    // Add items if provided
+    if (Array.isArray(body.items)) {
+      for (let i = 0; i < body.items.length; i++) {
+        const item = body.items[i];
+        if (!item.name || typeof item.name !== 'string') continue;
+        await conn.execute(
+          'INSERT INTO template_items (id, template_id, name, quantity, unit, category_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [crypto.randomUUID(), id, item.name.trim(), item.quantity ?? 1, item.unit ?? null, item.category_id ?? null, i]
+        );
+      }
+    }
+  });
+
+  broadcast(householdId, { type: 'TEMPLATES_UPDATED', payload: {} });
   return Response.json({ id, name: body.name.trim(), emoji: body.emoji || '📋' }, { status: 201 });
 }
 
@@ -93,24 +109,36 @@ export async function handleUpdateTemplate(req: Request, user: SessionUser, temp
     values.push(body.emoji);
   }
 
-  if (updates.length > 0) {
-    values.push(templateId);
-    await exec(`UPDATE templates SET ${updates.join(', ')} WHERE id = ?`, values);
-  }
-
-  // Replace items if provided
+  // A category id from another household is dropped, not rejected.
   if (Array.isArray(body.items)) {
-    await exec('DELETE FROM template_items WHERE template_id = ?', [templateId]);
-    for (let i = 0; i < body.items.length; i++) {
-      const item = body.items[i];
-      if (!item.name || typeof item.name !== 'string') continue;
-      await exec(
-        'INSERT INTO template_items (id, template_id, name, quantity, unit, category_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [crypto.randomUUID(), templateId, item.name.trim(), item.quantity ?? 1, item.unit ?? null, item.category_id ?? null, i]
-      );
+    for (const item of body.items) {
+      if (typeof item?.category_id === 'string' && !(await isOwnedCategory(user.household_id, item.category_id))) {
+        item.category_id = null;
+      }
     }
   }
 
+  await withTransaction(async (conn) => {
+    if (updates.length > 0) {
+      values.push(templateId);
+      await conn.execute(`UPDATE templates SET ${updates.join(', ')} WHERE id = ?`, values);
+    }
+
+    // Replace items if provided
+    if (Array.isArray(body.items)) {
+      await conn.execute('DELETE FROM template_items WHERE template_id = ?', [templateId]);
+      for (let i = 0; i < body.items.length; i++) {
+        const item = body.items[i];
+        if (!item.name || typeof item.name !== 'string') continue;
+        await conn.execute(
+          'INSERT INTO template_items (id, template_id, name, quantity, unit, category_id, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [crypto.randomUUID(), templateId, item.name.trim(), item.quantity ?? 1, item.unit ?? null, item.category_id ?? null, i]
+        );
+      }
+    }
+  });
+
+  broadcast(user.household_id, { type: 'TEMPLATES_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }
 
@@ -118,6 +146,7 @@ export async function handleDeleteTemplate(req: Request, user: SessionUser, temp
   if (!user.household_id) return Response.json({ error: 'Forbidden' }, { status: 403 });
 
   await exec('DELETE FROM templates WHERE id = ? AND household_id = ?', [templateId, user.household_id]);
+  broadcast(user.household_id, { type: 'TEMPLATES_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }
 
@@ -140,20 +169,31 @@ export async function handleCreateListFromTemplate(req: Request, user: SessionUs
   const listName = body?.name?.trim() || tpl.name;
   const listEmoji = body?.emoji || tpl.emoji;
 
+  const householdId = user.household_id;
+
   // Create list
   const listId = crypto.randomUUID();
-  await exec(
-    'INSERT INTO lists (id, household_id, created_by, name, emoji, share_mode) VALUES (?, ?, ?, ?, ?, ?)',
-    [listId, user.household_id, user.id, listName, listEmoji, 'household']
-  );
-
-  // Copy template items into list
-  for (const item of items) {
-    await exec(
-      'INSERT INTO items (id, list_id, name, quantity, unit, category_id, added_by, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [crypto.randomUUID(), listId, item.name, Number(item.quantity), item.unit, item.category_id, user.id, item.sort_order]
+  await withTransaction(async (conn) => {
+    // New lists go on top, same as a list created by hand.
+    const [[{ min_sort }]] = await conn.execute<RowDataPacket[]>(
+      'SELECT COALESCE(MIN(sort_order), 0) AS min_sort FROM lists WHERE household_id = ?',
+      [householdId]
     );
-  }
 
+    await conn.execute(
+      'INSERT INTO lists (id, household_id, created_by, name, emoji, share_mode, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [listId, householdId, user.id, listName, listEmoji, 'household', Number(min_sort) - 1]
+    );
+
+    // Copy template items into list
+    for (const item of items) {
+      await conn.execute(
+        'INSERT INTO items (id, list_id, name, quantity, unit, category_id, added_by, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [crypto.randomUUID(), listId, item.name, Number(item.quantity), item.unit, item.category_id, user.id, item.sort_order]
+      );
+    }
+  });
+
+  broadcast(householdId, { type: 'LIST_UPDATED', payload: { id: listId } });
   return Response.json({ id: listId, name: listName, emoji: listEmoji, items_added: items.length }, { status: 201 });
 }

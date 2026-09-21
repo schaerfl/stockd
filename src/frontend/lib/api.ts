@@ -238,11 +238,6 @@ export const api = {
     });
   },
 
-  getReceipts: (listId?: string) =>
-    request<Array<{ id: string; list_id: string | null; total: number | null; items: Array<{ name: string; quantity: number; unit: string | null; price: number }>; created_at: string }>>(`/receipts${listId ? `?list_id=${listId}` : ''}`),
-
-  receiptImageUrl: (id: string) => `/api/receipts/${id}/image`,
-
   // Household settings
   updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string; currency?: string; replenish_list_id?: string | null }) =>
     request('/households/me', { method: 'PATCH', body: JSON.stringify(data) }),

@@ -52,6 +52,21 @@ export function useWebSocket() {
             qc.invalidateQueries({ queryKey: ['archivedLists'] });
             qc.invalidateQueries({ queryKey: ['items', msg.payload.id] });
             break;
+          case 'TEMPLATES_UPDATED':
+            qc.invalidateQueries({ queryKey: ['templates'] });
+            break;
+          case 'CATEGORIES_UPDATED':
+            qc.invalidateQueries({ queryKey: ['categories'] });
+            qc.invalidateQueries({ queryKey: ['searchItems'] });
+            break;
+          case 'STORES_UPDATED':
+            qc.invalidateQueries({ queryKey: ['stores'] });
+            qc.invalidateQueries({ queryKey: ['lists'] });
+            break;
+          case 'HOUSEHOLD_UPDATED':
+            qc.invalidateQueries({ queryKey: ['household'] });
+            qc.invalidateQueries({ queryKey: ['lists'] });
+            break;
         }
       } catch { /* ignore */ }
     };

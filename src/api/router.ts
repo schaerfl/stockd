@@ -8,7 +8,7 @@ import { handleGetItems, handleAddItem, handleUpdateItem, handleDeleteItem, hand
 import { handleGetStores, handleCreateStore, handleDeleteStore } from './routes/stores';
 import { handleGetStock, handleAddStock, handleUpdateStock, handleDeleteStock } from './routes/stock';
 import { handleGetTemplates, handleCreateTemplate, handleUpdateTemplate, handleDeleteTemplate, handleCreateListFromTemplate } from './routes/templates';
-import { handleUploadReceipt, handleGetReceipts, handleGetReceiptImage } from './routes/receipts';
+import { handleUploadReceipt } from './routes/receipts';
 import { checkConnection } from './db/connection';
 import { DEMO_MODE, handleDemoRequest } from './demo';
 
@@ -80,8 +80,10 @@ export async function router(req: Request): Promise<Response> {
   // receipt photos exceed the 64KB JSON cap and are size-checked in their
   // handlers instead)
   if (method !== 'GET' && path !== '/api/auth/avatar' && path !== '/api/receipts') {
-    const sizeBlocked = await bodySizeGuard(req);
-    if (sizeBlocked) return sizeBlocked;
+    const guarded = await bodySizeGuard(req);
+    if (guarded instanceof Response) return guarded;
+    // The guard may have buffered a chunked body into a fresh Request.
+    req = guarded;
   }
 
   // Route to handler
@@ -185,10 +187,6 @@ async function routeAPI(req: Request, path: string, method: string): Promise<Res
 
   // Receipts
   if (path === '/api/receipts' && method === 'POST') return handleUploadReceipt(req, user!);
-  if (path === '/api/receipts' && method === 'GET') return handleGetReceipts(req, user!);
-
-  const receiptImageMatch = path.match(/^\/api\/receipts\/([a-f0-9-]{36})\/image$/);
-  if (receiptImageMatch && method === 'GET') return handleGetReceiptImage(req, user!, receiptImageMatch[1]);
 
   // Parameterized store routes
   const storeMatch = path.match(/^\/api\/stores\/([a-f0-9-]{36})$/);

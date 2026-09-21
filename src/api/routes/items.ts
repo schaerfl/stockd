@@ -7,6 +7,7 @@ import { broadcast } from './ws';
 import { upsertStock, subtractStock, replenishIfLow } from './stock';
 import { redisCachedJson, redisInvalidateQueryCache } from '../lib/redis';
 import { quickwitSearchNames, quickwitIndexItems } from '../lib/quickwit';
+import { isOwnedCategory, isOwnedStore } from '../lib/ownership';
 import { fuzzyScore } from '../../shared/fuzzy';
 
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
@@ -77,6 +78,16 @@ export async function handleAddItem(req: Request, user: SessionUser, listId: str
   if ('error' in parsed) return parsed.error;
 
   const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+
+  // Category/store ids must belong to this household (or be a global default
+  // category); null still clears the field.
+  if (typeof data.category_id === 'string' && !(await isOwnedCategory(user.household_id, data.category_id))) {
+    return Response.json({ error: 'Invalid category' }, { status: 400 });
+  }
+  if (typeof data.store_id === 'string' && !(await isOwnedStore(user.household_id, data.store_id))) {
+    return Response.json({ error: 'Invalid store' }, { status: 400 });
+  }
+
   const id = crypto.randomUUID();
 
   // Append below everything already on the list, so a manually reordered
@@ -119,6 +130,16 @@ export async function handleUpdateItem(req: Request, user: SessionUser, listId: 
   if ('error' in parsed) return parsed.error;
 
   const data = sanitiseStrings(parsed.data) as typeof parsed.data;
+
+  // Category/store ids must belong to this household (or be a global default
+  // category); null still clears the field.
+  if (typeof data.category_id === 'string' && !(await isOwnedCategory(user.household_id, data.category_id))) {
+    return Response.json({ error: 'Invalid category' }, { status: 400 });
+  }
+  if (typeof data.store_id === 'string' && !(await isOwnedStore(user.household_id, data.store_id))) {
+    return Response.json({ error: 'Invalid store' }, { status: 400 });
+  }
+
   const updates: string[] = [];
   const values: any[] = [];
 
@@ -587,6 +608,7 @@ export async function handleCreateCategory(req: Request, user: SessionUser): Pro
   );
 
   await redisInvalidateQueryCache(user.household_id);
+  broadcast(user.household_id, { type: 'CATEGORIES_UPDATED', payload: {} });
   return Response.json({ id, name, emoji, sort_order: sortOrder }, { status: 201 });
 }
 
@@ -618,6 +640,7 @@ export async function handleSetupCategories(req: Request, user: SessionUser): Pr
   }
 
   await redisInvalidateQueryCache(user.household_id);
+  broadcast(user.household_id, { type: 'CATEGORIES_UPDATED', payload: {} });
   return Response.json({ ok: true }, { status: 201 });
 }
 
@@ -643,5 +666,6 @@ export async function handleUpdateCategory(req: Request, user: SessionUser, cate
   await exec(`UPDATE categories SET ${updates.join(', ')} WHERE id = ? AND household_id = ?`, values);
 
   await redisInvalidateQueryCache(user.household_id);
+  broadcast(user.household_id, { type: 'CATEGORIES_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }

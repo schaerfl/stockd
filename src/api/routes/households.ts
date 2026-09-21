@@ -5,6 +5,7 @@ import { nanoid } from 'nanoid';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 import crypto from 'crypto';
+import { broadcast } from './ws';
 import { SUPPORTED_CURRENCIES } from '../../shared/currency';
 
 function generateInviteCode(): string {
@@ -69,6 +70,7 @@ export async function handleJoinHousehold(req: Request, user: SessionUser): Prom
     [household.id, user.id, 'member']
   );
 
+  broadcast(household.id, { type: 'HOUSEHOLD_UPDATED', payload: {} });
   return Response.json({ id: household.id, name: household.name });
 }
 
@@ -172,6 +174,9 @@ export async function handleUpdateHouseholdSettings(req: Request, user: SessionU
     values.push(body.list_mode);
   }
   if (body.archive_days !== undefined) {
+    if (!Number.isFinite(Number(body.archive_days))) {
+      return Response.json({ error: 'Invalid number' }, { status: 400 });
+    }
     const days = Math.max(1, Math.min(365, Number(body.archive_days)));
     updates.push('archive_days = ?');
     values.push(days);
@@ -207,6 +212,7 @@ export async function handleUpdateHouseholdSettings(req: Request, user: SessionU
   values.push(user.household_id);
   await pool.execute(`UPDATE households SET ${updates.join(', ')} WHERE id = ?`, values);
 
+  broadcast(user.household_id, { type: 'HOUSEHOLD_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }
 
@@ -242,6 +248,9 @@ export async function handleLeaveHousehold(req: Request, user: SessionUser): Pro
     [user.household_id, user.id]
   );
 
+  // The household still exists here — the empty-household path above deletes
+  // it and returns early, and there is nothing left to update then.
+  broadcast(user.household_id, { type: 'HOUSEHOLD_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }
 
@@ -268,6 +277,7 @@ export async function handleKickMember(req: Request, user: SessionUser, targetUs
     [user.household_id, targetUserId]
   );
 
+  broadcast(user.household_id, { type: 'HOUSEHOLD_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }
 
@@ -300,6 +310,7 @@ export async function handleUpdateMemberRole(req: Request, user: SessionUser, ta
     [role, user.household_id, targetUserId]
   );
 
+  broadcast(user.household_id, { type: 'HOUSEHOLD_UPDATED', payload: {} });
   return Response.json({ ok: true });
 }
 

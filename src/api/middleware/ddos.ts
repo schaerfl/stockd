@@ -89,7 +89,7 @@ export async function ddosGuard(req: Request): Promise<Response | null> {
 
 const MAX_BODY_BYTES = Number(process.env.MAX_BODY_BYTES ?? 65536);
 
-export async function bodySizeGuard(req: Request): Promise<Response | null> {
+export async function bodySizeGuard(req: Request): Promise<Response | Request> {
   const contentLength = Number(req.headers.get('content-length') ?? 0);
   if (contentLength > MAX_BODY_BYTES) {
     return new Response('Payload Too Large', { status: 413 });
@@ -111,7 +111,17 @@ export async function bodySizeGuard(req: Request): Promise<Response | null> {
       }
       chunks.push(value);
     }
+
+    // The cap check consumed the stream — hand back a new request carrying
+    // the buffered body so the route handler can still read it.
+    const body = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new Request(req.url, { method: req.method, headers: req.headers, body });
   }
 
-  return null;
+  return req;
 }

@@ -4,6 +4,7 @@ import { sanitiseStrings } from '../middleware/sanitise';
 import type { SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 import { broadcast } from './ws';
+import { ownedStoreIds } from '../lib/ownership';
 
 const exec = (sql: string, params: any[] = []) => pool.execute(sql, params);
 const query = (sql: string, params: any[] = []) => pool.execute<RowDataPacket[]>(sql, params);
@@ -21,30 +22,39 @@ export async function handleGetLists(req: Request, user: SessionUser): Promise<R
     [user.household_id]
   );
 
-  const result = await Promise.all(
-    lists.map(async (list) => {
-      const [members] = await query(
-        'SELECT u.id, u.username FROM household_members hm JOIN users u ON u.id = hm.user_id WHERE hm.household_id = ?',
-        [user.household_id]
-      );
-      const [stores] = await query(
-        'SELECT s.id, s.name FROM list_stores ls JOIN stores s ON s.id = ls.store_id WHERE ls.list_id = ?',
-        [list.id]
-      );
-      return {
-        id: list.id,
-        name: list.name,
-        emoji: list.emoji,
-        store: list.store,
-        stores: stores.map((s) => ({ id: s.id, name: s.name })),
-        total_items: list.total_items,
-        checked_items: list.checked_items,
-        created_at: list.created_at,
-        updated_at: list.updated_at,
-        members: members.map((m) => ({ id: m.id, username: m.username })),
-      };
-    })
+  // Members are identical for every list and the stores come back in a
+  // single IN-query — the per-list queries were the N+1. `pool.query`
+  // because `execute` cannot expand an array into IN (?).
+  const [members] = await query(
+    'SELECT u.id, u.username FROM household_members hm JOIN users u ON u.id = hm.user_id WHERE hm.household_id = ?',
+    [user.household_id]
   );
+
+  const storesByList = new Map<string, { id: string; name: string }[]>();
+  if (lists.length > 0) {
+    const [storeRows] = await pool.query<RowDataPacket[]>(
+      'SELECT ls.list_id, s.id, s.name FROM list_stores ls JOIN stores s ON s.id = ls.store_id WHERE ls.list_id IN (?)',
+      [lists.map((l) => l.id)]
+    );
+    for (const row of storeRows) {
+      const arr = storesByList.get(row.list_id) ?? [];
+      arr.push({ id: row.id, name: row.name });
+      storesByList.set(row.list_id, arr);
+    }
+  }
+
+  const result = lists.map((list) => ({
+    id: list.id,
+    name: list.name,
+    emoji: list.emoji,
+    store: list.store,
+    stores: storesByList.get(list.id) ?? [],
+    total_items: list.total_items,
+    checked_items: list.checked_items,
+    created_at: list.created_at,
+    updated_at: list.updated_at,
+    members: members.map((m) => ({ id: m.id, username: m.username })),
+  }));
 
   return Response.json(result);
 }
@@ -82,33 +92,34 @@ export async function handleCreateList(req: Request, user: SessionUser): Promise
 
   const data = sanitiseStrings(parsed.data) as typeof parsed.data;
   const id = crypto.randomUUID();
+  const householdId = user.household_id;
 
-  // New lists go above every existing one, whether or not the household has
-  // reordered its lists yet.
-  const [[{ min_sort }]] = await query(
-    'SELECT COALESCE(MIN(sort_order), 0) AS min_sort FROM lists WHERE household_id = ?',
-    [user.household_id]
-  );
+  // Store ids from another household are silently dropped — the same
+  // ignore-don't-reject policy as the reorder endpoints.
+  const storeIds = data.store_ids ? await ownedStoreIds(householdId, data.store_ids) : undefined;
 
-  await exec(
-    'INSERT INTO lists (id, household_id, created_by, name, emoji, store, share_mode, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, user.household_id, user.id, data.name, data.emoji, data.store ?? null, data.share_mode, Number(min_sort) - 1]
-  );
+  await withTransaction(async (conn) => {
+    // New lists go above every existing one, whether or not the household has
+    // reordered its lists yet.
+    const [[{ min_sort }]] = await conn.execute<RowDataPacket[]>(
+      'SELECT COALESCE(MIN(sort_order), 0) AS min_sort FROM lists WHERE household_id = ?',
+      [householdId]
+    );
 
-  // Link stores (many-to-many)
-  if (data.store_ids?.length) {
-    for (const storeId of data.store_ids) {
-      await exec('INSERT INTO list_stores (list_id, store_id) VALUES (?, ?)', [id, storeId]);
+    await conn.execute(
+      'INSERT INTO lists (id, household_id, created_by, name, emoji, store, share_mode, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, householdId, user.id, data.name, data.emoji, data.store ?? null, 'household', Number(min_sort) - 1]
+    );
+
+    // Link stores (many-to-many)
+    if (storeIds?.length) {
+      for (const storeId of storeIds) {
+        await conn.execute('INSERT INTO list_stores (list_id, store_id) VALUES (?, ?)', [id, storeId]);
+      }
     }
-  }
+  });
 
-  if (data.share_mode === 'selected' && data.member_ids?.length) {
-    for (const memberId of data.member_ids) {
-      await exec('INSERT INTO list_members (list_id, user_id) VALUES (?, ?)', [id, memberId]);
-    }
-  }
-
-  broadcast(user.household_id, { type: 'LIST_UPDATED', payload: { id, name: data.name } });
+  broadcast(householdId, { type: 'LIST_UPDATED', payload: { id, name: data.name } });
 
   return Response.json({ id, name: data.name, emoji: data.emoji }, { status: 201 });
 }
@@ -135,21 +146,29 @@ export async function handleUpdateList(req: Request, user: SessionUser, listId: 
   if (data.store !== undefined) { updates.push('store = ?'); values.push(data.store); }
   if (data.is_archived !== undefined) { updates.push('is_archived = ?'); values.push(data.is_archived ? 1 : 0); }
 
-  if (updates.length > 0) {
-    values.push(listId, user.household_id);
-    await exec(
-      `UPDATE lists SET ${updates.join(', ')} WHERE id = ? AND household_id = ?`,
-      values
-    );
-  }
+  // Store ids from another household are silently dropped — the same
+  // ignore-don't-reject policy as the reorder endpoints.
+  const storeIds = data.store_ids !== undefined
+    ? await ownedStoreIds(user.household_id, data.store_ids)
+    : undefined;
 
-  // Update store associations if provided
-  if (data.store_ids !== undefined) {
-    await exec('DELETE FROM list_stores WHERE list_id = ?', [listId]);
-    for (const storeId of data.store_ids) {
-      await exec('INSERT INTO list_stores (list_id, store_id) VALUES (?, ?)', [listId, storeId]);
+  await withTransaction(async (conn) => {
+    if (updates.length > 0) {
+      values.push(listId, user.household_id);
+      await conn.execute(
+        `UPDATE lists SET ${updates.join(', ')} WHERE id = ? AND household_id = ?`,
+        values
+      );
     }
-  }
+
+    // Update store associations if provided
+    if (storeIds !== undefined) {
+      await conn.execute('DELETE FROM list_stores WHERE list_id = ?', [listId]);
+      for (const storeId of storeIds) {
+        await conn.execute('INSERT INTO list_stores (list_id, store_id) VALUES (?, ?)', [listId, storeId]);
+      }
+    }
+  });
 
   if (updates.length === 0 && data.store_ids === undefined) {
     return Response.json({ error: 'No fields to update' }, { status: 400 });
@@ -233,5 +252,6 @@ export async function handleClearList(req: Request, user: SessionUser, listId: s
   );
 
   broadcast(user.household_id, { type: 'LIST_UPDATED', payload: { id: listId, cleared: true } });
+  broadcast(user.household_id, { type: 'ITEM_UPDATED', payload: { listId } });
   return Response.json({ ok: true });
 }
