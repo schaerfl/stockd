@@ -1,5 +1,3 @@
-LABEL org.opencontainers.image.source=https://github.com/schaerfl/stockd
-
 # Stage 1: Build
 FROM oven/bun:1-alpine AS builder
 WORKDIR /app
@@ -10,6 +8,10 @@ RUN bun run build
 
 # Stage 2: Production
 FROM oven/bun:1-alpine AS runner
+# Links the image to this repo on ghcr.io. A LABEL must follow a FROM:
+# before the first stage it is not part of any build stage and docker fails
+# with "no build stage in current context".
+LABEL org.opencontainers.image.source=https://github.com/schaerfl/stockd
 # UID/GID are pinned so the k8s podSecurityContext fsGroup can match them.
 # Letting adduser -S pick an id makes the number depend on the base image and
 # silently breaks write access to a mounted volume when it shifts.
