@@ -2,7 +2,7 @@ import pool from '../db/connection';
 import { parseBody, createHouseholdSchema, joinHouseholdSchema } from '../middleware/validate';
 import { sanitiseStrings } from '../middleware/sanitise';
 import { nanoid } from 'nanoid';
-import type { SessionUser } from '../middleware/auth';
+import { invalidateUserSessionCache, type SessionUser } from '../middleware/auth';
 import type { RowDataPacket } from 'mysql2';
 import crypto from 'crypto';
 import { broadcast } from './ws';
@@ -12,8 +12,21 @@ function generateInviteCode(): string {
   return nanoid(8).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
 }
 
+/** Membership straight from the database, bypassing the cached session. */
+async function hasHousehold(userId: string): Promise<boolean> {
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT 1 FROM household_members WHERE user_id = ? LIMIT 1',
+    [userId]
+  );
+  return rows.length > 0;
+}
+
 export async function handleCreateHousehold(req: Request, user: SessionUser): Promise<Response> {
-  if (user.household_id) {
+  // The membership is read from the database rather than from user.household_id:
+  // that field comes from the cached session, which is stale for up to
+  // SESSION_CACHE_TTL after a membership change. Trusting it let a second
+  // click create a second household.
+  if (await hasHousehold(user.id)) {
     return Response.json({ error: 'You already belong to a household' }, { status: 409 });
   }
 
@@ -32,12 +45,15 @@ export async function handleCreateHousehold(req: Request, user: SessionUser): Pr
     'INSERT INTO household_members (household_id, user_id, role) VALUES (?, ?, ?)',
     [id, user.id, 'admin']
   );
+  // The session cache still says "no household"; without this the app keeps
+  // showing the setup screen until the entry expires.
+  await invalidateUserSessionCache(user.id);
 
   return Response.json({ id, name: data.name, invite_code: inviteCode }, { status: 201 });
 }
 
 export async function handleJoinHousehold(req: Request, user: SessionUser): Promise<Response> {
-  if (user.household_id) {
+  if (await hasHousehold(user.id)) {
     return Response.json({ error: 'You already belong to a household' }, { status: 409 });
   }
 
@@ -69,6 +85,7 @@ export async function handleJoinHousehold(req: Request, user: SessionUser): Prom
     'INSERT INTO household_members (household_id, user_id, role) VALUES (?, ?, ?)',
     [household.id, user.id, 'member']
   );
+  await invalidateUserSessionCache(user.id);
 
   broadcast(household.id, { type: 'HOUSEHOLD_UPDATED', payload: {} });
   return Response.json({ id: household.id, name: household.name });
@@ -247,6 +264,7 @@ export async function handleLeaveHousehold(req: Request, user: SessionUser): Pro
     'DELETE FROM household_members WHERE household_id = ? AND user_id = ?',
     [user.household_id, user.id]
   );
+  await invalidateUserSessionCache(user.id);
 
   // The household still exists here — the empty-household path above deletes
   // it and returns early, and there is nothing left to update then.
@@ -276,6 +294,7 @@ export async function handleKickMember(req: Request, user: SessionUser, targetUs
     'DELETE FROM household_members WHERE household_id = ? AND user_id = ?',
     [user.household_id, targetUserId]
   );
+  await invalidateUserSessionCache(targetUserId);
 
   broadcast(user.household_id, { type: 'HOUSEHOLD_UPDATED', payload: {} });
   return Response.json({ ok: true });
@@ -309,6 +328,9 @@ export async function handleUpdateMemberRole(req: Request, user: SessionUser, ta
     'UPDATE household_members SET role = ? WHERE household_id = ? AND user_id = ?',
     [role, user.household_id, targetUserId]
   );
+  // The role rides in the session cache too, so admin rights would otherwise
+  // take up to five minutes to appear or disappear.
+  await invalidateUserSessionCache(targetUserId);
 
   broadcast(user.household_id, { type: 'HOUSEHOLD_UPDATED', payload: {} });
   return Response.json({ ok: true });

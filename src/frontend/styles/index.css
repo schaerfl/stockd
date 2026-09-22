@@ -865,6 +865,12 @@ select.input { appearance: none; -webkit-appearance: none; }
   font-family: inherit; font-size: 16px; font-weight: 600; color: var(--color-label);
 }
 .auth-field input::placeholder { color: var(--color-label-2); font-weight: 500; opacity: .7; }
+/* PasswordInput anchors its eye button to its own wrapper, which holds only
+   the input — inside a field that also has a label above it, that puts the
+   button below the middle. Making the wrapper static anchors it to the whole
+   field instead. */
+.auth-field .relative { position: static; }
+
 .auth-link {
   min-height: 36px; display: inline-flex; align-items: center; gap: 4px;
   font-size: 14px; font-weight: 600; color: var(--color-label-2);
