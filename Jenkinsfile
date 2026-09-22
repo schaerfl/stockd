@@ -69,7 +69,7 @@ spec:
     }
 
     parameters {
-        string(name: 'IMAGE_TAG', defaultValue: '', description: 'Leave empty to auto-increment: the highest numeric tag in ghcr.io is looked up and 1 is added. Set a value only to force a specific tag. :latest is always published as well.')
+        string(name: 'IMAGE_TAG', defaultValue: '', description: 'Leave empty to tag the image v<version> from package.json (e.g. v1.6.0); a version already in ghcr.io gets a revision suffix instead, v1.6.0-2. Set a value only to force a specific tag. :latest is always published as well.')
         string(name: 'TARGET_PLATFORM', defaultValue: 'linux/arm64,linux/amd64', description: 'Platforms to build for. Multi-arch, so one image runs on arm64 and amd64 hosts. amd64 builds natively on the agent; arm64 is a qemu cross build.')
     }
 
@@ -196,9 +196,16 @@ spec:
             }
         }
 
-        // The build number is not usable as an image tag: job seeding recreates
-        // the job and resets it. The registry is the only place that remembers
-        // what was published, so the next tag is derived from it.
+        // The image tag is the app's own version: `v` + `version` from
+        // package.json, which `bun test` already keeps equal to the newest
+        // changelog entry. So a release is versioned once, in the repo, and the
+        // registry inherits that number instead of counting builds of its own.
+        //
+        // The build number could not do this anyway: job seeding recreates the
+        // job and resets it. The registry is still consulted, but only to see
+        // whether this version was published before — an internal change with
+        // no user-visible bump then becomes a revision of it, v1.6.0-2, rather
+        // than silently overwriting v1.6.0.
         stage('Resolve Image Tag') {
             steps {
                 container('build') {
@@ -213,6 +220,16 @@ spec:
 
                             apk add --no-cache curl jq >/dev/null
 
+                            VERSION=$(jq -r '.version' package.json)
+                            # A malformed version would publish a nonsense tag,
+                            # so fail here instead of in the registry.
+                            printf '%s' "$VERSION" \
+                                | grep -qE '^[0-9]+[.][0-9]+[.][0-9]+$' || {
+                                echo "package.json version '$VERSION' is not MAJOR.MINOR.PATCH" >&2
+                                exit 1
+                            }
+                            BASE="v$VERSION"
+
                             # docker login does not help here: the registry API
                             # needs its own bearer token, exchanged for the PAT.
                             TOKEN=$(curl -fsSL -u "schaerfl:$GHCR_TOKEN" \
@@ -220,16 +237,23 @@ spec:
                                 | jq -r '.token // empty') || TOKEN=""
 
                             # A package that has never been published 404s here;
-                            # an empty tag list then starts the numbering at 1.
+                            # an empty tag list means this version is new.
                             TAGS=$(curl -fsSL -H "Authorization: Bearer $TOKEN" \
                                 "https://ghcr.io/v2/$IMAGE_NAME/tags/list" \
                                 | jq -r '.tags[]?') || TAGS=""
 
-                            # Only plain integer tags take part; :latest and any
-                            # legacy sha- tags are ignored by the grep.
-                            HIGHEST=$(printf '%s\\n' "$TAGS" | grep -E '^[0-9]+$' | sort -n | tail -n1) || HIGHEST=""
-
-                            echo "$(( ${HIGHEST:-0} + 1 ))" > "$WORKSPACE/.image-tag"
+                            if printf '%s\\n' "$TAGS" | grep -qxF "$BASE"; then
+                                # Already published: this is a rebuild of the
+                                # same app version (a base-image bump, a CI fix)
+                                # and gets the next revision of it. The bare
+                                # vX.Y.Z tag keeps pointing at the release.
+                                REV=$(printf '%s\\n' "$TAGS" \
+                                    | sed -n "s/^$BASE-\\([0-9][0-9]*\\)$/\\1/p" \
+                                    | sort -n | tail -n1) || REV=""
+                                echo "$BASE-$(( ${REV:-1} + 1 ))" > "$WORKSPACE/.image-tag"
+                            else
+                                echo "$BASE" > "$WORKSPACE/.image-tag"
+                            fi
                         '''
                     }
                 }

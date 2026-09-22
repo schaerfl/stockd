@@ -17,6 +17,28 @@ entry.
 `bun test` fails on a malformed entry: wrong order, duplicate version, mismatched
 `en`/`de` length, or a version that disagrees with `package.json`.
 
+## Versioning
+
+`version` in `package.json` is `MAJOR.MINOR.PATCH` and is the **only** place a
+version number is chosen. Everything else derives from it: the changelog entry
+it must match, the image tag Jenkins publishes (`v1.6.0`).
+
+| Bump | When |
+|---|---|
+| MAJOR | a redesign, or a change that invalidates stored data |
+| MINOR | a new feature |
+| PATCH | fixes and polish |
+
+A version is published once. A rebuild of the same version — base image bump, CI
+fix, anything with no changelog entry — is tagged `v1.6.0-2`, `v1.6.0-3`, … and
+the bare `v1.6.0` keeps pointing at the release; Jenkins picks the revision by
+reading the tag list back from ghcr.io. So internal work needs no bump and still
+gets a distinct image, while anything user-visible must bump the version, which
+is the same rule the changelog already imposes.
+
+Tags are never reused or deleted, so a rollback only has to pin an older
+tag.
+
 ## Build pipeline
 
 The `Jenkinsfile` runs as an ephemeral Kubernetes pod on an amd64
@@ -33,3 +55,6 @@ node, with a `dind` sidecar declared inline.
   `docker buildx imagetools inspect`.
 - Credentials come from `withCredentials` (`github-token` for ghcr.io,
   `jenkins-github-ssh` for cloning). Never hardcode a token.
+- The `Resolve Image Tag` stage reads `package.json` — see **Versioning**. The
+  `IMAGE_TAG` parameter overrides it for a one-off rebuild; leave it empty
+  otherwise.
