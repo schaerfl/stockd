@@ -25,6 +25,22 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.1',
+    date: '2026-09-23',
+    en: [
+      'The screen title no longer sits flush against the status bar',
+      'Sheets stay above the on-screen keyboard, and closing one puts the keyboard away',
+      'Adding the first item to an empty list opens the form straight away',
+      'Adding an item from the form takes you back to the list',
+    ],
+    de: [
+      'Der Seitentitel klebt nicht mehr an der Statusleiste',
+      'Eingabefenster bleiben über der Tastatur, und beim Schließen verschwindet sie',
+      'Der erste Artikel einer leeren Liste öffnet direkt das Formular',
+      'Nach dem Hinzufügen über das Formular geht es zurück zur Liste',
+    ],
+  },
+  {
     version: '0.1.0',
     date: '2026-09-23',
     en: [
