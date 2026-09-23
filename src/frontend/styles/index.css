@@ -737,6 +737,11 @@ select.input { appearance: none; -webkit-appearance: none; }
 .modal-sheet    {
   animation: modalSheetIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) both;
   border-radius: 28px 28px 0 0;
+  /* Percentage of the backdrop, which Modal.tsx keeps equal to the visual
+     viewport — so this shrinks with the keyboard instead of extending behind
+     it. It overrides the per-sheet max-h-[…vh] utilities on purpose: a vh cap
+     measures a viewport the keyboard is not part of. */
+  max-height: 92%;
 }
 @keyframes modalFadeIn  { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modalPanelIn { from { transform: scale(0.97); opacity: 0; } to { transform: scale(1); opacity: 1; } }

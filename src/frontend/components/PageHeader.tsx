@@ -21,7 +21,10 @@ interface PageHeaderProps {
  */
 export default function PageHeader({ title, tag, tagTone, back, actions }: PageHeaderProps) {
   return (
-    <div className="px-5 pb-1.5 shrink-0" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
+    // The inset only clears the status bar; padding has to be added on top of
+    // it, or the title lands flush against the clock — and on iOS the
+    // translucent status bar blurs whatever sits directly under it.
+    <div className="px-5 pb-1.5 shrink-0" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 14px)' }}>
       <div className="flex items-center gap-1 h-11">
         {back && (
           <button onClick={back.onClick} aria-label={back.label}

@@ -25,115 +25,23 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: '1.6.0',
-    date: '2026-09-22',
+    version: '0.1.0',
+    date: '2026-09-23',
     en: [
-      'Fresh new look across the whole app, in light and dark mode, with a new typeface and icons',
-      'The tab bar now floats above the content and smoothly slides to the tab you open',
-      'Cleaner stock overview: items running low come first, and filters show only low or auto-refilled items',
-      'Items running low can be put on a shopping list with one tap, or all at once, topped up to their target amount',
-      'The item catalogue is now one searchable list with category chips instead of a grid',
-      'Deleting a list has moved into "Edit list"',
-      'The two-factor code now has one box per digit',
+      'Shopping lists you share with your household, grouped by category or by store',
+      'A stock overview that flags what is running low and puts it back on a list in one tap',
+      'A searchable item catalogue, shopping templates and receipt scanning',
+      'A new look across the whole app, in light and dark mode, with a floating tab bar',
+      'Deleting an item, list, template or stock entry can be undone for five seconds',
+      'Optional two-factor authentication on your account',
     ],
     de: [
-      'Neues Aussehen in der ganzen App, hell und dunkel, mit neuer Schrift und neuen Symbolen',
-      'Die Tab-Leiste schwebt jetzt über dem Inhalt und gleitet sanft zum geöffneten Tab',
-      'Übersichtlicherer Vorrat: knappe Artikel stehen zuerst, und Filter zeigen nur knappe oder automatisch aufgefüllte Artikel',
-      'Knappe Artikel lassen sich mit einem Tipp oder alle auf einmal auf eine Einkaufsliste setzen, aufgefüllt bis zur Zielmenge',
-      'Der Artikelkatalog ist jetzt eine durchsuchbare Liste mit Kategorie-Chips statt eines Rasters',
-      'Das Löschen einer Liste befindet sich jetzt unter „Liste bearbeiten“',
-      'Der Zwei-Faktor-Code hat jetzt ein Feld pro Ziffer',
-    ],
-  },
-  {
-    version: '1.5.0',
-    date: '2026-09-21',
-    en: [
-      'Deleting your account now works even if you have scanned receipts',
-      'Invite links now take you straight into the household after signing up or signing in',
-      'The "All done!" message no longer pops up when you simply open a list that is already complete',
-      'Changes to stock, templates, categories, stores and household settings now show up on other devices right away',
-      'Two-factor sign-in is now protected against code guessing',
-      'Dates on the home screen follow the app language',
-      'Removed the "Share with" section when creating a list — lists are always shared with the whole household',
-      'Error messages now appear in your language, and the app works better with a keyboard and screen readers',
-    ],
-    de: [
-      'Das Löschen deines Kontos klappt jetzt auch, wenn du Kassenbons gescannt hast',
-      'Einladungslinks bringen dich nach Registrierung oder Anmeldung jetzt direkt in den Haushalt',
-      'Die Meldung „Alles erledigt!“ erscheint nicht mehr, wenn du eine bereits erledigte Liste nur öffnest',
-      'Änderungen an Vorrat, Vorlagen, Kategorien, Läden und Haushaltseinstellungen erscheinen jetzt sofort auf anderen Geräten',
-      'Die Anmeldung mit Zwei-Faktor-Code ist jetzt gegen das Erraten von Codes geschützt',
-      'Datumsangaben auf der Startseite folgen der App-Sprache',
-      'Der Abschnitt „Teilen mit“ beim Erstellen einer Liste wurde entfernt — Listen gelten immer für den ganzen Haushalt',
-      'Fehlermeldungen erscheinen jetzt in deiner Sprache, und die App lässt sich besser mit Tastatur und Screenreader bedienen',
-    ],
-  },
-  {
-    version: '1.4.0',
-    date: '2026-09-21',
-    en: [
-      'Press and hold a list or an item, then drag it to change the order',
-      'Tap a Quick add item on the home screen to put it on one of your lists',
-      'Adding something now always happens through the round green button in the bottom corner, on every screen',
-      'Changes to quantities and new items now show up on other devices right away',
-      'Small fixes: row dividers are back, the swipe-to-delete button speaks your language, and counts like "1 list" read correctly',
-    ],
-    de: [
-      'Halte eine Liste oder einen Artikel gedrückt und ziehe ihn, um die Reihenfolge zu ändern',
-      'Tippe auf der Startseite auf einen Artikel unter „Schnell hinzufügen“, um ihn auf eine deiner Listen zu setzen',
-      'Hinzufügen geht jetzt überall über den runden grünen Knopf unten in der Ecke',
-      'Geänderte Mengen und neue Artikel erscheinen jetzt sofort auch auf anderen Geräten',
-      'Kleine Korrekturen: Trennlinien zwischen Zeilen sind zurück, der Löschen-Knopf beim Wischen ist übersetzt und Angaben wie „1 Liste“ stimmen jetzt',
-    ],
-  },
-  {
-    version: '1.3.0',
-    date: '2026-08-06',
-    en: [
-      'Stock items can now refill themselves — set a minimum and Stockd adds them to your chosen list when you run low',
-    ],
-    de: [
-      'Vorräte füllen sich jetzt von selbst nach — setze ein Minimum und Stockd packt den Artikel auf deine gewählte Liste, sobald er knapp wird',
-    ],
-  },
-  {
-    version: '1.2.0',
-    date: '2026-08-06',
-    en: [
-      'Search now tolerates typos and accents and orders results by how well they match',
-    ],
-    de: [
-      'Die Suche verzeiht jetzt Tippfehler und Akzente und sortiert Treffer nach Übereinstimmung',
-    ],
-  },
-  {
-    version: '1.1.1',
-    date: '2026-08-06',
-    en: [
-      'Deleting an article now also removes it from your stock and from any active list',
-      'Ticking an item off a list updates the stock straight away instead of after a delay',
-    ],
-    de: [
-      'Beim Löschen eines Artikels wird er jetzt auch aus dem Vorrat und von allen aktiven Listen entfernt',
-      'Das Abhaken eines Artikels aktualisiert den Vorrat sofort statt erst nach einiger Zeit',
-    ],
-  },
-  {
-    version: '1.1.0',
-    date: '2026-08-06',
-    en: [
-      'Deleting an item, list, template or stock entry can now be undone for five seconds',
-      'Item search in "Add item" tolerates typos and ignores accents',
-      'Creating a new item fills in the category from your purchase history',
-      'A "what\'s new" note appears once after each update',
-    ],
-    de: [
+      'Einkaufslisten, die du mit deinem Haushalt teilst, nach Kategorie oder Geschäft gruppiert',
+      'Eine Vorratsübersicht, die knappe Artikel hervorhebt und mit einem Tipp wieder auf eine Liste setzt',
+      'Ein durchsuchbarer Artikelkatalog, Einkaufsvorlagen und das Scannen von Kassenbons',
+      'Ein neues Aussehen in der ganzen App, hell und dunkel, mit schwebender Tab-Leiste',
       'Das Löschen von Artikeln, Listen, Vorlagen und Vorratseinträgen lässt sich fünf Sekunden lang rückgängig machen',
-      'Die Artikelsuche unter „Artikel hinzufügen" verzeiht Tippfehler und ignoriert Akzente',
-      'Beim Anlegen eines neuen Artikels wird die Kategorie aus dem Einkaufsverlauf übernommen',
-      'Nach jedem Update erscheint einmalig ein Hinweis „Was ist neu"',
+      'Optionale Zwei-Faktor-Authentifizierung für dein Konto',
     ],
   },
 ];

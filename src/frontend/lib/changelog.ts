@@ -1,6 +1,8 @@
 import { CHANGELOG, type ChangelogEntry } from '../changelog';
 
-export const CHANGELOG_SEEN_KEY = 'stockd-changelog-seen';
+// -v2 because versioning restarted at 0.1.0: a device still holding a 1.x
+// value would compare every future release as older and never show the modal.
+export const CHANGELOG_SEEN_KEY = 'stockd-changelog-seen-v2';
 
 export function compareVersions(a: string, b: string): number {
   const pa = a.split('.');

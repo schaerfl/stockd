@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useParams, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Xmark, Magnifier, Check } from '../lib/ui-icons';
 import { api } from '../lib/api';
@@ -21,8 +21,11 @@ export default function AddItem() {
   const { t } = useI18n();
   const { currency } = useCurrency();
 
+  const [searchParams] = useSearchParams();
   const [query, setQuery] = useState('');
-  const [mode, setMode] = useState<'pick' | 'new'>('pick');
+  // ?new=1 opens straight on the form: an empty list has no catalogue to pick
+  // from, so its "add the first item" button skips that step.
+  const [mode, setMode] = useState<'pick' | 'new'>(searchParams.get('new') ? 'new' : 'pick');
 
   // New item form state
   const [name, setName] = useState('');
@@ -153,6 +156,9 @@ export default function AddItem() {
       setFormError(t('addItem.errorQty'));
       return;
     }
+    // Filling in the whole form is a one-item errand, so it ends on the list
+    // with the new item visible. Quick-add from the catalogue above stays put
+    // instead — that flow is for adding several in a row.
     addMutation.mutate({
       name: name.trim(),
       quantity: qtyNum,
@@ -161,16 +167,9 @@ export default function AddItem() {
       note: note || undefined,
       store_id: storeId,
       price: price || undefined,
+    }, {
+      onSuccess: () => navigate(`/lists/${listId}`, { replace: true }),
     });
-    // Reset for next item
-    setName('');
-    setQuantity('1');
-    setUnit('pcs');
-    setCategoryId(undefined);
-    setCategoryPrefilled(false);
-    setNote('');
-    setStoreId(undefined);
-    setPrice(0);
   }
 
   const currencySymbol = new Intl.NumberFormat(undefined, { style: 'currency', currency })

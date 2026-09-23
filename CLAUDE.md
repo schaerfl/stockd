@@ -21,17 +21,19 @@ entry.
 
 `version` in `package.json` is `MAJOR.MINOR.PATCH` and is the **only** place a
 version number is chosen. Everything else derives from it: the changelog entry
-it must match, the image tag Jenkins publishes (`v1.6.0`).
+it must match, the image tag Jenkins publishes (`v0.1.0`).
+
+The app is pre-1.0 and versioning restarted at `0.1.0` on 2026-09-23, so while
+MAJOR stays `0`:
 
 | Bump | When |
 |---|---|
-| MAJOR | a redesign, or a change that invalidates stored data |
-| MINOR | a new feature |
+| MINOR | a new feature, or a change that invalidates stored data |
 | PATCH | fixes and polish |
 
 A version is published once. A rebuild of the same version — base image bump, CI
-fix, anything with no changelog entry — is tagged `v1.6.0-2`, `v1.6.0-3`, … and
-the bare `v1.6.0` keeps pointing at the release; Jenkins picks the revision by
+fix, anything with no changelog entry — is tagged `v0.1.0-2`, `v0.1.0-3`, … and
+the bare `v0.1.0` keeps pointing at the release; Jenkins picks the revision by
 reading the tag list back from ghcr.io. So internal work needs no bump and still
 gets a distinct image, while anything user-visible must bump the version, which
 is the same rule the changelog already imposes.

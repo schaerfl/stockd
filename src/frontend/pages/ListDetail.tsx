@@ -364,7 +364,7 @@ export default function ListDetail() {
         {!isLoading && groups.length === 0 && (
           <div className="text-center py-12">
             <p className="text-muted text-sm mb-4">{t('listDetail.noItems')}</p>
-            <button onClick={() => navigate(`/lists/${id}/items/new`)} className="cta max-w-[16rem] mx-auto">
+            <button onClick={() => navigate(`/lists/${id}/items/new?new=1`)} className="cta max-w-[16rem] mx-auto">
               {t('listDetail.addFirstItem')}
             </button>
           </div>
