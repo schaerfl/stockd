@@ -3,6 +3,13 @@
 Application source. The container image is built and published to
 `ghcr.io/schaerfl/` by Jenkins.
 
+## Architecture graph
+
+Start with [ARCHITECTURE.md](ARCHITECTURE.md) to find the affected components,
+dependencies and source files. Update the linked graph in the same change when
+components, dependency relationships or their source paths change. Preserve
+stable component IDs and use `repo:component` for cross-repository edges.
+
 ## Changelog
 
 `src/frontend/changelog.ts` is the app's version source of truth and drives the
