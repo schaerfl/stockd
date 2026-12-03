@@ -209,14 +209,19 @@ parityDescribe('POST /api/templates', () => {
     expect(await templates(client)).toEqual([]);
   });
 
-  parityTest('QUIRK: invalid JSON is "Name is required"; a JSON null body is a 500', async () => {
+  parityTest('invalid or empty JSON is 400 "Invalid JSON", a JSON null body the validation error (fixed after the Go port, 2026-12)', async () => {
     const { client } = await newHouseholdUser();
-    const bad = await client.post('/api/templates', undefined, { body: '{nope' });
-    expect(bad.status).toBe(400);
-    expect(bad.json).toEqual({ error: 'Name is required' });
+    for (const body of ['{nope', '', '{"name":"T"']) {
+      const bad = await client.post('/api/templates', undefined, { body });
+      expect(bad.status).toBe(400);
+      expect(bad.json).toEqual({ error: 'Invalid JSON' });
+      expectHeaders(bad, jsonHeaders());
+    }
     const nul = await client.post('/api/templates', null);
-    expect(nul.status).toBe(500);
-    expect(nul.json).toEqual({ error: 'Internal server error' });
+    expect(nul.status).toBe(400);
+    expect(nul.json).toEqual({ error: 'Validation failed', details: {} });
+    expectHeaders(nul, jsonHeaders());
+    expect(await templates(client)).toEqual([]);
   });
 
   parityTest('items: defaults, entries without a usable name are skipped but keep their position', async () => {
@@ -355,7 +360,7 @@ parityDescribe('PATCH /api/templates/:id', () => {
     expect((await templateRow(client, tpl.id)).emoji).toBeNull();
   });
 
-  parityTest('QUIRK: an update with nothing to change is still 200 { ok: true }', async () => {
+  parityTest('an update with nothing to change is still 200 { ok: true }', async () => {
     const { client } = await newHouseholdUser();
     const tpl = await mkTemplate(client, { name: 'Same', items: [{ name: 'Milk' }] });
     for (const body of [{}, { other: 1 }, []]) {
@@ -363,18 +368,25 @@ parityDescribe('PATCH /api/templates/:id', () => {
       expect(res.status).toBe(200);
       expect(res.json).toEqual({ ok: true });
     }
-    const bad = await client.patch(`/api/templates/${tpl.id}`, undefined, { body: '{oops' });
-    expect(bad.status).toBe(200);
-    expect(bad.json).toEqual({ ok: true });
     expect(await templateRow(client, tpl.id)).toMatchObject({ name: 'Same', item_count: 1 });
   });
 
-  parityTest('QUIRK: a JSON null body is a 500 (after the existence check)', async () => {
+  parityTest('invalid or empty JSON is 400 "Invalid JSON", a JSON null body the validation error, both after the existence check (fixed after the Go port, 2026-12)', async () => {
     const { client } = await newHouseholdUser();
-    const tpl = await mkTemplate(client, { name: 'Same' });
-    const res = await client.patch(`/api/templates/${tpl.id}`, null);
-    expect(res.status).toBe(500);
-    expect(res.json).toEqual({ error: 'Internal server error' });
+    const tpl = await mkTemplate(client, { name: 'Same', items: [{ name: 'Milk' }] });
+    for (const body of ['{oops', '']) {
+      const bad = await client.patch(`/api/templates/${tpl.id}`, undefined, { body });
+      expect(bad.status).toBe(400);
+      expect(bad.json).toEqual({ error: 'Invalid JSON' });
+    }
+    const nul = await client.patch(`/api/templates/${tpl.id}`, null);
+    expect(nul.status).toBe(400);
+    expect(nul.json).toEqual({ error: 'Validation failed', details: {} });
+    for (const body of ['{oops', 'null']) {
+      const missing = await client.patch(`/api/templates/${MISSING_ID}`, undefined, { body });
+      expect(missing.status).toBe(404);
+    }
+    expect(await templateRow(client, tpl.id)).toMatchObject({ name: 'Same', item_count: 1 });
   });
 
   parityTest('an items array replaces all items (new ids), an empty array removes them, no items key keeps them', async () => {
@@ -561,14 +573,20 @@ parityDescribe('POST /api/templates/:id/create-list', () => {
     expect(blank.json).toEqual({ id: uuidV4(), name: 'Base', emoji: '🥐', items_added: 0 });
   });
 
-  parityTest('no body, invalid JSON or a JSON null body use the template defaults', async () => {
+  parityTest('no body, a blank body or a JSON null body use the template defaults; invalid JSON is 400 (fixed after the Go port, 2026-12)', async () => {
     const { client } = await newHouseholdUser();
     const tpl = await mkTemplate(client, { name: 'Base', emoji: '🥐' });
-    for (const opts of [{}, { body: '{oops' }, { body: 'null' }]) {
+    for (const opts of [{}, { body: '' }, { body: '  \n' }, { body: 'null' }]) {
       const res = await client.post(`/api/templates/${tpl.id}/create-list`, undefined, opts);
       expect(res.status).toBe(201);
       expect(res.json).toEqual({ id: uuidV4(), name: 'Base', emoji: '🥐', items_added: 0 });
     }
+    for (const body of ['{oops', '{"name":"X"', 'nope']) {
+      const res = await client.post(`/api/templates/${tpl.id}/create-list`, undefined, { body });
+      expect(res.status).toBe(400);
+      expect(res.json).toEqual({ error: 'Invalid JSON' });
+    }
+    expect((await client.get('/api/lists')).json).toHaveLength(4);
   });
 
   parityTest('QUIRK: a non-string name in the body is a 500', async () => {

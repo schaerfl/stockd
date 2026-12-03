@@ -126,9 +126,11 @@ func itemsIsOwnedStore(ctx context.Context, d *httpx.Deps, hh, id string) (bool,
 	return listsExists(ctx, d.DB, "SELECT 1 FROM stores WHERE id = ? AND household_id = ?", id, hh)
 }
 
-// itemsCheckOwnership runs the category, then the store check of the add and
-// update handlers (only for string values; null clears the field).
-func itemsCheckOwnership(ctx context.Context, d *httpx.Deps, hh string, data map[string]any) (*httpx.Response, error) {
+// itemsCheckCategory is the category half of itemsCheckOwnership: a string
+// category_id must be a category of the household or a global default, else
+// 400 Invalid category (null clears the field). Also used by the item history
+// handlers.
+func itemsCheckCategory(ctx context.Context, d *httpx.Deps, hh string, data map[string]any) (*httpx.Response, error) {
 	if id, ok := data["category_id"].(string); ok {
 		owned, err := itemsIsOwnedCategory(ctx, d, hh, id)
 		if err != nil {
@@ -137,6 +139,15 @@ func itemsCheckOwnership(ctx context.Context, d *httpx.Deps, hh string, data map
 		if !owned {
 			return httpx.Error(http.StatusBadRequest, "Invalid category"), nil
 		}
+	}
+	return nil, nil
+}
+
+// itemsCheckOwnership runs the category, then the store check of the add and
+// update handlers (only for string values; null clears the field).
+func itemsCheckOwnership(ctx context.Context, d *httpx.Deps, hh string, data map[string]any) (*httpx.Response, error) {
+	if res, err := itemsCheckCategory(ctx, d, hh, data); res != nil || err != nil {
+		return res, err
 	}
 	if id, ok := data["store_id"].(string); ok {
 		owned, err := itemsIsOwnedStore(ctx, d, hh, id)
@@ -625,9 +636,10 @@ type itemsToggled struct {
 // CheckOffItem is checkOffItem (items.ts), the single code path shared by
 // the manual toggle and the receipt auto-tick: the item row is marked
 // checked with the price written back, item_history is upserted (bought
-// count + 1), the household stock is incremented and ITEM_TOGGLED is
-// broadcast. price overrides the item's stored price (receipt write-back);
-// nil keeps it. Cache invalidation is left to the caller.
+// count + 1), the household stock is incremented (only when this call really
+// moved the item from unchecked to checked) and ITEM_TOGGLED is broadcast.
+// price overrides the item's stored price (receipt write-back); nil keeps it.
+// Cache invalidation is left to the caller.
 func CheckOffItem(ctx context.Context, d *httpx.Deps, user *auth.SessionUser, listID string, item ItemRow, price *float64) error {
 	hh := *user.HouseholdID
 	effectivePrice := itemsOrZero(item.Price) // price ?? (Number(item.price) || 0)
@@ -635,11 +647,19 @@ func CheckOffItem(ctx context.Context, d *httpx.Deps, user *auth.SessionUser, li
 		effectivePrice = *price
 	}
 
+	// The stock follows real state transitions only: the conditional UPDATE
+	// decides (race-safe, rows affected) whether this call is the one that
+	// moved the item from unchecked to checked.
 	checkedAt := time.Now().UTC().Format("2006-01-02 15:04:05") // toISOString().slice(0, 19) with a space
-	if _, err := d.DB.ExecContext(ctx,
-		"UPDATE items SET is_checked = 1, checked_by = ?, checked_at = ?, price = ? WHERE id = ?",
+	res, err := d.DB.ExecContext(ctx,
+		"UPDATE items SET is_checked = 1, checked_by = ?, checked_at = ?, price = ? WHERE id = ? AND is_checked = 0",
 		user.ID, checkedAt, effectivePrice, item.ID,
-	); err != nil {
+	)
+	if err != nil {
+		return err
+	}
+	transitioned, err := res.RowsAffected()
+	if err != nil {
 		return err
 	}
 
@@ -653,14 +673,16 @@ func CheckOffItem(ctx context.Context, d *httpx.Deps, user *auth.SessionUser, li
 		return err
 	}
 
-	// upsertStock (stock.ts): add to household stock.
-	if _, err := d.DB.ExecContext(ctx,
-		`INSERT INTO stock (id, household_id, name, quantity, unit, category_id)
+	// upsertStock (stock.ts): add to household stock, once per real check.
+	if transitioned > 0 {
+		if _, err := d.DB.ExecContext(ctx,
+			`INSERT INTO stock (id, household_id, name, quantity, unit, category_id)
      VALUES (UUID(), ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
-		hh, fuzzy.JSTrim(item.Name), itemsNumber(item.Quantity), item.Unit, item.CategoryID,
-	); err != nil {
-		return err
+			hh, fuzzy.JSTrim(item.Name), itemsNumber(item.Quantity), item.Unit, item.CategoryID,
+		); err != nil {
+			return err
+		}
 	}
 
 	itemsIndexInQuickwit(d, hh, item.Name, "")
@@ -707,27 +729,46 @@ func HandleUpdateItem(d *httpx.Deps, r *http.Request, user *auth.SessionUser, li
 	}
 
 	isChecked, hasChecked := data["is_checked"].(bool)
-	if hasChecked && !isChecked {
-		updates = append(updates, "is_checked = ?", "checked_by = ?", "checked_at = ?")
-		values = append(values, float64(0), nil, nil)
-		// subtractStock (stock.ts): never below 0.
-		if _, err := d.DB.ExecContext(ctx,
-			"UPDATE stock SET quantity = GREATEST(0, quantity - ?) WHERE household_id = ? AND name = ?",
-			itemsNumber(item.Quantity), hh, fuzzy.JSTrim(item.Name),
-		); err != nil {
-			return nil, err
-		}
-	}
 
-	if len(updates) == 0 && !(hasChecked && isChecked) {
+	if len(updates) == 0 && !hasChecked {
 		return httpx.Error(http.StatusBadRequest, "No fields to update"), nil
 	}
 
-	if len(updates) > 0 {
-		values = append(values, itemID)
-		if _, err := d.DB.ExecContext(ctx, "UPDATE items SET "+strings.Join(updates, ", ")+" WHERE id = ?", values...); err != nil {
-			return nil, err
+	// One transaction: the unchecked flip, the stock subtraction that goes
+	// with it and the other fields stand or fall together.
+	err = d.DB.WithTx(ctx, func(tx *sql.Tx) error {
+		if hasChecked && !isChecked {
+			// Only a real checked -> unchecked transition subtracts stock; the
+			// conditional UPDATE decides it race-safely (rows affected).
+			res, err := tx.ExecContext(ctx,
+				"UPDATE items SET is_checked = 0, checked_by = NULL, checked_at = NULL WHERE id = ? AND is_checked = 1", itemID)
+			if err != nil {
+				return err
+			}
+			transitioned, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if transitioned > 0 {
+				// subtractStock (stock.ts): never below 0.
+				if _, err := tx.ExecContext(ctx,
+					"UPDATE stock SET quantity = GREATEST(0, quantity - ?) WHERE household_id = ? AND name = ?",
+					itemsNumber(item.Quantity), hh, fuzzy.JSTrim(item.Name),
+				); err != nil {
+					return err
+				}
+			}
 		}
+		if len(updates) > 0 {
+			args := append(values, itemID)
+			if _, err := tx.ExecContext(ctx, "UPDATE items SET "+strings.Join(updates, ", ")+" WHERE id = ?", args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	switch {
@@ -790,7 +831,8 @@ func HandleReorderItems(d *httpx.Deps, r *http.Request, user *auth.SessionUser, 
 }
 
 // HandleDeleteItem is handleDeleteItem: DELETE /api/lists/:id/items/:itemId
-// (session required). Never 404: unknown or foreign ids delete nothing.
+// (session required). An unknown id, or one of another household or list, is
+// a 404 without side effects (fixed after the Go port, 2026-12).
 func HandleDeleteItem(d *httpx.Deps, r *http.Request, user *auth.SessionUser, listID string, itemID string) (*httpx.Response, error) {
 	if !user.HasHousehold() {
 		return listsForbidden(), nil
@@ -806,21 +848,22 @@ func HandleDeleteItem(d *httpx.Deps, r *http.Request, user *auth.SessionUser, li
 		"SELECT i.name, i.category_id, i.quantity, i.unit, i.store_id, i.price FROM items i JOIN lists l ON l.id = i.list_id WHERE i.id = ? AND i.list_id = ? AND l.household_id = ?",
 		itemID, listID, hh,
 	).Scan(&name, &categoryID, &quantity, &unit, &sid, &price)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
+	if errors.Is(err, sql.ErrNoRows) {
+		return listsNotFound(), nil
+	}
+	if err != nil {
 		return nil, err
-	default:
-		// Ensure the item exists in history before deleting it from the list.
-		p := itemsOrZero(price) // Number(item.price) || 0
-		if _, err := d.DB.ExecContext(ctx,
-			`INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit, store_id, price)
+	}
+
+	// Ensure the item exists in history before deleting it from the list.
+	p := itemsOrZero(price) // Number(item.price) || 0
+	if _, err := d.DB.ExecContext(ctx,
+		`INSERT INTO item_history (id, household_id, user_id, name, category_id, quantity, unit, store_id, price)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE name = VALUES(name)`,
-			listsNewUUID(), hh, user.ID, fuzzy.JSTrim(name), categoryID, quantity, unit, sid, p,
-		); err != nil {
-			return nil, err
-		}
+		listsNewUUID(), hh, user.ID, fuzzy.JSTrim(name), categoryID, quantity, unit, sid, p,
+	); err != nil {
+		return nil, err
 	}
 
 	if _, err := d.DB.ExecContext(ctx,
@@ -910,6 +953,10 @@ func HandleCreateHistoryItem(d *httpx.Deps, r *http.Request, user *auth.SessionU
 	hh := *user.HouseholdID
 	name := data["name"].(string)
 
+	if res, err := itemsCheckCategory(ctx, d, hh, data); res != nil || err != nil {
+		return res, err
+	}
+
 	id := listsNewUUID()
 	if _, err := d.DB.ExecContext(ctx,
 		`INSERT INTO item_history (id, household_id, user_id, name, description, category_id, quantity, unit, store_id, price)
@@ -950,6 +997,10 @@ func HandleUpdateHistoryItem(d *httpx.Deps, r *http.Request, user *auth.SessionU
 		return errRes, nil
 	}
 	data := listsSanitise(body)
+
+	if res, err := itemsCheckCategory(ctx, d, hh, data); res != nil || err != nil {
+		return res, err
+	}
 
 	var updates []string
 	var values []any

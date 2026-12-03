@@ -8,6 +8,7 @@
 package routes
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -51,27 +52,53 @@ type stockOK struct {
 	OK bool `json:"ok"`
 }
 
-// errStockNullBody stands for the TypeError the TS handlers threw when the
-// body was a JSON null (a property read on null): a 500.
-var errStockNullBody = errors.New("request body is null")
-
-// stockLenientBody is `await req.json().catch(() => ({}))` followed by the
-// property reads of the handler: an unreadable or invalid body becomes an
-// empty object. A JSON null is the one value those reads throw on
-// (errStockNullBody); any other non-object (array, string, number, boolean)
-// simply has none of the keys, i.e. it is an empty object here.
-func stockLenientBody(r *http.Request) (map[string]any, error) {
+// stockBody reads the JSON body of the stock and template handlers the way
+// middleware.ParseBody does for the other routes: an empty or malformed body
+// is 400 {"error":"Invalid JSON"} and a JSON null is the 400 validation error
+// (fixed after the Go port, 2026-12; the Bun handlers treated an unreadable
+// body as {} and crashed on null). Any other non-object (array, string,
+// number, boolean) still has none of the keys, i.e. it is an empty object.
+// With sanitise the strings are cleaned like sanitiseStrings does.
+func stockBody(r *http.Request, sanitise bool) (map[string]any, *httpx.Response) {
 	v, errRes := httpx.ReadJSON(r)
 	if errRes != nil {
-		return map[string]any{}, nil
+		return nil, errRes
 	}
 	if v == nil {
-		return nil, errStockNullBody
+		_, res := middleware.Validate(nil, stockNonObjectSchema)
+		return nil, res
 	}
-	if m, ok := v.(map[string]any); ok {
-		return m, nil
+	if sanitise {
+		v = middleware.SanitiseStrings(v)
 	}
-	return map[string]any{}, nil
+	m, _ := v.(map[string]any)
+	if m == nil {
+		m = map[string]any{}
+	}
+	return m, nil
+}
+
+// stockNonObjectSchema makes Validate answer a non-object body with the standard
+// 400 {"error":"Validation failed","details":{}}.
+var stockNonObjectSchema = middleware.Object()
+
+// stockCheckCategory is the ownership check of a category_id sent to stock
+// create/update: it must be a category of the household or a global default
+// (the rule of items, see itemsIsOwnedCategory), anything else, a foreign or
+// unknown id or a non-string, is 400 Invalid category.
+func stockCheckCategory(ctx context.Context, d *httpx.Deps, hh string, v any) (*httpx.Response, error) {
+	id, ok := v.(string)
+	if ok {
+		owned, err := itemsIsOwnedCategory(ctx, d, hh, id)
+		if err != nil {
+			return nil, err
+		}
+		ok = owned
+	}
+	if !ok {
+		return httpx.Error(http.StatusBadRequest, "Invalid category"), nil
+	}
+	return nil, nil
 }
 
 // stockString is `typeof v === 'string'` plus the value.
@@ -265,16 +292,9 @@ func HandleAddStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*ht
 	}
 	hh := *user.HouseholdID
 
-	// sanitiseStrings(await req.json().catch(() => ({})))
-	raw, errRes := httpx.ReadJSON(r)
-	var body map[string]any
-	switch {
-	case errRes != nil:
-		body = map[string]any{}
-	case raw == nil:
-		return nil, errStockNullBody
-	default:
-		body, _ = middleware.SanitiseStrings(raw).(map[string]any)
+	body, errRes := stockBody(r, true)
+	if errRes != nil {
+		return errRes, nil
 	}
 
 	name, _ := stockString(body["name"])
@@ -297,18 +317,42 @@ func HandleAddStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*ht
 		categoryID = stockParam(body["category_id"])
 	}
 
+	if categoryID != nil {
+		if res, err := stockCheckCategory(r.Context(), d, hh, body["category_id"]); res != nil || err != nil {
+			return res, err
+		}
+	}
+
 	// Use upsert: if same name already exists, add to quantity
-	if _, err := d.DB.ExecContext(r.Context(),
-		`INSERT INTO stock (id, household_id, name, quantity, unit, category_id)
+	out := stockAdded{ID: id, Name: name, Quantity: quantity}
+	err := d.DB.WithTx(r.Context(), func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(r.Context(),
+			`INSERT INTO stock (id, household_id, name, quantity, unit, category_id)
      VALUES (?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
-		id, hh, name, quantity, unit, categoryID,
-	); err != nil {
+			id, hh, name, quantity, unit, categoryID,
+		); err != nil {
+			return err
+		}
+		// The row now holding the name: ours, or the existing one the upsert
+		// merged into (same collation as the unique key).
+		var storedID, storedName, storedQuantity string
+		if err := tx.QueryRowContext(r.Context(),
+			"SELECT id, name, quantity FROM stock WHERE household_id = ? AND name = ?", hh, name,
+		).Scan(&storedID, &storedName, &storedQuantity); err != nil {
+			return err
+		}
+		if storedID != id { // merged: answer with the existing row, post-merge
+			out = stockAdded{ID: storedID, Name: storedName, Quantity: config.JSNumber(storedQuantity)}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 
 	Broadcast(d, hh, "STOCK_UPDATED", stockEmpty{})
-	return httpx.JSON(http.StatusCreated, stockAdded{ID: id, Name: name, Quantity: quantity}), nil
+	return httpx.JSON(http.StatusCreated, out), nil
 }
 
 // ---- PATCH /api/stock/:id --------------------------------------------------------
@@ -330,9 +374,9 @@ func HandleUpdateStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser, s
 		return nil, err
 	}
 
-	body, err := stockLenientBody(r)
-	if err != nil {
-		return nil, err
+	body, errRes := stockBody(r, false)
+	if errRes != nil {
+		return errRes, nil
 	}
 	var updates []string
 	var values []any
@@ -374,6 +418,11 @@ func HandleUpdateStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser, s
 		values = append(values, stockParam(v))
 	}
 	if v, ok := body["category_id"]; ok {
+		if v != nil { // null clears the category
+			if res, err := stockCheckCategory(ctx, d, hh, v); res != nil || err != nil {
+				return res, err
+			}
+		}
 		updates = append(updates, "category_id = ?")
 		values = append(values, stockParam(v))
 	}

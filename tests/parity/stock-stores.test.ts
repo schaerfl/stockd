@@ -274,21 +274,19 @@ parityDescribe('POST /api/stock', () => {
     expect(await stockRows(client)).toEqual([]);
   });
 
-  parityTest('QUIRK: invalid JSON is treated as an empty object ("Name is required", not "Invalid JSON")', async () => {
+  parityTest('invalid or empty JSON is 400 "Invalid JSON", a JSON null body the validation error (fixed after the Go port, 2026-12)', async () => {
     const { client } = await newHouseholdUser();
-    for (const body of ['{not json', '']) {
+    for (const body of ['{not json', '', '{"name":"Milk"']) {
       const res = await client.post('/api/stock', undefined, { body });
       expect(res.status).toBe(400);
-      expect(res.json).toEqual({ error: 'Name is required' });
+      expect(res.json).toEqual({ error: 'Invalid JSON' });
+      expectHeaders(res, jsonHeaders());
     }
-  });
-
-  parityTest('QUIRK: a JSON null body crashes the handler with a 500', async () => {
-    const { client } = await newHouseholdUser();
-    const res = await client.post('/api/stock', null);
-    expect(res.status).toBe(500);
-    expect(res.json).toEqual({ error: 'Internal server error' });
-    expectHeaders(res, jsonHeaders());
+    const nul = await client.post('/api/stock', null);
+    expect(nul.status).toBe(400);
+    expect(nul.json).toEqual({ error: 'Validation failed', details: {} });
+    expectHeaders(nul, jsonHeaders());
+    expect(await stockRows(client)).toEqual([]);
   });
 
   parityTest('adding an existing name adds to its quantity (case-insensitive), keeps the stored name, fills unit/category only when given', async () => {
@@ -297,9 +295,9 @@ parityDescribe('POST /api/stock', () => {
     const first = await addStock(client, { name: 'Flour', quantity: 2 });
     const second = await client.post('/api/stock', { name: 'FLOUR', quantity: 1.5, unit: 'kg', category_id: cat.id });
     expect(second.status).toBe(201);
-    // QUIRK: the response carries a freshly generated id that does not exist.
-    expect(second.json).toEqual({ id: uuidV4(), name: 'FLOUR', quantity: 1.5 });
-    expect(second.json.id).not.toBe(first.id);
+    // Fixed after the Go port (2026-12): the response is the existing row, post-merge.
+    expect(second.json).toEqual({ id: first.id, name: 'Flour', quantity: 3.5 });
+    expect((await stockRows(client)).map((r) => r.id)).toContain(second.json.id);
 
     const rows = await stockRows(client);
     expect(rows).toHaveLength(1);
@@ -320,27 +318,30 @@ parityDescribe('POST /api/stock', () => {
     expect((await stockRows(b.client)).map((r) => [r.name, r.quantity])).toEqual([['creme', 5]]);
   });
 
-  parityTest('QUIRK: a category id of another household is accepted and its name leaks into the list', async () => {
+  parityTest('a category id of another household or one that does not exist is 400 "Invalid category" and nothing is stored (fixed after the Go port, 2026-12)', async () => {
     const a = await newHouseholdUser();
     const b = await newHouseholdUser();
     const foreign = await mkCategory(b.client, 'Foreign', '🛰');
-    const res = await a.client.post('/api/stock', { name: 'Thing', category_id: foreign.id });
-    expect(res.status).toBe(201);
-    expect(await stockRow(a.client, 'Thing')).toMatchObject({
-      category_id: foreign.id,
-      category_name: 'Foreign',
-      category_emoji: '🛰',
-    });
+    for (const category_id of [foreign.id, MISSING_ID, 'not-a-category', 5, true, ['x'], {}]) {
+      const res = await a.client.post('/api/stock', { name: 'Thing', category_id });
+      expect(res.status).toBe(400);
+      expect(res.json).toEqual({ error: 'Invalid category' });
+    }
+    expect(await stockRows(a.client)).toEqual([]);
+    // A merge with a foreign category is rejected too and leaves the row alone.
+    const row = await addStock(a.client, { name: 'Thing', quantity: 2 });
+    const merge = await a.client.post('/api/stock', { name: 'thing', quantity: 1, category_id: foreign.id });
+    expect(merge.status).toBe(400);
+    expect(merge.json).toEqual({ error: 'Invalid category' });
+    expect(await stockRow(a.client, 'Thing')).toMatchObject({ id: row.id, quantity: 2, category_id: null });
   });
 
-  parityTest('QUIRK: a category id that does not exist violates the foreign key and is a 500', async () => {
+  parityTest('an own category is accepted by POST', async () => {
     const { client } = await newHouseholdUser();
-    for (const category_id of [MISSING_ID, 'not-a-category']) {
-      const res = await client.post('/api/stock', { name: 'Thing', category_id });
-      expect(res.status).toBe(500);
-      expect(res.json).toEqual({ error: 'Internal server error' });
-    }
-    expect(await stockRows(client)).toEqual([]);
+    const cat = await mkCategory(client, 'Pantry', '🥫');
+    const res = await client.post('/api/stock', { name: 'Thing', category_id: cat.id });
+    expect(res.status).toBe(201);
+    expect(await stockRow(client, 'Thing')).toMatchObject({ category_id: cat.id, category_name: 'Pantry', category_emoji: '🥫' });
   });
 
   parityTest('an empty category_id is stored as null', async () => {
@@ -504,7 +505,7 @@ parityDescribe('PATCH /api/stock/:id', () => {
     expect((await stockRow(client, 'Milk')).unit).toBeNull();
   });
 
-  parityTest('category can be set and cleared with null; QUIRK: no ownership check, a missing id is a 500', async () => {
+  parityTest('category can be set to an own one and cleared with null; a foreign or unknown id is 400 "Invalid category" (fixed after the Go port, 2026-12)', async () => {
     const a = await newHouseholdUser();
     const b = await newHouseholdUser();
     const own = await mkCategory(a.client, 'Own');
@@ -512,13 +513,17 @@ parityDescribe('PATCH /api/stock/:id', () => {
     const row = await addStock(a.client, { name: 'Milk' });
     await patchStock(a.client, row.id, { category_id: own.id });
     expect(await stockRow(a.client, 'Milk')).toMatchObject({ category_id: own.id, category_name: 'Own' });
-    await patchStock(a.client, row.id, { category_id: foreign.id });
-    expect(await stockRow(a.client, 'Milk')).toMatchObject({ category_id: foreign.id, category_name: 'Foreign' });
+    for (const category_id of [foreign.id, MISSING_ID, '', 5, true]) {
+      const res = await a.client.patch(`/api/stock/${row.id}`, { category_id });
+      expect(res.status).toBe(400);
+      expect(res.json).toEqual({ error: 'Invalid category' });
+    }
+    // Nothing was written by the rejected requests (also not the other fields of the same body).
+    const mixed = await a.client.patch(`/api/stock/${row.id}`, { quantity: 9, category_id: foreign.id });
+    expect(mixed.status).toBe(400);
+    expect(await stockRow(a.client, 'Milk')).toMatchObject({ quantity: 1, category_id: own.id, category_name: 'Own' });
     await patchStock(a.client, row.id, { category_id: null });
     expect(await stockRow(a.client, 'Milk')).toMatchObject({ category_id: null, category_name: null });
-    const res = await a.client.patch(`/api/stock/${row.id}`, { category_id: MISSING_ID });
-    expect(res.status).toBe(500);
-    expect(res.json).toEqual({ error: 'Internal server error' });
   });
 
   parityTest('no updatable field (empty object, unknown fields, undefined) is 400 "No fields to update"', async () => {
@@ -531,15 +536,21 @@ parityDescribe('PATCH /api/stock/:id', () => {
     }
   });
 
-  parityTest('QUIRK: invalid JSON is "No fields to update"; a JSON null body is a 500', async () => {
+  parityTest('invalid or empty JSON is 400 "Invalid JSON", a JSON null body the validation error (fixed after the Go port, 2026-12)', async () => {
     const { client } = await newHouseholdUser();
     const row = await addStock(client, { name: 'Milk' });
-    const bad = await client.patch(`/api/stock/${row.id}`, undefined, { body: '{oops' });
-    expect(bad.status).toBe(400);
-    expect(bad.json).toEqual({ error: 'No fields to update' });
+    for (const body of ['{oops', '']) {
+      const bad = await client.patch(`/api/stock/${row.id}`, undefined, { body });
+      expect(bad.status).toBe(400);
+      expect(bad.json).toEqual({ error: 'Invalid JSON' });
+    }
     const nul = await client.patch(`/api/stock/${row.id}`, null);
-    expect(nul.status).toBe(500);
-    expect(nul.json).toEqual({ error: 'Internal server error' });
+    expect(nul.status).toBe(400);
+    expect(nul.json).toEqual({ error: 'Validation failed', details: {} });
+    // The 404 check still comes before the body is read.
+    const missing = await client.patch(`/api/stock/${MISSING_ID}`, null);
+    expect(missing.status).toBe(404);
+    expect(await stockRow(client, 'Milk')).toMatchObject({ quantity: 1 });
   });
 }, { modes: DB_MODES });
 
