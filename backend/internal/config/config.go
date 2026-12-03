@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config is the process configuration. Treat it as read-only after Load.
@@ -51,6 +52,12 @@ type Config struct {
 	LoginIPMaxPer15Min    float64 // LOGIN_IP_MAX_PER_15MIN ?? 20
 	MaxBodyBytes          float64 // MAX_BODY_BYTES ?? 65536
 	RequestTimeoutMs      float64 // REQUEST_TIMEOUT_MS ?? 10000
+
+	// WSRevalidate is how often open WebSockets are re-checked against their
+	// session and household membership: WS_REVALIDATE_MS (milliseconds, a Go
+	// addition, not a Bun variable). Unset, empty, 0 or anything that is not
+	// a positive finite number gives DefaultWSRevalidate.
+	WSRevalidate time.Duration
 
 	TLSCertPath string // TLS_CERT_PATH ("" = unset)
 	TLSKeyPath  string // TLS_KEY_PATH ("" = unset)
@@ -139,6 +146,7 @@ func FromLookup(lookup func(string) (string, bool), baseDir string) *Config {
 	c.LoginIPMaxPer15Min = num("LOGIN_IP_MAX_PER_15MIN", 20)
 	c.MaxBodyBytes = num("MAX_BODY_BYTES", 65536)
 	c.RequestTimeoutMs = num("REQUEST_TIMEOUT_MS", 10000)
+	c.WSRevalidate = wsRevalidate(lookup)
 
 	c.TLSCertPath = str("TLS_CERT_PATH", "")
 	c.TLSKeyPath = str("TLS_KEY_PATH", "")
@@ -176,6 +184,27 @@ func FromLookup(lookup func(string) (string, bool), baseDir string) *Config {
 	c.QuickwitURL = str("QUICKWIT_URL", "")
 	c.DistDir = filepath.Join(baseDir, "dist")
 	return c
+}
+
+// DefaultWSRevalidate is the WS_REVALIDATE_MS default (60 s).
+const DefaultWSRevalidate = 60 * time.Second
+
+// wsRevalidate parses WS_REVALIDATE_MS; see Config.WSRevalidate.
+func wsRevalidate(lookup func(string) (string, bool)) time.Duration {
+	v, ok := lookup("WS_REVALIDATE_MS")
+	if !ok {
+		return DefaultWSRevalidate
+	}
+	ms := JSNumber(v)
+	// The upper bound keeps the conversion inside time.Duration (~292 years).
+	if math.IsNaN(ms) || ms <= 0 || ms > float64(math.MaxInt64/int64(time.Millisecond)) {
+		return DefaultWSRevalidate
+	}
+	d := time.Duration(ms * float64(time.Millisecond))
+	if d <= 0 {
+		return DefaultWSRevalidate
+	}
+	return d
 }
 
 // JSWhitespace is the cutset String.prototype.trim (and so Number()) strips:

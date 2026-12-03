@@ -20,14 +20,22 @@ import (
 // ServeHTTP is handleRequest (server.ts) + router (router.ts), in the same
 // order (contract §3):
 //
-//	/api/ws → routes.HandleWS (no guard, no headers) · DDoS guard · OPTIONS
-//	204 · GET /health · non-/api → static · demo hook · body-size guard
-//	(non-GET, not avatar/receipts) · timeout wrapper around routeAPI.
+//	/api/ws → DDoS guard, then routes.HandleWS (no headers) · DDoS guard ·
+//	OPTIONS 204 · GET /health · non-/api → static · demo hook · body-size
+//	guard (non-GET, not avatar/receipts) · timeout wrapper around routeAPI.
+//
+// Unlike Bun, /api/ws is behind the DDoS guard (fixed after the Go port,
+// 2026-12): the upgrade request counts towards rl:<ip>, and a blocked IP gets
+// the guard's 429 instead of an upgrade.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := requestPathname(r)
 	method := r.Method
 
 	if path == "/api/ws" {
+		if res := s.ddos.Check(context.WithoutCancel(r.Context()), middleware.ClientIP(r)); res != nil {
+			res.WriteTo(w)
+			return
+		}
 		routes.HandleWS(s.deps, w, r)
 		return
 	}

@@ -522,12 +522,18 @@ never claimed, in line order.
 ## 5. WebSocket /api/ws
 
 Handled in `server.ts` **before the router**: for any method on both listeners
-(`ws://…:80`, `wss://…:443`). No DDoS guard (160+ requests from one IP are never
-rate-limited here), no security headers, no CORS headers, no body-size guard.
-Refusals are plain strings with `Content-Type: text/plain;charset=utf-8`.
+(`ws://…:80`, `wss://…:443`). No security headers, no CORS headers, no body-size
+guard. Refusals are plain strings with `Content-Type: text/plain;charset=utf-8`.
+
+**DDoS guard (fixed after the Go port, 2026-12)**: the request goes through the
+same per-IP guard as every other path first (README §3 step 2 and "DDoS guard" in §6: it
+counts towards `rl:<ip>` / the in-memory window, and a blocked IP gets the
+guard's `429 "Too Many Requests"` with `Retry-After` instead of an upgrade).
+Bun ran `/api/ws` outside the guard, so it was never rate-limited.
 
 ### Upgrade, in this order
 
+0. DDoS guard (see above): blocked → `429 "Too Many Requests"` + `Retry-After`.
 1. Per-IP cap: the client IP (README §4) already has **≥ 5** open sockets →
    `429 "Too many connections"` (even if the request has no session).
 2. Demo mode → `503 "WebSocket disabled in demo mode"`.
@@ -538,9 +544,19 @@ Refusals are plain strings with `Content-Type: text/plain;charset=utf-8`.
    incremented right after. If the request is not a WebSocket handshake (e.g. a
    plain GET/POST) → `500 "WebSocket upgrade failed"`.
 
-The connection is bound to the **household and user at connect time**; it is never
-re-validated: leaving the household, being kicked or logging out does not close
-it or change what it receives (Q-W1).
+The connection is bound to the **household and session at connect time**.
+**Re-validation (fixed after the Go port, 2026-12)**: every `WS_REVALIDATE_MS`
+milliseconds (default 60000; unset, empty, 0 or invalid → default; the suite
+runs with 500) the server re-checks every open socket against MySQL (not the
+Redis session cache, so a session deleted by another pod is noticed): the
+session must still pass the HTTP session checks (exists, not expired, not
+inactive, not pending 2FA, user not locked) and its user must still be a
+member of the socket's household. Otherwise the server closes the socket with
+close code **4001**, reason `"Unauthorized"`, and sends it nothing more. So
+logging out, a deleted session (e.g. password change), leaving the household
+or being kicked closes the socket within one interval. Bun never re-checked
+(old Q-W1). The frontend's reconnect then gets `401` (or joins the user's new
+household).
 
 ### Per-IP counter
 
@@ -627,7 +643,11 @@ duplicate store (200), receipts themselves (only their ticks), reads.
 - The process listens for other pods' messages on a separate connection. The
   Bun implementation does `SUBSCRIBE hh:<id>` when the first local socket of a
   household connects (one subscription per household, not per socket) and
-  unsubscribes when the household's last socket closes (Q-W2). **The observable
+  unsubscribes when the household's last socket closes. The reference count is
+  per socket, whatever the close path (client close, error, idle timeout, 1009,
+  re-validation): after the last local socket of a household closes, the pod
+  is unsubscribed from `hh:<id>` (`PUBSUB NUMSUB` back to 0; fixed after the Go
+  port, 2026-12, old Q-W2). **The observable
   contract is delivery, not the mechanism**: a `PSUBSCRIBE hh:*` held for the
   whole process is wire-compatible and acceptable. The tests accept either
   (`PUBSUB NUMSUB hh:<id>` ≥ 2 counting the test's own subscriber, or
@@ -642,11 +662,14 @@ duplicate store (200), receipts themselves (only their ticks), reads.
 
 ### Quirks (WebSocket)
 
-- **Q-W1** Sockets are bound to household/user at connect time and never re-checked (leave/kick/logout keep delivering).
-- **Q-W2** The subscription reference count is incremented per socket but decremented once, when the household's local set becomes empty. A household that had two or more sockets over time is never unsubscribed (a leak). Only the single-socket lifecycle (subscribe on connect, unsubscribe on close) is pinned; the leak is deliberately not asserted.
+- **Q-W1** (fixed after the Go port, 2026-12) Bun bound sockets to household/user at connect time and never re-checked them (leave/kick/logout kept delivering). Now re-validated every `WS_REVALIDATE_MS` and closed with 4001 "Unauthorized" (see "Upgrade"). Tested: leave, kick, logout, a session row deleted in MySQL, and a valid socket staying open across several rounds.
+- **Q-W2** (fixed after the Go port, 2026-12) Bun incremented the subscription reference count per socket but decremented it once, so a household that ever had two sockets was never unsubscribed. Now one release per socket: tested with `PUBSUB NUMSUB hh:<id>` returning to 0 after four sockets closed by client close and by re-validation (Redis mode, per-channel mechanism).
 - **Q-W3** `GET /api/ws` without an upgrade handshake is 500, not 400/426.
 - **Q-W4** 429 (cap) is checked before the session, so an anonymous request on a saturated IP is 429.
 - **Q-W5** The cap counter in Redis is only incremented after the upgrade returned, so the 6th connection can race the 5th's `INCR` (tests poll).
+
+`/api/ws` behind the DDoS guard (fixed after the Go port, 2026-12) is tested: a
+blocked IP gets `429 "Too Many Requests"` with `Retry-After` on a valid upgrade.
 
 Checked by reading, not by tests: `idleTimeout` 120 s and the automatic protocol
 pings (see Protocol defaults); the 1 h TTL refresh semantics beyond the

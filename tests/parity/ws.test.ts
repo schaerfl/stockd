@@ -1,6 +1,7 @@
 // WebSocket endpoint /api/ws: upgrade refusals, per-IP connection cap, client
 // messages, every server message after each kind of write, household
-// isolation and (Redis mode) the cross-pod pub/sub bridge. Contract:
+// isolation, re-validation of open sockets and (Redis mode) the cross-pod
+// pub/sub bridge. Contract:
 // tests/parity/contract/stock-stores-templates-receipts-ws-demo.md
 // (section "WebSocket").
 
@@ -11,12 +12,14 @@ import {
   DB_MODES,
   ParityClient,
   createList,
+  db,
   expectRawHeaders,
   matching,
   newHouseholdUser,
   newMember,
   newUser,
   openWs,
+  parity,
   parityDescribe,
   parityTest,
   rawHttp,
@@ -89,6 +92,25 @@ async function expectQuiet(s: Scenario) {
 
 const redisUrl = () => process.env.REDIS_URL ?? 'redis://127.0.0.1:36379/0';
 
+/** Close code of a socket that failed re-validation (fixed after the Go port). */
+const CLOSE_UNAUTHORIZED = 4001;
+
+/** The socket is closed by the server within `timeoutMs`; resolves with the close code. */
+async function closedWithin(ws: WsConnection, timeoutMs = 2000): Promise<number> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`socket still open after ${timeoutMs} ms`)), timeoutMs);
+  });
+  try {
+    return await Promise.race([ws.closed, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Several re-validation rounds (WS_REVALIDATE_MS, 500 ms in the suite). */
+const severalRounds = () => new Promise((r) => setTimeout(r, parity.wsRevalidateMs * 4));
+
 // ---- upgrade --------------------------------------------------------------
 
 parityDescribe('WS upgrade', () => {
@@ -145,16 +167,28 @@ parityDescribe('WS upgrade', () => {
     expectRawHeaders(Object.fromEntries(anon.headers.entries()), { 'content-type': CT.text });
   });
 
-  parityTest('/api/ws is outside the DDoS guard: more requests than RATE_LIMIT_RPS do not block the IP', async () => {
-    const client = new ParityClient();
-    for (let i = 0; i < 20; i++) {
-      const batch = await Promise.all(Array.from({ length: 8 }, () => client.get('/api/ws')));
-      for (const res of batch) expect(res.status).toBe(401);
+  parityTest('/api/ws is behind the DDoS guard: requests count towards RATE_LIMIT_RPS and a blocked IP gets 429 instead of an upgrade', async () => {
+    const flooder = new ParityClient();
+    const statuses: number[] = [];
+    for (let sent = 0; sent < parity.rateLimitRps; sent += 10) {
+      const n = Math.min(10, parity.rateLimitRps - sent);
+      statuses.push(...(await Promise.all(Array.from({ length: n }, () => flooder.get('/api/ws')))).map((r) => r.status));
     }
-    // 160 requests > 150 per window: a guarded path would have been blocked by now.
-    const after = await client.get('/api/stock');
-    expect(after.status).toBe(401);
-    expect(after.json).toEqual({ error: 'Unauthorized' });
+    expect(statuses).toEqual(Array(parity.rateLimitRps).fill(401));
+
+    // Request RATE_LIMIT_RPS+1 from that IP is a valid upgrade handshake with a
+    // valid session: the guard answers before the upgrade.
+    const member = await newHouseholdUser();
+    const blocked = new ParityClient({ ip: flooder.ip });
+    blocked.cookies.set('session', member.client.cookies.get('session')!);
+    const raw = await wsUpgradeRaw(blocked);
+    expect(raw.status).toBe(429);
+    expect(raw.body).toBe('Too Many Requests');
+    expectRawHeaders(raw.headers, { 'content-type': CT.text, 'retry-after': String(parity.rateLimitBlockSecs) });
+
+    // The block covers the rest of the API too, and other IPs are unaffected.
+    expect((await flooder.get('/api/stock')).status).toBe(429);
+    expect((await wsUpgradeRaw(member.client)).status).toBe(101);
   });
 
   parityTest('the same endpoint works over TLS and shares state with the plain listener', async () => {
@@ -701,26 +735,75 @@ parityDescribe('WS broadcasts: receipts, categories, households', () => {
     await expectQuiet(s);
   });
 
-  parityTest('QUIRK: a socket stays in the household it connected with after its owner left', async () => {
+}, { modes: DB_MODES });
+
+// ---- re-validation (fixed after the Go port) -------------------------------
+
+parityDescribe('WS re-validation', () => {
+  parityTest('a member who leaves the household has the socket closed with 4001; the rest of the household keeps receiving', async () => {
     const s = await scenario();
     expect((await s.m.client.post('/api/households/leave')).status).toBe(200);
     expect(await s.wsA.next()).toStrictEqual({ type: 'HOUSEHOLD_UPDATED', payload: {} });
     expect(await s.wsM.next()).toStrictEqual({ type: 'HOUSEHOLD_UPDATED', payload: {} });
+    expect(await closedWithin(s.wsM)).toBe(CLOSE_UNAUTHORIZED);
 
-    // The leaver still receives the old household's messages.
+    // The leaver no longer receives the old household's messages.
     expect((await s.a.client.post('/api/stores', { name: 'Aldi' })).status).toBe(201);
     expect(await s.wsA.next()).toStrictEqual({ type: 'STORES_UPDATED', payload: {} });
-    expect(await s.wsM.next()).toStrictEqual({ type: 'STORES_UPDATED', payload: {} });
+    expect(await s.wsM.drain(50)).toEqual([]);
     await expectQuiet(s);
   });
 
-  parityTest('QUIRK: a logged-out user keeps receiving messages on an open socket', async () => {
+  parityTest('a kicked member has every socket closed with 4001', async () => {
     const a = await newHouseholdUser();
     const m = await newMember(a.household);
+    const wsA = await connect(a.client);
+    const m1 = await connect(m.client);
+    const m2 = await connect(m.client, { tls: true });
+    expect((await a.client.delete(`/api/households/members/${m.id}`)).status).toBe(200);
+    expect(await closedWithin(m1)).toBe(CLOSE_UNAUTHORIZED);
+    expect(await closedWithin(m2)).toBe(CLOSE_UNAUTHORIZED);
+    expect(await wsA.next()).toStrictEqual({ type: 'HOUSEHOLD_UPDATED', payload: {} });
+    wsA.ws.send(JSON.stringify({ type: 'PING' }));
+    expect(await wsA.next()).toStrictEqual({ type: 'PONG' });
+  });
+
+  parityTest('logging out closes the session\'s sockets with 4001 within about 2 s; other sessions of the household stay open', async () => {
+    const a = await newHouseholdUser();
+    const m = await newMember(a.household);
+    const wsA = await connect(a.client);
     const wsM = await connect(m.client);
     expect((await m.client.post('/api/auth/logout')).status).toBe(200);
+    expect(await closedWithin(wsM)).toBe(CLOSE_UNAUTHORIZED);
     expect((await a.client.post('/api/stores', { name: 'Aldi' })).status).toBe(201);
+    expect(await wsA.next()).toStrictEqual({ type: 'STORES_UPDATED', payload: {} });
+    expect(await wsM.drain(50)).toEqual([]);
+  });
+
+  parityTest('a session deleted directly in the database (e.g. by another pod) is noticed, cached or not', async () => {
+    const { client } = await newHouseholdUser();
+    const ws = await connect(client);
+    // The session still answers HTTP from the Redis cache (Redis mode), but the
+    // re-validation reads MySQL.
+    expect((await client.get('/api/auth/me')).status).toBe(200);
+    await db()`DELETE FROM sessions WHERE id = ${client.cookies.get('session')!}`;
+    expect(await closedWithin(ws)).toBe(CLOSE_UNAUTHORIZED);
+  });
+
+  parityTest('a valid socket stays open across several re-validation rounds', async () => {
+    const a = await newHouseholdUser();
+    const m = await newMember(a.household);
+    const wsA = await connect(a.client);
+    const wsM = await connect(m.client);
+    await severalRounds();
+    expect(wsA.ws.readyState).toBe(WebSocket.OPEN);
+    expect(wsM.ws.readyState).toBe(WebSocket.OPEN);
+    expect((await a.client.post('/api/stores', { name: 'Aldi' })).status).toBe(201);
+    expect(await wsA.next()).toStrictEqual({ type: 'STORES_UPDATED', payload: {} });
     expect(await wsM.next()).toStrictEqual({ type: 'STORES_UPDATED', payload: {} });
+    await severalRounds();
+    wsM.ws.send(JSON.stringify({ type: 'PING' }));
+    expect(await wsM.next()).toStrictEqual({ type: 'PONG' });
   });
 }, { modes: DB_MODES });
 
@@ -957,6 +1040,41 @@ parityDescribe('WS Redis bridge', () => {
       }
     } finally {
       rawSolo.close();
+    }
+  });
+
+  parityTest('the household channel is unsubscribed once its last local socket closes, after any number of sockets and close paths (Q-W2 fixed)', async () => {
+    const a = await newHouseholdUser();
+    const m = await newMember(a.household);
+    // NUMSUB from a plain connection: the test itself does not subscribe.
+    const main = new RedisClient(redisUrl());
+    const numsub = async (): Promise<number> =>
+      Number(((await main.send('PUBSUB', ['NUMSUB', `hh:${a.household.id}`])) as unknown[])[1]);
+    const numpat = async (): Promise<number> => Number(await main.send('PUBSUB', ['NUMPAT']));
+    try {
+      expect(await numsub()).toBe(0);
+      const sockets = [await connect(a.client), await connect(a.client), await connect(m.client), await connect(m.client, { tls: true })];
+      const mechanism = await waitFor('subscribed', async () =>
+        (await numsub()) >= 1 ? 'channel' : (await numpat()) >= 1 ? 'pattern' : false);
+      if (mechanism !== 'channel') return; // a process-wide pattern has no per-household lifecycle
+      expect(await numsub()).toBe(1); // one subscription per household, not per socket
+
+      // Close paths: client close, re-validation close (logout), client close.
+      await sockets[0].close();
+      expect((await m.client.post('/api/auth/logout')).status).toBe(200);
+      expect(await closedWithin(sockets[2])).toBe(CLOSE_UNAUTHORIZED);
+      expect(await closedWithin(sockets[3])).toBe(CLOSE_UNAUTHORIZED);
+      expect(await numsub()).toBe(1); // a's second socket is still open
+      await sockets[1].close();
+      await waitFor('unsubscribed', async () => (await numsub()) === 0);
+
+      // A later socket subscribes again, and its close unsubscribes again.
+      const again = await connect(a.client);
+      await waitFor('subscribed again', async () => (await numsub()) === 1);
+      await again.close();
+      await waitFor('unsubscribed again', async () => (await numsub()) === 0);
+    } finally {
+      main.close();
     }
   });
 
