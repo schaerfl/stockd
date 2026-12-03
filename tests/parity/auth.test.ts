@@ -335,11 +335,12 @@ parityDescribe('POST /api/auth/register', () => {
     expect(res.json.username).toBe('ab');
   });
 
-  parityTest('the password is hashed exactly as typed, never sanitised (fixed after the Go port)', async () => {
+  parityTest('the password is hashed exactly as typed, never sanitised; the row is flagged password_hash_raw = 1 (fixed after the Go port)', async () => {
     for (const typed of ['  secret<b>-pass</b>-1  ', '<b>x</b>Abc123!!']) {
       const email = uniqueEmail();
       const reg = await new ParityClient().post('/api/auth/register', { username: uniqueUsername(), email, password: typed });
       expect(reg.status).toBe(201);
+      expect((await userRow(reg.json.id))!.password_hash_raw).toBe(1);
       const asTyped = await new ParityClient().post('/api/auth/login', { email, password: typed });
       expect(asTyped.status).toBe(200);
       const sanitised = await new ParityClient().post('/api/auth/login', { email, password: typed.replace(/<[^>]*>/g, '').trim() });
@@ -348,13 +349,25 @@ parityDescribe('POST /api/auth/register', () => {
     }
   });
 
-  // DB write: gives the test's own user the hash an account registered before
-  // the fix has (hash of the SANITISED password). The API cannot produce it.
-  parityTest('legacy account (hash of the sanitised password): the typed password logs in and the hash is upgraded to it', async () => {
+  parityTest('a raw-hash account does not accept variants that sanitise to its password', async () => {
+    const u = await registerUser();
+    // Three variants: a fourth failure would trip the per-user lockout (LOGIN_MAX_PER_15MIN).
+    for (const variant of [`${PASSWORD} `, ` <i>${PASSWORD}`, `${PASSWORD}<b></b>`]) {
+      const res = await new ParityClient().post('/api/auth/login', { email: u.email, password: variant });
+      expect(res.status).toBe(401);
+      expect(res.json).toEqual(INVALID_CREDENTIALS);
+    }
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: PASSWORD })).status).toBe(200);
+  });
+
+  // DB write: gives the test's own user the row an account registered by the
+  // Bun backend has (hash of the SANITISED password, password_hash_raw = 0).
+  // The API cannot produce it.
+  parityTest('legacy account (hash of the sanitised password, flag 0): the typed password logs in, the stored hash is unchanged', async () => {
     const u = await registerUser();
     const typed = '  <i>legacy</i>-Pass-1  ';
     const legacyHash = await Bun.password.hash('legacy-Pass-1', { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 });
-    await db()`UPDATE users SET password_hash = ${legacyHash} WHERE id = ${u.id}`;
+    await db()`UPDATE users SET password_hash = ${legacyHash}, password_hash_raw = 0 WHERE id = ${u.id}`;
     const c = new ParityClient();
     const res = await c.post('/api/auth/login', { email: u.email, password: typed });
     expect(res.status).toBe(200);
@@ -362,23 +375,32 @@ parityDescribe('POST /api/auth/register', () => {
     expectSetCookies(res, [matching(SESSION_COOKIE_RE)]);
     expect((await c.get('/api/auth/me')).status).toBe(200);
     expect((await loginLog(u.id)).at(-1)).toMatchObject({ succeeded: 1, failure_reason: null });
-    // Rehashed: the raw password now verifies directly, the sanitised form no longer does.
-    const hash = (await userRow(u.id))!.password_hash;
-    expect(hash).not.toBe(legacyHash);
-    expect(hash).toMatch(ARGON2_RE);
-    expect(await Bun.password.verify(typed, hash)).toBe(true);
-    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: typed })).status).toBe(200);
-    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: 'legacy-Pass-1' })).status).toBe(401);
+    // The sanitised form still logs in as well (it is what the hash holds).
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: 'legacy-Pass-1' })).status).toBe(200);
+    // Never rehashed.
+    expect(await userRow(u.id)).toMatchObject({ password_hash: legacyHash, password_hash_raw: 0 });
   });
 
   // DB write: as above.
-  parityTest('legacy account: the typed password also passes current-password checks', async () => {
+  parityTest('legacy account: the typed password passes current-password checks; change-password sets the flag', async () => {
     const u = await newUser();
     const typed = '<b>legacy</b>-Pass-2';
-    await db()`UPDATE users SET password_hash = ${await Bun.password.hash('legacy-Pass-2', { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 })} WHERE id = ${u.id}`;
-    const res = await u.client.post('/api/auth/password', { current_password: typed, new_password: 'changed-pass-1' });
+    await db()`UPDATE users SET password_hash = ${await Bun.password.hash('legacy-Pass-2', { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 })}, password_hash_raw = 0 WHERE id = ${u.id}`;
+    const res = await u.client.post('/api/auth/password', { current_password: typed, new_password: ' changed-pass-1 ' });
     expect(res.status).toBe(200);
-    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: 'changed-pass-1' })).status).toBe(200);
+    expect((await userRow(u.id))!.password_hash_raw).toBe(1);
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: ' changed-pass-1 ' })).status).toBe(200);
+    // Flag 1: no sanitised fallback any more.
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: 'changed-pass-1' })).status).toBe(401);
+  });
+
+  // DB write: as above.
+  parityTest('legacy account: reset-password sets the flag', async () => {
+    const u = await newUser();
+    await db()`UPDATE users SET password_hash_raw = 0 WHERE id = ${u.id}`;
+    const token = await requestReset(u.email);
+    expect((await new ParityClient().post('/api/auth/reset-password', { token, new_password: 'brand-new-pass' })).status).toBe(200);
+    expect((await userRow(u.id))!.password_hash_raw).toBe(1);
   });
 }, { modes: DB_MODES });
 

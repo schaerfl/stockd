@@ -49,7 +49,10 @@ stored lower-case, `password_hash`, `avatar_path` (file name or NULL),
 `totp_secret` (ciphertext or NULL), `totp_enabled TINYINT`, `is_locked
 TINYINT` (no API sets it), `created_at`, `totp_last_step BIGINT NULL`
 (migration 021: the last accepted TOTP time step, see "TOTP verification";
-NULL after the secret is generated or cleared).
+NULL after the secret is generated or cleared), `password_hash_raw TINYINT(1)
+NOT NULL DEFAULT 0` (migration 021: 1 = `password_hash` is the hash of the
+password as typed; 0 = legacy, possibly the hash of the sanitised password,
+see "Legacy password hashes"). Neither column is in any response.
 
 User DTO (register, login, 2FA challenge, profile):
 
@@ -75,7 +78,8 @@ $argon2id$v=19$m=65536,t=3,p=1$<22 chars salt>$<43 chars hash>
 Any existing PHC argon2 hash in the column must verify (the Bun library reads
 the parameters from the string). Test literal: password `parity-literal-pw-1`,
 hash `$argon2id$v=19$m=65536,t=3,p=1$e2gr53c774d2ZgSXLyAnaQ$03bOr3Hy53T86yCdpYQramWybxRRE48RE5oQkKGLc1s`.
-Written by register, change-password and reset-password.
+Written by register, change-password and reset-password, each of which also
+sets `password_hash_raw = 1` (fixed after the Go port, 2026-12).
 
 **TOTP secret at rest.** Plaintext is the base32 secret string (32 chars,
 `[A-Z2-7]`, 20 random bytes, no padding). Encryption: AES-256-GCM, random
@@ -224,15 +228,17 @@ lower-cased for the lookup. Order:
 Timing equalisation (dummy hash) is not observable as a contract beyond
 status/body.
 
-**Legacy password hashes** (fixed after the Go port, 2026-12). Accounts registered by Bun stored the
-hash of the *sanitised* password. Login, change-password (current
-password), 2FA disable and account deletion first verify the raw input; if
-that fails and sanitising changes the input, they verify the sanitised form.
-On a match login and 2FA disable rehash the **raw** input and store it
-(`UPDATE … WHERE id = ? AND password_hash = <old hash>`; a failure is logged,
-the request continues); change-password replaces the hash anyway and account
-deletion deletes it. A match counts as a correct password in every respect
-(no `wrong_password` row).
+**Legacy password hashes** (fixed after the Go port, 2026-12). Accounts
+registered by Bun stored the hash of the *sanitised* password; their rows
+have `password_hash_raw = 0` (the column default, also for rows a Bun pod
+writes during a rollout). Login, change-password (current password), 2FA
+disable and account deletion verify the raw input; only when
+`password_hash_raw = 0`, that fails and sanitising changes the input, they
+also verify the sanitised form. A match counts as a correct password in every
+respect (no `wrong_password` row). The stored hash is never rewritten by a
+check (no rehash); it becomes raw only through change-password or
+reset-password. With `password_hash_raw = 1` only the raw input verifies, so
+variants that sanitise to the password (`" pw "`, `"<i>pw"`) are refused.
 
 `login_log` rows: `user_id` (NULL for unknown email), `ip_address`,
 `attempted_at` (NOW), `succeeded`, `failure_reason` ∈ {`not_found`,
@@ -616,6 +622,8 @@ broadcast, `200 {"ok":true}`.
 | Write | Why the API cannot do it |
 |---|---|
 | `users.password_hash = <literal>` (own user) | prove a hash written by another implementation verifies |
+| `users.password_hash = <hash of the sanitised password>, password_hash_raw = 0` (own user) | reproduce an account registered by the Bun backend (legacy hash) |
+| `users.totp_last_step` set ahead (own user) | reproduce a step left by a Bun pod, which does not reset it on setup |
 | `users.totp_secret = <literal>, totp_enabled = 1` (own user) | prove a ciphertext written by another implementation decrypts |
 | `login_log.attempted_at` back-dated for rows with the test's own unique IP and `user_id NULL` | lift a per-IP lock (rows belong only to the test's IP) |
 | `households.invite_expires_at` in the past (own household) | API always sets +48 h |
@@ -687,5 +695,5 @@ reach the "file missing on disk" branch.
   response, because every query already filters on expiry.
 - Timing equalisation (dummy argon2 hash for unknown login emails, dummy
   SHA-256 for unknown forgot-password emails).
-- Rehash failure after a legacy-hash login (needs a DB failure): logged, the
-  login still succeeds.
+- Login without `User-Agent` is tested with a raw HTTP request (fetch always
+  sends the header).

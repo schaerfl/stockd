@@ -206,7 +206,7 @@ func TestAuthTOTPWindow(t *testing.T) {
 
 func TestAuthCheckPasswordLegacyFallback(t *testing.T) {
 	const raw = "  <b>x</b>Abc123!!  "
-	sanitised := "xAbc123!!" // tags stripped, trimmed: what register stored before the fix
+	sanitised := "xAbc123!!" // tags stripped, trimmed: what the Bun register hashed
 	legacyHash, err := authHashPassword(sanitised)
 	if err != nil {
 		t.Fatal(err)
@@ -215,30 +215,43 @@ func TestAuthCheckPasswordLegacyFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanHash, err := authHashPassword("Abc12345")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
-		name               string
-		hash, input        string
-		wantOK, wantLegacy bool
+		name    string
+		hash    string
+		hashRaw int64
+		input   string
+		want    bool
 	}{
-		{"raw hash, raw input", rawHash, raw, true, false},
-		{"legacy hash, raw input (fallback)", legacyHash, raw, true, true},
-		{"legacy hash, sanitised input (direct)", legacyHash, sanitised, true, false},
-		{"legacy hash, wrong input", legacyHash, "  <b>y</b>Abc123!!  ", false, false},
-		{"raw hash, wrong clean input (no fallback)", rawHash, "wrong-password", false, false},
-		{"input sanitising to empty", legacyHash, "<b></b>", false, false},
+		{"raw flag: raw input", rawHash, 1, raw, true},
+		{"raw flag: sanitised variant of the password is refused", cleanHash, 1, " Abc12345 ", false},
+		{"raw flag: tag-wrapped variant is refused", cleanHash, 1, "<i>Abc12345", false},
+		{"raw flag: sanitised-form hash gets no fallback", legacyHash, 1, raw, false},
+		{"legacy flag: raw input verifies via the sanitised form", legacyHash, 0, raw, true},
+		{"legacy flag: sanitised input verifies directly", legacyHash, 0, sanitised, true},
+		{"legacy flag: wrong input", legacyHash, 0, "  <b>y</b>Abc123!!  ", false},
+		{"legacy flag: wrong clean input (no fallback)", legacyHash, 0, "wrong-password", false},
+		{"legacy flag: input sanitising to empty", legacyHash, 0, "<b></b>", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ok, legacy, err := authCheckPassword(tt.hash, tt.input)
+			u := &authUserRow{PasswordHash: tt.hash, PasswordHashRaw: tt.hashRaw}
+			ok, err := authCheckPassword(u, tt.input)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if ok != tt.wantOK || legacy != tt.wantLegacy {
-				t.Fatalf("ok=%v legacy=%v, want ok=%v legacy=%v", ok, legacy, tt.wantOK, tt.wantLegacy)
+			if ok != tt.want {
+				t.Fatalf("ok=%v, want %v", ok, tt.want)
+			}
+			if u.PasswordHash != tt.hash {
+				t.Fatal("stored hash changed")
 			}
 		})
 	}
-	if _, _, err := authCheckPassword("plain", raw); err == nil {
+	if _, err := authCheckPassword(&authUserRow{PasswordHash: "plain"}, raw); err == nil {
 		t.Fatal("malformed hash did not fail")
 	}
 }

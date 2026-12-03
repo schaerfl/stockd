@@ -110,25 +110,29 @@ var (
 
 // authUserColumns are the columns of `SELECT * FROM users` that the handlers
 // read (named explicitly so the scan does not depend on column order).
-const authUserColumns = "id, username, email, password_hash, avatar_path, totp_secret, totp_enabled, is_locked, created_at"
+const authUserColumns = "id, username, email, password_hash, password_hash_raw, avatar_path, totp_secret, totp_enabled, is_locked, created_at"
 
 type authUserRow struct {
 	ID           string
 	Username     string
 	Email        string
 	PasswordHash string
-	AvatarPath   sql.NullString
-	TOTPSecret   sql.NullString
-	TOTPEnabled  int64
-	IsLocked     int64
-	CreatedAt    httpx.NullJSTime
+	// PasswordHashRaw is 1 when PasswordHash is the hash of the password as
+	// typed (written by the Go server), 0 for a hash written by the Bun
+	// backend's register, which hashed the SANITISED password.
+	PasswordHashRaw int64
+	AvatarPath      sql.NullString
+	TOTPSecret      sql.NullString
+	TOTPEnabled     int64
+	IsLocked        int64
+	CreatedAt       httpx.NullJSTime
 }
 
 // authLoadUser runs `SELECT * FROM users WHERE <where>`; nil when no row.
 func authLoadUser(ctx context.Context, d *httpx.Deps, where string, arg any) (*authUserRow, error) {
 	u := &authUserRow{}
 	err := d.DB.QueryRowContext(ctx, "SELECT "+authUserColumns+" FROM users WHERE "+where, arg).Scan(
-		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.AvatarPath, &u.TOTPSecret, &u.TOTPEnabled, &u.IsLocked, &u.CreatedAt)
+		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.PasswordHashRaw, &u.AvatarPath, &u.TOTPSecret, &u.TOTPEnabled, &u.IsLocked, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -569,34 +573,21 @@ func authClaimTOTPStep(ctx context.Context, d *httpx.Deps, userID, storedSecret 
 }
 
 // authCheckPassword verifies a login or current-password input against the
-// stored hash. Accounts registered before the fix stored the hash of the
-// SANITISED password, so when the raw input does not verify and sanitising
-// changes it, the sanitised form is tried too; legacy reports that match.
-func authCheckPassword(phc, raw string) (ok, legacy bool, err error) {
-	ok, err = authVerifyPassword(phc, raw)
-	if err != nil || ok {
-		return ok, false, err
+// user's stored hash. A legacy hash (password_hash_raw = 0, written by the
+// Bun backend's register) is the hash of the SANITISED password: when the raw
+// input does not verify and sanitising changes it, the sanitised form is
+// tried too. A raw hash (password_hash_raw = 1) verifies the raw input only.
+// The stored hash is never rewritten here.
+func authCheckPassword(u *authUserRow, raw string) (bool, error) {
+	ok, err := authVerifyPassword(u.PasswordHash, raw)
+	if err != nil || ok || u.PasswordHashRaw != 0 {
+		return ok, err
 	}
 	sanitised := middleware.SanitiseString(raw)
 	if sanitised == raw {
-		return false, false, nil
+		return false, nil
 	}
-	ok, err = authVerifyPassword(phc, sanitised)
-	return ok, ok, err
-}
-
-// authUpgradeLegacyHash replaces a legacy (sanitised-password) hash with the
-// hash of the raw password the user just typed. Only if the stored hash is
-// still oldHash (a concurrent password change wins). Best effort: a failure
-// is logged and the request continues.
-func authUpgradeLegacyHash(ctx context.Context, d *httpx.Deps, userID, oldHash, raw string) {
-	newHash, err := authHashPassword(raw)
-	if err == nil {
-		_, err = d.DB.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", newHash, userID, oldHash)
-	}
-	if err != nil {
-		log.Printf("[auth] Rehashing a legacy password hash failed: %v", err)
-	}
+	return authVerifyPassword(u.PasswordHash, sanitised)
 }
 
 // ---- handlers ----
@@ -632,7 +623,7 @@ func HandleRegister(d *httpx.Deps, r *http.Request) (*httpx.Response, error) {
 		return nil, err
 	}
 	if _, err := d.DB.ExecContext(ctx,
-		"INSERT INTO users (id, username, email, password_hash) VALUES (?, ?, ?, ?)",
+		"INSERT INTO users (id, username, email, password_hash, password_hash_raw) VALUES (?, ?, ?, ?, 1)",
 		id, username, emailAddr, passwordHash); err != nil {
 		return nil, fmt.Errorf("register insert: %w", err)
 	}
@@ -697,7 +688,7 @@ func HandleLogin(d *httpx.Deps, r *http.Request) (*httpx.Response, error) {
 		}
 		return invalid, nil
 	}
-	valid, legacy, err := authCheckPassword(u.PasswordHash, password)
+	valid, err := authCheckPassword(u, password)
 	if err != nil {
 		return nil, err
 	}
@@ -706,9 +697,6 @@ func HandleLogin(d *httpx.Deps, r *http.Request) (*httpx.Response, error) {
 			return nil, err
 		}
 		return invalid, nil
-	}
-	if legacy {
-		authUpgradeLegacyHash(ctx, d, u.ID, u.PasswordHash, password)
 	}
 
 	sessionID, err := authNewUUID()
@@ -867,16 +855,12 @@ func Handle2faDisable(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*
 	if u.TOTPEnabled == 0 {
 		return httpx.Error(http.StatusBadRequest, "2FA is not enabled"), nil
 	}
-	password := body["password"].(string)
-	valid, legacy, err := authCheckPassword(u.PasswordHash, password)
+	valid, err := authCheckPassword(u, body["password"].(string))
 	if err != nil {
 		return nil, err
 	}
 	if !valid {
 		return httpx.Error(http.StatusUnauthorized, "Invalid password"), nil
-	}
-	if legacy {
-		authUpgradeLegacyHash(ctx, d, u.ID, u.PasswordHash, password)
 	}
 	valid, err = authCheckTOTP(ctx, d, user.ID, u.TOTPSecret, body["code"].(string))
 	if err != nil {
@@ -905,8 +889,7 @@ func HandleDeleteAccount(d *httpx.Deps, r *http.Request, user *auth.SessionUser)
 	if u == nil {
 		return httpx.Error(http.StatusNotFound, "Not found"), nil
 	}
-	// A legacy hash is not upgraded here: the account is deleted next.
-	valid, _, err := authCheckPassword(u.PasswordHash, body["password"].(string))
+	valid, err := authCheckPassword(u, body["password"].(string))
 	if err != nil {
 		return nil, err
 	}
@@ -1009,8 +992,7 @@ func HandleChangePassword(d *httpx.Deps, r *http.Request, user *auth.SessionUser
 	if u == nil {
 		return httpx.Error(http.StatusNotFound, "Not found"), nil
 	}
-	// A legacy hash needs no upgrade here: it is replaced right below.
-	valid, _, err := authCheckPassword(u.PasswordHash, body["current_password"].(string))
+	valid, err := authCheckPassword(u, body["current_password"].(string))
 	if err != nil {
 		return nil, err
 	}
@@ -1021,7 +1003,7 @@ func HandleChangePassword(d *httpx.Deps, r *http.Request, user *auth.SessionUser
 	if err != nil {
 		return nil, err
 	}
-	if _, err := d.DB.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE id = ?", newHash, user.ID); err != nil {
+	if _, err := d.DB.ExecContext(ctx, "UPDATE users SET password_hash = ?, password_hash_raw = 1 WHERE id = ?", newHash, user.ID); err != nil {
 		return nil, fmt.Errorf("change password: %w", err)
 	}
 	// Every other session of the user ends; the caller's stays.
@@ -1256,7 +1238,7 @@ func HandleResetPassword(d *httpx.Deps, r *http.Request) (*httpx.Response, error
 	if err != nil {
 		return nil, err
 	}
-	if _, err := d.DB.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE id = ?", newHash, userID); err != nil {
+	if _, err := d.DB.ExecContext(ctx, "UPDATE users SET password_hash = ?, password_hash_raw = 1 WHERE id = ?", newHash, userID); err != nil {
 		return nil, fmt.Errorf("reset update password: %w", err)
 	}
 	// Force re-login everywhere.
