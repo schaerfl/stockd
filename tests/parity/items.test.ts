@@ -23,6 +23,7 @@ import {
   newHouseholdUser,
   newMember,
   newUser,
+  openWs,
   parityDescribe,
   parityTest,
   securityHeaders,
@@ -499,11 +500,13 @@ parityDescribe('PATCH /api/lists/:id/items/:itemId', () => {
     }]);
     expect(await stockRows(hh)).toEqual([{ name: 'Milch', quantity: '2.00', unit: 'l', category_id: 'cat-dairy' }]);
 
-    // Checking an already checked item counts again (not idempotent).
+    // Checking an already checked item is no state transition: the stock is not
+    // added again and the item keeps its first checker (fixed after the Go port,
+    // 2026-12). The history count still goes up (unchanged behaviour).
     expectJson(await admin.client.patch(`/api/lists/${list.id}/items/${item.id}`, { is_checked: true }), 200, { ok: true });
-    expect((await itemRow(item.id)).checked_by).toBe(admin.id);
+    expect((await itemRow(item.id)).checked_by).toBe(member.id);
     expect((await historyRows(hh))[0].bought_count).toBe(3);
-    expect(await stockRows(hh)).toEqual([{ name: 'Milch', quantity: '4.00', unit: 'l', category_id: 'cat-dairy' }]);
+    expect(await stockRows(hh)).toEqual([{ name: 'Milch', quantity: '2.00', unit: 'l', category_id: 'cat-dairy' }]);
   });
 
   parityTest('checking off together with other fields: history and stock get the pre-update name and quantity', async () => {
@@ -526,7 +529,7 @@ parityDescribe('PATCH /api/lists/:id/items/:itemId', () => {
     expect((await historyRows(household.id))[0].price).toBe('2.35');
   });
 
-  parityTest('unchecking subtracts from stock (floored at 0), even when the item was not checked', async () => {
+  parityTest('unchecking subtracts from stock (floored at 0) only when the item really was checked', async () => {
     const { client, household } = await newHouseholdUser();
     const hh = household.id;
     const list = await createList(client, { name: 'L' });
@@ -540,18 +543,63 @@ parityDescribe('PATCH /api/lists/:id/items/:itemId', () => {
     expect([row.is_checked, row.checked_by, row.checked_at]).toEqual([0, null, null]);
     // The current item quantity (1) is subtracted, not the 3 that were added.
     expect((await stockRows(hh))[0].quantity).toBe('2.00');
-    // Unchecking an unchecked item subtracts again.
+    // Unchecking an unchecked item changes no stock (fixed after the Go port, 2026-12).
     expectJson(await client.patch(`/api/lists/${list.id}/items/${item.id}`, { is_checked: false }), 200, { ok: true });
-    expect((await stockRows(hh))[0].quantity).toBe('1.00');
-    // With other fields in the same PATCH, the subtraction uses the quantity from before the update.
+    expect((await stockRows(hh))[0].quantity).toBe('2.00');
+    // With other fields in the same PATCH, the other fields are applied and the stock stays.
     await patchItem(client, list.id, item.id, { quantity: 0.25, is_checked: false });
-    expect((await stockRows(hh))[0].quantity).toBe('0.00');
+    expect((await stockRows(hh))[0].quantity).toBe('2.00');
     expect((await itemRow(item.id)).quantity).toBe('0.25');
-    // Floored at 0: 0 - 0.25 stays 0.
+    // Check and uncheck again: the subtraction uses the quantity before the update (0.25), floored at 0.
+    await patchItem(client, list.id, item.id, { is_checked: true });
+    expect((await stockRows(hh))[0].quantity).toBe('2.25');
+    await patchItem(client, list.id, item.id, { quantity: 5, is_checked: false });
+    expect((await stockRows(hh))[0].quantity).toBe('2.00');
+    expect((await itemRow(item.id)).quantity).toBe('5.00');
+    await patchItem(client, list.id, item.id, { is_checked: true });
+    // The stock was lowered by hand; unchecking cannot go below zero.
+    const stock = (await client.get('/api/stock')).json[0];
+    expect((await client.patch(`/api/stock/${stock.id}`, { quantity: 1 })).status).toBe(200);
     await patchItem(client, list.id, item.id, { is_checked: false });
     expect((await stockRows(hh))[0].quantity).toBe('0.00');
-    // History is not touched by unchecking.
-    expect((await historyRows(hh))[0].bought_count).toBe(2);
+    // History is bumped by the checks only.
+    expect((await historyRows(hh))[0].bought_count).toBe(4);
+  });
+
+  parityTest('stock follows transitions: double check adds once, double uncheck and uncheck of a never-checked item change nothing', async () => {
+    const { client, household } = await newHouseholdUser();
+    const hh = household.id;
+    const list = await createList(client, { name: 'L' });
+    const item = await addItem(client, list.id, { name: 'Reis', quantity: 2 });
+    // Never checked: unchecking does not create or lower anything.
+    await patchItem(client, list.id, item.id, { is_checked: false });
+    expect(await stockRows(hh)).toEqual([]);
+    // A stock row that exists for another reason is left alone too.
+    expect((await client.post('/api/stock', { name: 'Reis', quantity: 10 })).status).toBe(201);
+    await patchItem(client, list.id, item.id, { is_checked: false });
+    expect((await stockRows(hh))[0].quantity).toBe('10.00');
+    // Double check adds once.
+    await patchItem(client, list.id, item.id, { is_checked: true });
+    await patchItem(client, list.id, item.id, { is_checked: true });
+    expect((await stockRows(hh))[0].quantity).toBe('12.00');
+    // Double uncheck subtracts once.
+    await patchItem(client, list.id, item.id, { is_checked: false });
+    await patchItem(client, list.id, item.id, { is_checked: false });
+    expect((await stockRows(hh))[0].quantity).toBe('10.00');
+  });
+
+  parityTest('concurrent checks and unchecks move the stock once per real transition', async () => {
+    const { client, household } = await newHouseholdUser();
+    const hh = household.id;
+    const list = await createList(client, { name: 'L' });
+    const item = await addItem(client, list.id, { name: 'Mehl', quantity: 2 });
+    const url = `/api/lists/${list.id}/items/${item.id}`;
+    const checks = await Promise.all(Array.from({ length: 6 }, () => client.patch(url, { is_checked: true })));
+    expect(checks.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    expect((await stockRows(hh))[0].quantity).toBe('2.00');
+    const unchecks = await Promise.all(Array.from({ length: 6 }, () => client.patch(url, { is_checked: false })));
+    expect(unchecks.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    expect((await stockRows(hh))[0].quantity).toBe('0.00');
   });
 
   parityTest('unchecking without a stock row changes nothing else', async () => {
@@ -746,7 +794,7 @@ parityDescribe('DELETE /api/lists/:id/items/:itemId', () => {
     ]);
   });
 
-  parityTest('unknown, foreign or mismatched ids still answer 200 {ok:true} and delete nothing', async () => {
+  parityTest('unknown, foreign or mismatched ids are 404 "Not found" with no side effect (fixed after the Go port, 2026-12)', async () => {
     const a = await newHouseholdUser();
     const b = await newHouseholdUser();
     const la = await createList(a.client, { name: 'A1' });
@@ -754,13 +802,20 @@ parityDescribe('DELETE /api/lists/:id/items/:itemId', () => {
     const ia = await addItem(a.client, la.id, { name: 'Mine' });
     const lb = await createList(b.client, { name: 'B' });
     const ib = await addItem(b.client, lb.id, { name: 'Theirs' });
-    expectJson(await a.client.delete(`/api/lists/${lb.id}/items/${ib.id}`), 200, { ok: true });
-    expectJson(await a.client.delete(`/api/lists/${la.id}/items/${ib.id}`), 200, { ok: true });
-    expectJson(await a.client.delete(`/api/lists/${la2.id}/items/${ia.id}`), 200, { ok: true });
-    expectJson(await a.client.delete(`/api/lists/${NIL}/items/${NIL}`), 200, { ok: true });
-    expect(await itemRow(ia.id)).toBeDefined();
+    const ws = await openWs(a.client);
+    expectJson(await a.client.delete(`/api/lists/${lb.id}/items/${ib.id}`), 404, { error: 'Not found' });
+    expectJson(await a.client.delete(`/api/lists/${la.id}/items/${ib.id}`), 404, { error: 'Not found' });
+    expectJson(await a.client.delete(`/api/lists/${la2.id}/items/${ia.id}`), 404, { error: 'Not found' });
+    expectJson(await a.client.delete(`/api/lists/${NIL}/items/${NIL}`), 404, { error: 'Not found' });
+    expectJson(await a.client.delete(`/api/lists/${la.id}/items/${ia.id}`), 200, { ok: true });
+    // A second delete of the same item is a 404 now.
+    expectJson(await a.client.delete(`/api/lists/${la.id}/items/${ia.id}`), 404, { error: 'Not found' });
+    expect(await itemRow(ia.id)).toBeUndefined();
     expect(await itemRow(ib.id)).toBeDefined();
-    // No history row leaked into household A for B's item.
+    // Only the one real delete was announced; no history row leaked into household A for B's item.
+    const messages = await ws.drain();
+    await ws.close();
+    expect(messages.filter((m: any) => m.type === 'ITEM_DELETED')).toHaveLength(1);
     expect((await historyRows(a.household.id)).map((h) => h.name)).toEqual(['Mine']);
   });
 }, { modes: DB_MODES });
@@ -900,7 +955,7 @@ parityDescribe('GET/POST /api/categories', () => {
     await step('PATCH item uncheck', () => client.patch(`/api/lists/${list.id}/items/${item.id}`, { is_checked: false }), 200, true);
     await step('PUT items/order', () => client.put(`/api/lists/${list.id}/items/order`, { ids: [item2.id, item.id] }), 200, true);
     await step('DELETE item', () => client.delete(`/api/lists/${list.id}/items/${item2.id}`), 200, true);
-    await step('DELETE unknown item', () => client.delete(`/api/lists/${list.id}/items/${NIL}`), 200, true);
+    await step('DELETE unknown item (404, nothing changed)', () => client.delete(`/api/lists/${list.id}/items/${NIL}`), 404, false);
     await step('POST history', () => client.post('/api/items/history', { name: 'Hist2' }), 201, true);
     await step('PATCH history', () => client.patch(`/api/items/history/${hist}`, { quantity: 3 }), 200, true);
     await step('DELETE history', () => client.delete(`/api/items/history/${hist}`), 200, true);
@@ -1203,24 +1258,23 @@ parityDescribe('POST /api/items/history', () => {
     }]);
   });
 
-  parityTest('category and store are not ownership-checked: a foreign category is accepted', async () => {
+  parityTest('a foreign or unknown category is 400 "Invalid category", an own or global one is accepted; the store is still not checked (category fixed after the Go port, 2026-12)', async () => {
     const { client, household } = await newHouseholdUser();
     const other = await newHouseholdUser();
     const foreignCat = await createCategory(other.client, 'Fremd');
     const foreignStore = await createStore(other.client, 'Lidl');
-    const res = await client.post('/api/items/history', { name: 'X', category_id: foreignCat.id, store_id: foreignStore.id });
-    expectJson(res, 201, { id: uuidV4(), name: 'X', category_id: foreignCat.id });
-    const row = (await historyRows(household.id))[0];
-    expect([row.category_id, row.store_id]).toEqual([foreignCat.id, foreignStore.id]);
-    // Shown with the foreign category's name.
-    const hist = await client.get('/api/households/me/history');
-    expect([hist.json[0].category_name, hist.json[0].category_emoji]).toEqual(['Fremd', '🏷️']);
-  });
-
-  parityTest('an unknown category id violates the foreign key: 500', async () => {
-    const { client, household } = await newHouseholdUser();
-    expectJson(await client.post('/api/items/history', { name: 'X', category_id: 'nope' }), 500, { error: 'Internal server error' });
+    for (const category_id of [foreignCat.id, 'nope', '']) {
+      expectJson(await client.post('/api/items/history', { name: 'X', category_id }), 400, { error: 'Invalid category' });
+    }
     expect(await historyRows(household.id)).toEqual([]);
+    const own = await createCategory(client, 'Eigen');
+    expectJson(await client.post('/api/items/history', { name: 'Y', category_id: own.id }), 201, { id: uuidV4(), name: 'Y', category_id: own.id });
+    expectJson(await client.post('/api/items/history', { name: 'Z', category_id: 'cat-dairy' }), 201, { id: uuidV4(), name: 'Z', category_id: 'cat-dairy' });
+    // Store ownership is not checked (unchanged): any GUID is stored.
+    expectJson(await client.post('/api/items/history', { name: 'W', store_id: foreignStore.id }), 201, { id: uuidV4(), name: 'W', category_id: null });
+    expect((await historyRows(household.id)).map((r) => [r.name, r.category_id, r.store_id])).toEqual([
+      ['W', null, foreignStore.id], ['Y', own.id, null], ['Z', 'cat-dairy', null],
+    ]);
   });
 
   parityTest('validation errors', async () => {
@@ -1269,6 +1323,22 @@ parityDescribe('PATCH /api/items/history/:id', () => {
     const search = await client.get('/api/search/items?q=hafermilch');
     expect(search.json.map((e: any) => [e.name, e.quantity])).toEqual([['Hafermilch', 1]]);
     expect((await client.get('/api/search/items')).json.map((e: any) => [e.name, e.quantity])).toEqual([['Hafermilch', 1]]);
+  });
+
+  parityTest('a foreign or unknown category is 400 "Invalid category" and nothing is written (fixed after the Go port, 2026-12)', async () => {
+    const { client, household } = await newHouseholdUser();
+    const other = await newHouseholdUser();
+    const foreignCat = await createCategory(other.client, 'Fremd');
+    const own = await createCategory(client, 'Eigen');
+    const { json: { id } } = await postHistory(client, { name: 'Milch', unit: 'l' });
+    for (const category_id of [foreignCat.id, 'nope', '']) {
+      expectJson(await client.patch(`/api/items/history/${id}`, { unit: 'ml', category_id }), 400, { error: 'Invalid category' });
+    }
+    expect((await historyRows(household.id))[0]).toEqual(expect.objectContaining({ unit: 'l', category_id: null }));
+    expectJson(await client.patch(`/api/items/history/${id}`, { category_id: own.id }), 200, { ok: true });
+    expectJson(await client.patch(`/api/items/history/${id}`, { category_id: 'cat-dairy' }), 200, { ok: true });
+    expectJson(await client.patch(`/api/items/history/${id}`, { category_id: null }), 200, { ok: true });
+    expect((await historyRows(household.id))[0].category_id).toBeNull();
   });
 
   parityTest('renaming onto an existing name (case-insensitive) is a 500', async () => {

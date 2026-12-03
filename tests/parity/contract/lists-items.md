@@ -218,11 +218,18 @@ the `Redis query cache keys` block in `items.test.ts` runs in `redis` mode only.
   3. stock upsert by `(household, TRIM(old name))`: `quantity += old quantity`,
      `unit = COALESCE(new, old)`, `category_id = COALESCE(new, old)`; new stock
      ids are MySQL UUID v1.
-  Checking an already checked item repeats all three (not idempotent).
-- **`is_checked: false`**: `subtractStock(old name, old quantity)` =
-  `UPDATE stock SET quantity = GREATEST(0, quantity - ?)` — **even if the item
-  was not checked**; then `is_checked=0, checked_by=NULL, checked_at=NULL`;
-  then auto-replenish for the old name (errors swallowed): if the stock row
+  Step 1 is conditional (`… WHERE id = ? AND is_checked = 0`) and step 3 runs
+  only when it changed the row, i.e. for a real unchecked → checked transition
+  (fixed after the Go port, 2026-12). Checking an already checked item leaves
+  `checked_by`, `checked_at` and the stock alone; the history upsert of step 2
+  and the `ITEM_TOGGLED` broadcast still repeat (history count goes up again).
+- **`is_checked: false`**: in one transaction, `is_checked=0, checked_by=NULL,
+  checked_at=NULL` is applied with `WHERE id = ? AND is_checked = 1`; only when
+  that changed the row, `subtractStock(old name, old quantity)` =
+  `UPDATE stock SET quantity = GREATEST(0, quantity - ?)` follows (fixed after
+  the Go port, 2026-12: it used to subtract even if the item was not checked);
+  the other fields of the body are written in the same transaction. Then
+  auto-replenish (always, also when nothing changed) for the old name (errors swallowed): if the stock row
   has `auto_replenish = 1`, `min_quantity` set, `quantity <= min_quantity`, the
   household's `replenish_list_id` is a non-archived own list, and that list has
   no unchecked item with the same name (case-insensitive), insert an item
@@ -247,13 +254,15 @@ the `Redis query cache keys` block in `items.test.ts` runs in `redis` mode only.
 
 ### DELETE /api/lists/:id/items/:itemId
 
-- No household → 403. **No 404**: any ids (unknown, foreign, item on another
-  list) answer `200 {"ok":true}` and delete nothing.
+- No household → 403. Unknown ids, an item of another household and an item on
+  another list → `404 {"error":"Not found"}` (same message as the item PATCH),
+  no history row, no broadcast, no cache invalidation (fixed after the Go port,
+  2026-12; they used to answer `200 {"ok":true}` and announce the delete).
 - If the item exists on that list in the household: history upsert from the
   item (`name = TRIM(name)`, category, quantity, unit, store, `price || 0`;
   on duplicate only `name`) — so a renamed item gets its own catalog row —
   then the item is deleted.
-- `200 {"ok":true}`. Broadcast `ITEM_DELETED {itemId, listId}` (always). Query-cache invalidation.
+- `200 {"ok":true}`. Broadcast `ITEM_DELETED {itemId, listId}`. Query-cache invalidation.
 
 ---
 
@@ -304,14 +313,14 @@ the `Redis query cache keys` block in `items.test.ts` runs in `redis` mode only.
     `POST /api/categories/setup`, `POST /api/lists/:id/items`,
     `PATCH /api/lists/:id/items/:itemId` (incl. check/uncheck),
     `PUT /api/lists/:id/items/order`, `DELETE /api/lists/:id/items/:itemId`
-    (always, even for unknown ids), `POST /api/items/history`,
+    (when the item existed), `POST /api/items/history`,
     `PATCH /api/items/history/:id`, `DELETE /api/items/history/:id`.
   - **Not invalidating** (each pinned by a step): the list routes of §1 —
     `POST /api/lists`, `PATCH /api/lists/:id`, `PUT /api/lists/order`,
     `POST /api/lists/:id/archive`, `DELETE /api/lists/:id`, `POST /api/lists/:id/clear`;
     reads (`GET /api/lists/:id/items`; no GET handler invalidates); and failed
     writes (`400` validation on `POST /api/categories`, `400 No fields to update`
-    on an item PATCH). A change made that way stays invisible to
+    on an item PATCH, `404` on a DELETE of an unknown item). A change made that way stays invisible to
     `GET /api/categories` for up to 60 s.
   - Without Redis every read hits MySQL (no stale window).
 
@@ -365,10 +374,12 @@ the `Redis query cache keys` block in `items.test.ts` runs in `redis` mode only.
 - No household → 403. Body: `name` 1..200 (required), `description` ≤500,
   `category_id` ≤36, `quantity` >0 ≤99999 (default 1), `unit` ≤20, `store_id`
   GUID, `price` ≥0 ≤99999 (default 0); null not accepted. Sanitised.
-- **No ownership checks**: a category or store of another household is
-  accepted and stored (GET history then shows that category's name). A
-  category id that does not exist violates the FK → `500`, nothing stored.
-  `store_id` has no FK: any GUID is stored.
+- `category_id` (a string, `""` included) must be a category of the household
+  or a global default, else `400 {"error":"Invalid category"}`, nothing stored
+  (fixed after the Go port, 2026-12; a foreign category used to be accepted and
+  an unknown one was a 500 from the FK). **No store ownership check**: a store
+  of another household is accepted and stored; `store_id` has no FK: any GUID
+  is stored.
 - `INSERT … ON DUPLICATE KEY UPDATE name, description, category_id, quantity, unit, store_id, price = VALUES(…)`
   (omitted optional fields reset to NULL / 1 / 0; `bought_count`,
   `last_bought_at`, `user_id` and the row id are kept).
@@ -382,9 +393,12 @@ the `Redis query cache keys` block in `items.test.ts` runs in `redis` mode only.
 - Body: `name` 1..200, `description` ≤500|null, `category_id` ≤36|null,
   `quantity` **≥0** (0 allowed here) ≤99999, `unit` ≤20|null, `store_id`
   GUID|null, `price` ≥0 ≤99999. Optional, sanitised (`name` also trimmed). No
-  ownership checks. Nothing given → `400 {"error":"No fields to update"}`.
+  store ownership check. A string `category_id` must be a category of the
+  household or a global default, else `400 {"error":"Invalid category"}` (checked
+  before anything is written; fixed after the Go port, 2026-12). Nothing given
+  → `400 {"error":"No fields to update"}`.
 - Renaming onto another existing name (collation-equal) violates the unique
-  key → `500`. An unknown category id → `500` (FK).
+  key → `500`.
 - `200 {"ok":true}`. Invalidation.
 
 ### DELETE /api/items/history/:id
@@ -518,17 +532,17 @@ deterministic or to observe the cache:
 
 1. `POST /api/lists` without household is `400 Join a household first`, every other write is `403 Forbidden`.
 2. Markup-only strings (`<b></b>`) pass `min(1)` and are stored empty (validate before sanitise).
-3. `DELETE /api/lists/:id/items/:itemId` never answers 404; foreign/unknown ids give `200 {"ok":true}`.
+3. (fixed after the Go port, 2026-12) `DELETE /api/lists/:id/items/:itemId` of a foreign/unknown item is `404 {"error":"Not found"}` without side effects.
 4. `POST /api/lists/:id/items` echoes the unrounded request `quantity` and omits `unit` when not sent.
 5. A quantity like `0.001` passes `>0` and is stored as `0.00`.
-6. Unchecking subtracts stock even when the item was not checked; checking twice counts twice. Check/uncheck combined with other fields use the pre-update name and quantity for history/stock.
+6. (fixed after the Go port, 2026-12) Stock moves only on a real state transition (check adds once, uncheck subtracts once, double check / double uncheck / uncheck of a never-checked item change nothing). Still true: checking twice bumps the history `bought_count` twice, and check/uncheck combined with other fields use the pre-update name and quantity for history/stock.
 7. `clear` unchecks without touching stock (unlike unchecking one item).
 8. `PATCH /api/lists/:id {is_archived:true}` leaves `archived_at` NULL; unarchiving keeps a stale `archived_at`.
 9. Duplicate store ids in `store_ids` → 500.
 10. `GET /api/categories` with a household is `application/json` without charset; without a household it has the charset.
 11. Category setup does not sanitise, accepts empty names, and fails with 500 halfway for names of 51–100 characters.
 12. Categories cloned by setup (and stock rows) have MySQL UUID v1 ids.
-13. `POST /api/items/history` returns a fresh id that does not match the row on a duplicate name, resets omitted fields, and does no ownership check on category/store; unknown category → 500.
+13. `POST /api/items/history` returns a fresh id that does not match the row on a duplicate name, resets omitted fields, and does no ownership check on the store. (Fixed after the Go port, 2026-12: a foreign or unknown `category_id` is `400 {"error":"Invalid category"}` on POST and PATCH of history entries; own and global categories are accepted.)
 14. History rename onto an existing name → 500. History quantity may be 0 (but search reports it as 1).
 15. History `q` does not escape `%`/`_`.
 16. History and stock names are matched under `utf8mb4_unicode_ci`: adding `apfel` after `Äpfel` renames the single catalog row; deleting `Milch` from the catalog removes `milch` items too.

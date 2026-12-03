@@ -4,9 +4,11 @@
 package routes
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/schaerfl/stockd/backend/internal/config"
 	"github.com/schaerfl/stockd/backend/internal/db"
 	"github.com/schaerfl/stockd/backend/internal/httpx"
-	"github.com/schaerfl/stockd/backend/internal/middleware"
 )
 
 // errTplNullItem stands for the TypeError the TS handlers threw on a null
@@ -169,20 +170,6 @@ func tplInsertItems(ctx context.Context, tx db.Querier, templateID string, items
 	return nil
 }
 
-// tplBody is sanitiseStrings(await req.json().catch(() => ({}))): an
-// unreadable body is an empty object, a JSON null throws.
-func tplBody(r *http.Request) (map[string]any, error) {
-	raw, errRes := httpx.ReadJSON(r)
-	if errRes != nil {
-		return map[string]any{}, nil
-	}
-	if raw == nil {
-		return nil, errStockNullBody
-	}
-	m, _ := middleware.SanitiseStrings(raw).(map[string]any)
-	return m, nil // nil (read-only) for arrays and scalars: no keys
-}
-
 type tplCreated struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
@@ -197,9 +184,9 @@ func HandleCreateTemplate(d *httpx.Deps, r *http.Request, user *auth.SessionUser
 	hh := *user.HouseholdID
 	ctx := r.Context()
 
-	body, err := tplBody(r)
-	if err != nil {
-		return nil, err
+	body, errRes := stockBody(r, true)
+	if errRes != nil {
+		return errRes, nil
 	}
 	name, _ := body["name"].(string)
 	name = strings.Trim(name, config.JSWhitespace)
@@ -220,7 +207,7 @@ func HandleCreateTemplate(d *httpx.Deps, r *http.Request, user *auth.SessionUser
 	}
 
 	id := stockNewUUID()
-	err = d.DB.WithTx(ctx, func(tx *sql.Tx) error {
+	err := d.DB.WithTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx,
 			"INSERT INTO templates (id, household_id, name, emoji, created_by) VALUES (?, ?, ?, ?, ?)",
 			id, hh, name, stockParam(emoji), user.ID,
@@ -258,9 +245,9 @@ func HandleUpdateTemplate(d *httpx.Deps, r *http.Request, user *auth.SessionUser
 		return nil, err
 	}
 
-	body, err := tplBody(r)
-	if err != nil {
-		return nil, err
+	body, errRes := stockBody(r, true)
+	if errRes != nil {
+		return errRes, nil
 	}
 	var updates []string
 	var values []any
@@ -373,11 +360,12 @@ func HandleCreateListFromTemplate(d *httpx.Deps, r *http.Request, user *auth.Ses
 	rows.Close()
 
 	// const body = await req.json().catch(() => ({})); body?.name?.trim() || tpl.name
-	// Not sanitised. A JSON null and a body without that key use the defaults;
+	// Not sanitised. An empty body, a JSON null and a body without that key
+	// use the defaults (a body that is not valid JSON is a 400 since 2026-12);
 	// a name that is not a string (and not null) has no .trim(): TypeError.
-	var bodyMap map[string]any
-	if v, errRes := httpx.ReadJSON(r); errRes == nil {
-		bodyMap, _ = v.(map[string]any)
+	bodyMap, errRes := tplOptionalBody(r)
+	if errRes != nil {
+		return errRes, nil
 	}
 	listName := tplName
 	if v := bodyMap["name"]; v != nil {
@@ -430,4 +418,28 @@ func HandleCreateListFromTemplate(d *httpx.Deps, r *http.Request, user *auth.Ses
 
 	Broadcast(d, hh, "LIST_UPDATED", tplListUpdated{ID: listID})
 	return httpx.JSON(http.StatusCreated, tplListCreated{ID: listID, Name: listName, Emoji: listEmoji, ItemsAdded: len(items)}), nil
+}
+
+// tplOptionalBody reads the optional body of create-list: no body (or only
+// whitespace) and a JSON null mean "no overrides" (nil map, which reads as
+// empty), a non-empty body that is not valid JSON is 400 {"error":"Invalid
+// JSON"} (fixed after the Go port, 2026-12; it used to be taken as {}).
+func tplOptionalBody(r *http.Request) (map[string]any, *httpx.Response) {
+	if r.Body == nil {
+		return nil, nil
+	}
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, httpx.Error(http.StatusBadRequest, "Invalid JSON")
+	}
+	if len(bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")))) == 0 {
+		return nil, nil
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	v, errRes := httpx.ReadJSON(r)
+	if errRes != nil {
+		return nil, errRes
+	}
+	m, _ := v.(map[string]any)
+	return m, nil
 }

@@ -31,11 +31,13 @@ Conventions used below:
     schema failure → `400 {"error":"Validation failed","details":{...}}`.
     A non-object body (`null`, `[]`, `"text"`, `7`) fails the schema with
     `details: {}`. Used by `POST /api/stores`.
-  - **lenient style**: `await req.json().catch(() => ({}))`; invalid or empty
-    JSON becomes `{}` and is then handled as an object with no fields. A JSON
-    **`null`** body is *not* caught and makes the handler throw → `500
-    {"error":"Internal server error"}`. Used by every stock and template
-    handler (and `create-list`, where `null` is handled, see there).
+  - **lenient style** (every stock and template handler; `create-list` has its
+    own rule, see there): the body is read like the zod style, except that a
+    non-object that is not `null` (`[]`, `"text"`, `7`) is handled as `{}`, an
+    object with no fields. Invalid or empty JSON → `400 {"error":"Invalid JSON"}`;
+    a JSON **`null`** body → `400 {"error":"Validation failed","details":{}}`
+    (fixed after the Go port, 2026-12; the Bun handlers took invalid/empty JSON
+    as `{}` and answered `null` with `500 {"error":"Internal server error"}`).
   - **sanitised**: `sanitiseStrings` is applied to the parsed body: every string
     (recursively, including array items and object values, not keys) has
     `<…>` tag sequences removed (`/<[^>]*>/g`), NUL removed and is trimmed.
@@ -69,22 +71,29 @@ unique `(household_id, name)`.
 ### POST /api/stock  (lenient + sanitised)
 
 1. No household → `400 {"error":"Join a household first"}`.
+1b. The body is read first (see "lenient style"): invalid/empty JSON → `400
+   Invalid JSON`, `null` → `400 Validation failed` (fixed after the Go port, 2026-12).
 2. After sanitising, `name` must be a non-empty string, else `400
    {"error":"Name is required"}` (covers missing, wrong type, empty,
-   whitespace, tag-only, non-object bodies, invalid JSON).
+   whitespace, tag-only and the non-object bodies `[]`, `"text"`, `7`).
 3. `quantity = max(0, Number(body.quantity) || 1)`: missing/`null`/`0`/`""`/`NaN`
    text → 1; negative → 0; numeric text is parsed (`"2.5"` → 2.5); `true` → 1.
 4. `unit = body.unit || null` (`""` → null). `category_id = body.category_id || null`.
-   Neither is validated (a unit longer than 20 chars or a non-existent category
-   id fails in the database → 500, see Q-S2).
+   The unit is not validated (longer than 20 chars fails in the database → 500,
+   see Q-S2). A truthy `category_id` must be a string naming a category of the
+   household or a global default, else `400 {"error":"Invalid category"}` and
+   nothing is written (fixed after the Go port, 2026-12; same rule and message
+   as list items).
 5. `INSERT … ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity),
    unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`
    keyed on `(household_id, name)`. An existing row (case/accent-insensitive
    name) therefore has the quantity added; unit and category are replaced only
    when the request supplies one; the stored name is never changed.
-6. Broadcast `STOCK_UPDATED {}`; `201 {"id":"<new uuid>","name":"<trimmed>","quantity":<computed number>}`.
-   The id is generated before the upsert and is returned even when the upsert
-   merged into an existing row (then it matches no row, Q-S1).
+6. Broadcast `STOCK_UPDATED {}`; `201 {"id":"<uuid>","name":"<trimmed>","quantity":<computed number>}`.
+   When the upsert merged into an existing row the answer is that row, post-merge:
+   its real id, its stored name and its new total quantity (fixed after the Go
+   port, 2026-12; it used to return a fresh uuid matching no row, Q-S1). The
+   upsert and the read of the row run in one transaction.
 
 ### PATCH /api/stock/:id  (lenient)
 
@@ -101,16 +110,19 @@ Order of checks:
    - `auto_replenish` present: truthiness → 1/0 (`"false"` is truthy, `0`, `""`,
      `null`, `false` are off).
    - `unit` present: stored as given (`null` clears; no validation).
-   - `category_id` present: stored as given (`null` clears; no ownership check;
-     a missing id → FK error → 500).
+   - `category_id` present: `null` clears; anything else must be a string naming a
+     category of the household or a global default, else `400
+     {"error":"Invalid category"}` (nothing written; fixed after the Go port,
+     2026-12).
    - `name` and all other keys are ignored.
-4. No updatable key → `400 {"error":"No fields to update"}` (also for invalid JSON, `[]`).
+4. No updatable key → `400 {"error":"No fields to update"}` (also for `[]`; invalid JSON is rejected earlier).
 5. `UPDATE stock SET … WHERE id = ?`.
 6. If `quantity` was in the body: run the auto-replenish rule (below) with the
    row's stored name; any error in it is swallowed.
 7. Broadcast `STOCK_UPDATED {}`; `200 {"ok":true}`.
 
-A JSON `null` body → `500` (after the 404 check).
+Invalid/empty JSON → `400 Invalid JSON` and a JSON `null` body → `400 Validation
+failed` (both after the 404 check; fixed after the Go port, 2026-12).
 
 ### DELETE /api/stock/:id
 
@@ -158,17 +170,24 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
 - Unchecking: `quantity = GREATEST(0, quantity - item.quantity)` for the stock
   row of that name (name match is exact-ci via the collation), then the
   replenish rule.
+- Stock follows real state transitions only (fixed after the Go port, 2026-12):
+  checking adds only when the item really moved from unchecked to checked,
+  unchecking subtracts only when it moved from checked to unchecked. Checking a
+  checked item or unchecking an unchecked one changes no stock (history count,
+  broadcast and the replenish rule after an uncheck are unchanged). The decision
+  is a conditional `UPDATE … AND is_checked = 0|1` with rows-affected, so
+  concurrent requests move the stock once per transition.
 - `DELETE /api/items/history/:id`: also removes the stock row of that name
   (response `removed_from_stock`), broadcasting `STOCK_UPDATED` when one was removed.
 
 ### Quirks (stock)
 
-- **Q-S1** `POST /api/stock` merging into an existing row returns a fresh uuid that is in no table.
-- **Q-S2** Unvalidated `unit`/`category_id`/length overflow surface as 500 from MySQL (`category_id` that does not exist → 500, nothing stored; stock list stays empty).
-- **Q-S3** A category id of **another household** is accepted by POST and PATCH and its name/emoji appear in `GET /api/stock`. No ownership check.
+- **Q-S1** (fixed after the Go port, 2026-12) `POST /api/stock` merging into an existing row returns that row's real id, stored name and post-merge quantity.
+- **Q-S2** Unvalidated `unit` and length overflow surface as 500 from MySQL. (A `category_id` that does not exist is now a 400 `Invalid category`, see Q-S3.)
+- **Q-S3** (fixed after the Go port, 2026-12) A category id of **another household** or a non-existent one is `400 {"error":"Invalid category"}` on POST and PATCH; global default categories are accepted, as for items.
 - **Q-S4** `PATCH` with `quantity: null` or `""` sets 0 (`Number(null) = 0`); `POST` treats the same as 1.
 - **Q-S5** `DELETE` of an unknown/foreign id is 200 and announced.
-- **Q-S6** Invalid JSON is not an error on POST (`Name is required`) or PATCH (`No fields to update`); a JSON `null` body is a 500 on both.
+- **Q-S6** (fixed after the Go port, 2026-12) Invalid JSON is `400 Invalid JSON` and a JSON `null` body `400 Validation failed` on POST and PATCH (was `Name is required` / `No fields to update` and a 500).
 - **Q-S7** `auto_replenish: "false"` turns it on.
 
 ---
@@ -254,8 +273,10 @@ ties are not specified, tests backdate `created_at` to make the order observable
 ### POST /api/templates  (lenient + sanitised)
 
 1. No household → `400 {"error":"Join a household first"}`.
-2. After sanitising: `name` non-empty string else `400 {"error":"Name is required"}`
-   (also invalid JSON, `[]`, scalars). JSON `null` body → 500.
+2. Invalid/empty JSON → `400 Invalid JSON`, JSON `null` → `400 Validation failed`
+   (fixed after the Go port, 2026-12; was `Name is required` and a 500). After
+   sanitising: `name` non-empty string else `400 {"error":"Name is required"}`
+   (also `[]`, scalars).
 3. If `items` is an array, each entry's `category_id`, when it is a string and not
    usable by the household (`categories.household_id = hh OR IS NULL`, so own
    categories **and global defaults** are usable), is replaced by `null` (dropped,
@@ -279,9 +300,11 @@ ties are not specified, tests backdate `created_at` to make the order observable
 4. If `items` is an array: same category dropping as POST, then in the transaction
    **all items are deleted and re-inserted** (new ids; same skip/default rules;
    `[]` removes all). A non-array `items` leaves items untouched.
-5. **No "nothing to update" error**: `{}` / unknown keys / invalid JSON → still
-   broadcast `TEMPLATES_UPDATED {}` and `200 {"ok":true}`. JSON `null` body → 500
-   (after the 404 check).
+5. **No "nothing to update" error**: `{}` / unknown keys → still
+   broadcast `TEMPLATES_UPDATED {}` and `200 {"ok":true}`. Invalid/empty JSON →
+   `400 Invalid JSON`, JSON `null` body → `400 Validation failed` (both after the
+   404 check; fixed after the Go port, 2026-12; invalid JSON used to be that
+   no-op and `null` a 500).
 
 ### DELETE /api/templates/:id
 
@@ -292,8 +315,10 @@ cascade), broadcast `TEMPLATES_UPDATED {}`, `200 {"ok":true}` for any id.
 
 1. No household → `400 {"error":"Join a household first"}`.
 2. Template not in household → `404 {"error":"Template not found"}`.
-3. Body (not sanitised): `await req.json().catch(() => ({}))`, `null` handled
-   (`body?.name`). `name = body?.name?.trim() || template.name`; a **non-string**
+3. Body (not sanitised, optional): no body (or only whitespace) and a JSON `null`
+   use the defaults (`body?.name`); a non-empty body that is not valid JSON →
+   `400 {"error":"Invalid JSON"}` (fixed after the Go port, 2026-12; it used to
+   be taken as `{}`). `name = body?.name?.trim() || template.name`; a **non-string**
    name throws → 500 (nothing created, Q-T2). `emoji = body?.emoji || template.emoji`.
    Tags in the name are kept (Q-T3).
 4. Transaction: `sort_order = COALESCE(MIN(sort_order),0) - 1` over the household's
@@ -311,8 +336,8 @@ cascade), broadcast `TEMPLATES_UPDATED {}`, `200 {"ok":true}` for any id.
 - **Q-T1** A `null` entry in `items` → 500 and rollback.
 - **Q-T2** `create-list` with a non-string `name` → 500.
 - **Q-T3** `create-list` names are trimmed but not tag-stripped.
-- **Q-T4** PATCH never reports "no fields"; invalid JSON is a successful no-op; unknown id on DELETE is 200 + broadcast.
-- **Q-T5** Invalid JSON on POST is "Name is required"; `null` body is 500.
+- **Q-T4** PATCH never reports "no fields" (invalid JSON is no longer a successful no-op, see Q-T5); unknown id on DELETE is 200 + broadcast.
+- **Q-T5** (fixed after the Go port, 2026-12) Invalid JSON on POST/PATCH is `400 Invalid JSON` and a `null` body `400 Validation failed` (was "Name is required" / a no-op / a 500).
 - **Q-T6** Item quantity is stored unclamped (0 and negatives allowed) while stock clamps.
 
 ---
