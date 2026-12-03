@@ -480,27 +480,31 @@ func authHOTP(key []byte, counter int64) string {
 }
 
 // authTOTPValid is `new TOTP({ secret }).validate({ token, window: 1 }) !==
-// null` at time now: counters current, -1, +1, constant-time compared. A
-// secret that is not base32 is an error (Secret.fromBase32 threw).
-func authTOTPValid(secretB32, token string, now time.Time) (bool, error) {
+// null` at time now: counters current, -1, +1, constant-time compared. It
+// also returns the matched time step (the HOTP counter), which the caller
+// claims against replay (authClaimTOTPStep). A secret that is not base32 is
+// an error (Secret.fromBase32 threw).
+func authTOTPValid(secretB32, token string, now time.Time) (step int64, ok bool, err error) {
 	key, err := authBase32Decode(secretB32)
 	if err != nil {
-		return false, fmt.Errorf("totp secret: %w", err)
+		return 0, false, fmt.Errorf("totp secret: %w", err)
 	}
 	if httpx.JSLength(token) != authTOTPDigits {
-		return false, nil
+		return 0, false, nil
 	}
 	counter := now.UnixMilli() / 1000 / authTOTPPeriod // Math.floor(Date.now() / 1000 / period); now > epoch
 	if subtle.ConstantTimeCompare([]byte(token), []byte(authHOTP(key, counter))) == 1 {
-		return true, nil
+		return counter, true, nil
 	}
 	for i := int64(1); i <= authTOTPWindow; i++ {
-		if subtle.ConstantTimeCompare([]byte(token), []byte(authHOTP(key, counter-i))) == 1 ||
-			subtle.ConstantTimeCompare([]byte(token), []byte(authHOTP(key, counter+i))) == 1 {
-			return true, nil
+		if subtle.ConstantTimeCompare([]byte(token), []byte(authHOTP(key, counter-i))) == 1 {
+			return counter - i, true, nil
+		}
+		if subtle.ConstantTimeCompare([]byte(token), []byte(authHOTP(key, counter+i))) == 1 {
+			return counter + i, true, nil
 		}
 	}
-	return false, nil
+	return 0, false, nil
 }
 
 // authEncodeURIComponent is JavaScript's encodeURIComponent (UTF-8; leaves
@@ -530,13 +534,69 @@ func authTOTPURI(issuer, label, secretB32 string) string {
 	return uri + "secret=" + e(secretB32) + "&algorithm=SHA1&digits=" + strconv.Itoa(authTOTPDigits) + "&period=" + strconv.Itoa(authTOTPPeriod)
 }
 
-// authCheckTOTP decrypts a stored secret and validates code against it now.
-func authCheckTOTP(d *httpx.Deps, stored sql.NullString, code string) (bool, error) {
+// authCheckTOTP decrypts a stored secret, validates code against it now and
+// claims the matched time step for the user (replay protection): a code is
+// accepted once, and never one of a step at or before the last accepted one.
+// false (no error) means "invalid code", also when the step was already used.
+func authCheckTOTP(ctx context.Context, d *httpx.Deps, userID string, stored sql.NullString, code string) (bool, error) {
 	secret, err := authDecryptTOTPSecret(d.Cfg.SessionSecret, stored)
 	if err != nil {
 		return false, err
 	}
-	return authTOTPValid(secret, code, time.Now())
+	step, valid, err := authTOTPValid(secret, code, time.Now())
+	if err != nil || !valid {
+		return false, err
+	}
+	return authClaimTOTPStep(ctx, d, userID, stored.String, step)
+}
+
+// authClaimTOTPStep atomically records step as the user's last accepted TOTP
+// step, only if it is newer than the stored one and the secret is still the
+// one the code was checked against. false when another request claimed this
+// (or a later) step first, or the secret changed in between.
+func authClaimTOTPStep(ctx context.Context, d *httpx.Deps, userID, storedSecret string, step int64) (bool, error) {
+	res, err := d.DB.ExecContext(ctx,
+		"UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_secret = ? AND (totp_last_step IS NULL OR totp_last_step < ?)",
+		step, userID, storedSecret, step)
+	if err != nil {
+		return false, fmt.Errorf("totp claim step: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("totp claim step: %w", err)
+	}
+	return n == 1, nil
+}
+
+// authCheckPassword verifies a login or current-password input against the
+// stored hash. Accounts registered before the fix stored the hash of the
+// SANITISED password, so when the raw input does not verify and sanitising
+// changes it, the sanitised form is tried too; legacy reports that match.
+func authCheckPassword(phc, raw string) (ok, legacy bool, err error) {
+	ok, err = authVerifyPassword(phc, raw)
+	if err != nil || ok {
+		return ok, false, err
+	}
+	sanitised := middleware.SanitiseString(raw)
+	if sanitised == raw {
+		return false, false, nil
+	}
+	ok, err = authVerifyPassword(phc, sanitised)
+	return ok, ok, err
+}
+
+// authUpgradeLegacyHash replaces a legacy (sanitised-password) hash with the
+// hash of the raw password the user just typed. Only if the stored hash is
+// still oldHash (a concurrent password change wins). Best effort: a failure
+// is logged and the request continues.
+func authUpgradeLegacyHash(ctx context.Context, d *httpx.Deps, userID, oldHash, raw string) {
+	newHash, err := authHashPassword(raw)
+	if err == nil {
+		_, err = d.DB.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", newHash, userID, oldHash)
+	}
+	if err != nil {
+		log.Printf("[auth] Rehashing a legacy password hash failed: %v", err)
+	}
 }
 
 // ---- handlers ----
@@ -548,10 +608,11 @@ func HandleRegister(d *httpx.Deps, r *http.Request) (*httpx.Response, error) {
 		return errRes, nil
 	}
 	ctx := r.Context()
-	// sanitiseStrings runs on every field, the password included (quirk).
+	// sanitiseStrings runs on username and email; the password is hashed
+	// exactly as typed (sanitising it was a bug fixed after the Go port).
 	username := middleware.SanitiseString(body["username"].(string))
 	emailAddr := authLower(middleware.SanitiseString(body["email"].(string)))
-	password := middleware.SanitiseString(body["password"].(string))
+	password := body["password"].(string)
 
 	var existing string
 	err := d.DB.QueryRowContext(ctx, "SELECT id FROM users WHERE email = ?", emailAddr).Scan(&existing)
@@ -636,7 +697,7 @@ func HandleLogin(d *httpx.Deps, r *http.Request) (*httpx.Response, error) {
 		}
 		return invalid, nil
 	}
-	valid, err := authVerifyPassword(u.PasswordHash, password)
+	valid, legacy, err := authCheckPassword(u.PasswordHash, password)
 	if err != nil {
 		return nil, err
 	}
@@ -645,6 +706,9 @@ func HandleLogin(d *httpx.Deps, r *http.Request) (*httpx.Response, error) {
 			return nil, err
 		}
 		return invalid, nil
+	}
+	if legacy {
+		authUpgradeLegacyHash(ctx, d, u.ID, u.PasswordHash, password)
 	}
 
 	sessionID, err := authNewUUID()
@@ -656,15 +720,15 @@ func HandleLogin(d *httpx.Deps, r *http.Request) (*httpx.Response, error) {
 	if pending {
 		expiresMinutes, pendingFlag = 5, 1
 	}
-	// Quirk: TS bound `ua?.substring(0, 512)`, which is undefined without a
-	// User-Agent header, and mysql2 rejects undefined bind parameters, so a
-	// login without User-Agent threw here (500) after the password check.
-	if ua == nil {
-		return nil, errors.New("login: Bind parameters must not contain undefined (no User-Agent)")
+	// Without a User-Agent header the session stores NULL (the Bun backend
+	// failed here with a 500; fixed after the Go port).
+	var sessionUA any
+	if ua != nil {
+		sessionUA = httpx.JSSubstring(*ua, 512)
 	}
 	if _, err := d.DB.ExecContext(ctx,
 		"INSERT INTO sessions (id, user_id, ip_address, user_agent, is_pending_2fa, expires_at) VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))",
-		sessionID, u.ID, ip, httpx.JSSubstring(*ua, 512), pendingFlag, expiresMinutes); err != nil {
+		sessionID, u.ID, ip, sessionUA, pendingFlag, expiresMinutes); err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
 	if err := middleware.LogLoginAttempt(ctx, d.DB, userID, ip, true, nil, ua); err != nil {
@@ -746,7 +810,7 @@ func Handle2faChallenge(d *httpx.Deps, r *http.Request) (*httpx.Response, error)
 		return nil, fmt.Errorf("2fa challenge lookup: %w", err)
 	}
 
-	valid, err := authCheckTOTP(d, totpSecret, code)
+	valid, err := authCheckTOTP(ctx, d, userID, totpSecret, code)
 	if err != nil {
 		return nil, err
 	}
@@ -803,21 +867,25 @@ func Handle2faDisable(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*
 	if u.TOTPEnabled == 0 {
 		return httpx.Error(http.StatusBadRequest, "2FA is not enabled"), nil
 	}
-	valid, err := authVerifyPassword(u.PasswordHash, body["password"].(string))
+	password := body["password"].(string)
+	valid, legacy, err := authCheckPassword(u.PasswordHash, password)
 	if err != nil {
 		return nil, err
 	}
 	if !valid {
 		return httpx.Error(http.StatusUnauthorized, "Invalid password"), nil
 	}
-	valid, err = authCheckTOTP(d, u.TOTPSecret, body["code"].(string))
+	if legacy {
+		authUpgradeLegacyHash(ctx, d, u.ID, u.PasswordHash, password)
+	}
+	valid, err = authCheckTOTP(ctx, d, user.ID, u.TOTPSecret, body["code"].(string))
 	if err != nil {
 		return nil, err
 	}
 	if !valid {
 		return httpx.Error(http.StatusUnauthorized, "Invalid 2FA code"), nil
 	}
-	if _, err := d.DB.ExecContext(ctx, "UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?", user.ID); err != nil {
+	if _, err := d.DB.ExecContext(ctx, "UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = NULL WHERE id = ?", user.ID); err != nil {
 		return nil, fmt.Errorf("2fa disable: %w", err)
 	}
 	return httpx.JSON(http.StatusOK, authOKTOTP{OK: true, TOTPEnabled: false}), nil
@@ -837,7 +905,8 @@ func HandleDeleteAccount(d *httpx.Deps, r *http.Request, user *auth.SessionUser)
 	if u == nil {
 		return httpx.Error(http.StatusNotFound, "Not found"), nil
 	}
-	valid, err := authVerifyPassword(u.PasswordHash, body["password"].(string))
+	// A legacy hash is not upgraded here: the account is deleted next.
+	valid, _, err := authCheckPassword(u.PasswordHash, body["password"].(string))
 	if err != nil {
 		return nil, err
 	}
@@ -940,7 +1009,8 @@ func HandleChangePassword(d *httpx.Deps, r *http.Request, user *auth.SessionUser
 	if u == nil {
 		return httpx.Error(http.StatusNotFound, "Not found"), nil
 	}
-	valid, err := authVerifyPassword(u.PasswordHash, body["current_password"].(string))
+	// A legacy hash needs no upgrade here: it is replaced right below.
+	valid, _, err := authCheckPassword(u.PasswordHash, body["current_password"].(string))
 	if err != nil {
 		return nil, err
 	}
@@ -954,8 +1024,43 @@ func HandleChangePassword(d *httpx.Deps, r *http.Request, user *auth.SessionUser
 	if _, err := d.DB.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE id = ?", newHash, user.ID); err != nil {
 		return nil, fmt.Errorf("change password: %w", err)
 	}
-	// Quirk: sessions (and their cache entries) are not invalidated.
+	// Every other session of the user ends; the caller's stays.
+	if err := authEndOtherSessions(ctx, d, user.ID, auth.SessionID(r)); err != nil {
+		return nil, err
+	}
 	return httpx.JSON(http.StatusOK, authOK{true}), nil
+}
+
+// authEndOtherSessions deletes every session row of userID except
+// keepSessionID, and drops their Redis cache entries so that no pod can still
+// authenticate them from the cache. Cache deletion ignores the Redis back-off.
+func authEndOtherSessions(ctx context.Context, d *httpx.Deps, userID, keepSessionID string) error {
+	rows, err := d.DB.QueryContext(ctx, "SELECT id FROM sessions WHERE user_id = ? AND id != ?", userID, keepSessionID)
+	if err != nil {
+		return fmt.Errorf("end other sessions: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("end other sessions: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("end other sessions: %w", err)
+	}
+	if _, err := d.DB.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND id != ?", userID, keepSessionID); err != nil {
+		return fmt.Errorf("end other sessions: %w", err)
+	}
+	for _, id := range ids {
+		auth.InvalidateSessionCache(ctx, d, id)
+	}
+	// Also entries whose row was already gone (or appeared after the SELECT).
+	auth.InvalidateUserSessionCacheExcept(ctx, d, userID, keepSessionID)
+	return nil
 }
 
 // authMaxAvatarBytes is the 5 MB avatar limit.
@@ -1173,8 +1278,28 @@ func Handle2faSetup(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*ht
 	if err != nil {
 		return nil, err
 	}
-	if _, err := d.DB.ExecContext(r.Context(), "UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?", encrypted, user.ID); err != nil {
+	// Only while 2FA is off: an enabled 2FA is changed by disabling it first
+	// (password + code), never silently by a new setup.
+	ctx := r.Context()
+	res, err := d.DB.ExecContext(ctx,
+		"UPDATE users SET totp_secret = ?, totp_enabled = 0, totp_last_step = NULL WHERE id = ? AND totp_enabled = 0",
+		encrypted, user.ID)
+	if err != nil {
 		return nil, fmt.Errorf("2fa setup: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, fmt.Errorf("2fa setup: %w", err)
+	}
+	if n == 0 {
+		var enabled int64
+		err := d.DB.QueryRowContext(ctx, "SELECT totp_enabled FROM users WHERE id = ?", user.ID).Scan(&enabled)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("2fa setup lookup: %w", err)
+		}
+		if err == nil && enabled != 0 {
+			return httpx.Error(http.StatusConflict, "2FA is already enabled"), nil
+		}
 	}
 	return httpx.JSON(http.StatusOK, struct {
 		URI    string `json:"uri"`
@@ -1197,7 +1322,7 @@ func Handle2faVerify(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*h
 	if !stored.Valid || stored.String == "" {
 		return httpx.Error(http.StatusBadRequest, "2FA not set up"), nil
 	}
-	valid, err := authCheckTOTP(d, stored, body["code"].(string))
+	valid, err := authCheckTOTP(ctx, d, user.ID, stored, body["code"].(string))
 	if err != nil {
 		return nil, err
 	}
