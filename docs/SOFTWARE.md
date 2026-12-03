@@ -8,9 +8,10 @@ This document lists every major technology used in Stockd and the rationale for 
 
 | Technology | Version  | Role                                      |
 |------------|----------|-------------------------------------------|
-| Bun        | 1.2.x    | JavaScript runtime, package manager, test runner, and HTTP server |
+| Go         | 1.27     | Backend server (single static binary, `backend/`) |
+| Bun        | 1.x      | Frontend build tooling, package manager, test runner |
 
-Bun is used end-to-end: it runs the backend server, executes the build tooling, and manages dependencies. Its built-in SQLite, WebSocket, and fetch implementations reduce the number of native dependencies.
+The backend is a Go binary built with `CGO_ENABLED=0`; it replaced the original Bun/TypeScript server 1:1 (same API, database schema and Redis keys). Bun still builds the frontend and runs the test suites.
 
 ---
 
@@ -29,11 +30,12 @@ Bun is used end-to-end: it runs the backend server, executes the build tooling, 
 
 | Technology | Version | Role                                                          |
 |------------|---------|---------------------------------------------------------------|
-| Bun HTTP   | —       | Built-in HTTP/HTTPS server (no Express or Fastify dependency) |
-| mysql2     | latest  | MySQL client with prepared-statement support                  |
-| Zod        | latest  | Runtime schema validation and type inference for request bodies |
-| argon2     | latest  | Argon2id password hashing                                     |
-| otpauth    | latest  | TOTP generation and verification (RFC 6238)                   |
+| net/http (stdlib) | — | HTTP/HTTPS server with a hand-written router |
+| go-sql-driver/mysql | 1.x | MySQL client |
+| go-redis | v9 | Optional Redis cache, rate limiting and cross-pod WebSocket pub/sub |
+| gorilla/websocket | 1.5 | WebSocket server |
+| golang.org/x/crypto | latest | Argon2id password hashing |
+| TOTP | — | RFC 6238 verification implemented in-house with the standard library (`backend/internal/routes/auth.go`) |
 
 ---
 
@@ -60,10 +62,10 @@ MySQL 8.0 is required for window functions, `WITH` (CTE) syntax, and default `ut
 
 | Technology           | Details                                              |
 |----------------------|------------------------------------------------------|
-| Docker (multi-stage) | Two-stage build: `oven/bun:1-alpine` builder + minimal runtime image |
+| Docker (multi-stage) | Three-stage build: Bun frontend builder + Go builder (both native, cross-compiled to linux/arm64) + `alpine` runtime |
 | docker-compose       | Local development orchestration (app + MySQL)        |
 
-The multi-stage Dockerfile installs dependencies and builds the frontend in a throwaway stage, then copies only the production artefacts into the final image to minimize image size.
+The multi-stage Dockerfile builds the frontend and the Go binary in throwaway stages, then copies only the binary and `dist/` into the final image to minimize image size.
 
 ---
 

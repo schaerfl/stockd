@@ -48,10 +48,21 @@ node, with a `dind` sidecar declared inline.
 
 - Wrap Docker steps in `container('build')` — a bare `sh` runs in the `jnlp`
   container, which has no docker binary.
-- The image must be built for **linux/arm64**: it runs on arm64 hosts.
-  `docker buildx build --platform linux/arm64 --push`. Building for the agent's
-  native amd64 produces an image that pulls fine and then dies with
+- The image is multi-arch, **linux/arm64 and linux/amd64**: the image runs on
+  arm64 and amd64 hosts.
+  `docker buildx build --platform linux/arm64,linux/amd64 --push`, as the
+  `TARGET_PLATFORM` parameter of the Jenkinsfile does. Dropping the platform
+  the pod runs on produces an image that pulls fine and then dies with
   `exec format error`.
+- The backend is the Go server in `backend/` (single static binary, started
+  as `/app/stockd` from `/app`). The `Dockerfile` has three stages: frontend
+  (Bun), Go build, runtime (alpine). The frontend and Go stages run on
+  `$BUILDPLATFORM` and cross-compile (`GOOS/GOARCH=$TARGET*`, no cgo), so only
+  the small alpine stage is built per target under qemu. Never run those two
+  stages on the target platform.
+- The `Validate Project Structure` stage requires `backend/go.mod`,
+  `backend/cmd/stockd/main.go`, `src/frontend/index.html` and `vite.config.ts`;
+  update it when those move.
 - `--push` publishes directly; a cross-arch image cannot be loaded into the
   local daemon, so `docker images` shows nothing afterwards. Verify with
   `docker buildx imagetools inspect`.

@@ -5,3 +5,13 @@ dist
 *.md
 plan/
 .DS_Store
+# Go build output and local scratch; the image compiles from source
+backend/bin/
+backend/**/*_test.go
+tests/
+scripts/
+docs/
+design/
+brag-output/
+.orchestrator/
+.claude

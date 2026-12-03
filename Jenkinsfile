@@ -137,8 +137,12 @@ spec:
                         error "package.json not found — not a valid Stockd project!"
                     }
 
-                    if (!fileExists('src/api/server.ts')) {
-                        error "Backend entry point src/api/server.ts not found!"
+                    if (!fileExists('backend/go.mod')) {
+                        error "Go module backend/go.mod not found!"
+                    }
+
+                    if (!fileExists('backend/cmd/stockd/main.go')) {
+                        error "Backend entry point backend/cmd/stockd/main.go not found!"
                     }
 
                     if (!fileExists('src/frontend/index.html')) {

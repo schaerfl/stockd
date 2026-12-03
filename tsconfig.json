@@ -12,10 +12,9 @@
     "isolatedModules": true,
     "noEmit": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["vite-plugin-pwa/client"],
+    "types": ["vite-plugin-pwa/client", "bun"],
     "paths": {
-      "@/*": ["./src/frontend/*"],
-      "@api/*": ["./src/api/*"]
+      "@/*": ["./src/frontend/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite-env.d.ts"],

@@ -8,3 +8,10 @@ dist/
 bun.lockb
 .claude
 .pi-task
+
+# orchestrator: task files are scratch; saved know-how briefs are shared
+.orchestrator/*
+!.orchestrator/know-how/
+
+# Go backend build output
+backend/bin/

@@ -1,3 +1,5 @@
+# Development stack. The backend is a compiled Go binary with no file watcher:
+# rebuild after a code change with `docker compose -f docker-compose.dev.yml up --build`.
 services:
   app:
     build: .
@@ -16,8 +18,6 @@ services:
       # Redis is optional. Set REDIS_URL= (empty) or remove the redis service to
       # run without it; the app degrades to in-memory/MySQL fallbacks.
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-    volumes:
-      - ./src:/app/src
     depends_on:
       mysql:
         condition: service_healthy

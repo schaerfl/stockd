@@ -5,35 +5,28 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently \"bun run dev:api\" \"bun run dev:frontend\"",
-    "dev:api": "bun --watch src/api/server.ts",
+    "dev:api": "go build -C backend -o bin/stockd ./cmd/stockd && backend/bin/stockd",
     "dev:frontend": "vite",
     "build": "vite build",
-    "start": "bun run src/api/server.ts",
+    "start": "go build -C backend -o bin/stockd ./cmd/stockd && backend/bin/stockd",
     "type-check": "tsc --noEmit",
-    "migrate": "bun run src/api/db/migrate.ts",
-    "reindex:quickwit": "bun run src/api/scripts/reindex-quickwit.ts"
+    "migrate": "go build -C backend -o bin/stockd ./cmd/stockd && backend/bin/stockd migrate",
+    "reindex:quickwit": "go build -C backend -o bin/stockd ./cmd/stockd && backend/bin/stockd reindex-quickwit"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
-    "@node-rs/argon2": "^2.2.1",
     "@tanstack/react-query": "^5.103.2",
-    "mysql2": "^3.24.4",
-    "nanoid": "^6.0.1",
-    "nodemailer": "^10.0.10",
     "nucleo-ui-essential-fill-18": "1.1.7",
     "nucleo-ui-essential-outline-18": "1.1.8",
-    "otpauth": "^9.5.2",
     "qrcode": "^1.5.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router": "^8.4.0",
-    "tesseract.js": "^7.0.0",
-    "zod": "^4.6.5"
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@types/bun": "^1.4.2",
-    "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

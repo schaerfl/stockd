@@ -18,5 +18,3 @@ services:
       PORT: 443
       # Still required by the config loader even though nothing reads the DB.
       SESSION_SECRET: ${SESSION_SECRET:-demosecretdemosecretdemosecretdemosecretdemosecretdemosecret0000}
-    volumes:
-      - ./src:/app/src
