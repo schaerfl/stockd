@@ -23,8 +23,6 @@ bun run dev                                  # Go backend (:80/:443) + Vite dev 
 
 Or run everything in containers: `docker compose -f docker-compose.dev.yml up --build` (rebuild after each code change), or `docker compose -f docker-compose.demo.yml up --build` for a database-free demo. The backend reads its configuration from the environment only (no `.env` file); see [`backend/README.md`](backend/README.md) for the layout and the `migrate` / `reindex-quickwit` subcommands.
 
-## Architecture map
+## Architecture
 
-[`docs/architecture-map.html`](docs/architecture-map.html) is an interactive, clickable map of the app: every part, file and server request with a plain-language description, plus guided walkthroughs. Download it and open it in any browser; it works offline.
-
-> The map was drawn before the backend was rewritten from TypeScript/Bun to Go: it still shows the old `src/api` files. The frontend and the HTTP API parts are accurate.
+Browse the [architecture graph](ARCHITECTURE.md) for components, dependencies and source links.
