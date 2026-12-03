@@ -10,6 +10,16 @@ database). The TypeScript backend (`src/api`, now deleted) was the reference
 the Go server was built to match exactly. The parity suite in `tests/parity`
 is the executable form of this document. Where they disagree, the suite wins and this file gets fixed.
 
+> **Fixed after the Go port (2026-12, v0.1.2):** a set of Bun bugs the port
+> first reproduced on purpose were then fixed. The area files mark each one
+> "(fixed after the Go port, 2026-12)": password change ends other sessions,
+> TOTP replay protection, 2FA setup no longer disables enabled 2FA, passwords
+> are hashed unsanitised, login without User-Agent, `PATCH /households/me`
+> validation, stock/template JSON body handling, stock merge id, foreign
+> category ids, `DELETE` item 404, check/uncheck stock transitions, `/api/ws`
+> behind the DDoS guard, WebSocket re-validation, and the WS Redis
+> subscription refcount.
+
 Area contracts (written by the route subtasks):
 
 | Area | File |
@@ -73,6 +83,7 @@ by tests (§10).
 | `ADMIN_EMAIL` | n/a | Listed in `.env.example` but **not read by the backend**. No admin or lockout email is ever sent. |
 | `REDIS_URL` | unset | Optional cache and coordination (DDoS counters, session cache, WS pub/sub, WS per-IP counters). Every Redis failure falls back to the in-memory or MySQL path; behavior seen from outside is the same with or without Redis. |
 | `QUICKWIT_URL` | unset | Optional search index. Out of scope for the parity suite. |
+| `WS_REVALIDATE_MS` | `60000` | Go only (added 2026-12): how often open WebSockets are re-checked against the database; a socket whose session ended or whose user left the household is closed with `4001 Unauthorized`. Empty, `0` or invalid → default. |
 
 The parity runner's fixed values are in `tests/parity/README.md`.
 
@@ -101,8 +112,9 @@ The parity runner's fixed values are in `tests/parity/README.md`.
 For every request on either port:
 
 1. **`/api/ws`** (any method) leaves the pipeline: it goes to the WebSocket
-   upgrade handler (per-IP connection cap, demo refusal, session check). That
-   handler has **no** DDoS guard and **no** security headers (WS contract).
+   upgrade handler (per-IP connection cap, demo refusal, session check), after
+   the **DDoS guard** of step 2 (fixed after the Go port, 2026-12: Bun skipped
+   the guard here). It still gets **no** security headers (WS contract).
 2. **DDoS guard** (all other paths, static files included), keyed on the client
    IP (§4). Blocked → `429` (§6), no further processing.
 3. **`OPTIONS` on any path** → `204`, empty body, security headers (§5). No

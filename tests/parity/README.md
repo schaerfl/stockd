@@ -91,6 +91,7 @@ falls back to its default then fails. Each of these also reaches the tests as
 | `CORS_ORIGIN` | `https://stockd.parity.test` | '' (production) | `corsOrigin` (also the origin of reset links) |
 | `SMTP_FROM` | `Stockd Parity <noreply@parity.test>` | Stockd &lt;noreply@stockd.app&gt; | `smtpFrom` |
 | `ADMIN_EMAIL` | `admin@parity.test` | none | `adminEmail` (set as the plan asks; the backend ignores it) |
+| `WS_REVALIDATE_MS` | `500` | 60000 | `wsRevalidateMs` (WebSocket re-validation interval, short so the close tests finish quickly) |
 
 The rest of the environment:
 
