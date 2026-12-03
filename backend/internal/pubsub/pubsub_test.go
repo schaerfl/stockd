@@ -2,6 +2,8 @@ package pubsub
 
 import (
 	"context"
+	"errors"
+	"reflect"
 	"regexp"
 	"sync"
 	"testing"
@@ -96,6 +98,156 @@ func TestDisabledBridge(t *testing.T) {
 	b.Publish("hh1", "STOCK_UPDATED", struct{}{})
 	if len(b.counts) != 0 {
 		t.Fatalf("counts = %v", b.counts)
+	}
+}
+
+// fakeSubscriber records the subscription commands; failSubscribe makes the
+// next SUBSCRIBE fail.
+type fakeSubscriber struct {
+	mu            sync.Mutex
+	cmds          []string
+	failSubscribe bool
+}
+
+func (f *fakeSubscriber) Subscribe(_ context.Context, channels ...string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cmds = append(f.cmds, "SUBSCRIBE "+channels[0])
+	if f.failSubscribe {
+		f.failSubscribe = false
+		return errors.New("boom")
+	}
+	return nil
+}
+
+func (f *fakeSubscriber) Unsubscribe(_ context.Context, channels ...string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cmds = append(f.cmds, "UNSUBSCRIBE "+channels[0])
+	return nil
+}
+
+// take waits for the queued commands and returns them (clearing the log).
+func (f *fakeSubscriber) take(b *Bridge) []string {
+	done := make(chan struct{})
+	b.ops.do(func() { close(done) })
+	<-done
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := f.cmds
+	f.cmds = nil
+	return out
+}
+
+func newCountingBridge() (*Bridge, *fakeSubscriber) {
+	f := &fakeSubscriber{}
+	b := New(redisx.New("", false), func(string, []byte) {})
+	b.sub, b.ctx = f, context.Background()
+	return b, f
+}
+
+// Q-W2 fix: one reference per socket, so the household's last socket
+// unsubscribes however many sockets it had and in whatever order they close.
+func TestRefcountPerSocket(t *testing.T) {
+	b, f := newCountingBridge()
+	expect := func(want ...string) {
+		t.Helper()
+		if got := f.take(b); !reflect.DeepEqual(got, want) {
+			t.Fatalf("commands %q, want %q", got, want)
+		}
+	}
+
+	b.Acquire("a")
+	b.Acquire("a")
+	b.Acquire("b")
+	expect("SUBSCRIBE hh:a", "SUBSCRIBE hh:b")
+	b.Release("a")
+	expect()
+	b.Acquire("a") // back to two sockets
+	b.Release("a")
+	expect()
+	b.Release("a") // last socket of a
+	b.Release("b")
+	expect("UNSUBSCRIBE hh:a", "UNSUBSCRIBE hh:b")
+	if len(b.counts) != 0 || len(b.retry) != 0 {
+		t.Fatalf("counts %v retry %v after every socket closed", b.counts, b.retry)
+	}
+
+	// A household can come back after it was released.
+	b.Acquire("a")
+	b.Release("a")
+	expect("SUBSCRIBE hh:a", "UNSUBSCRIBE hh:a")
+
+	// A Release without an Acquire (socket opened before Start) is ignored and
+	// cannot drop another socket's reference.
+	b.Release("c")
+	b.Acquire("c")
+	b.Release("x")
+	expect("SUBSCRIBE hh:c")
+	if b.counts["c"] != 1 {
+		t.Fatalf("count of c = %d, want 1", b.counts["c"])
+	}
+	b.Release("c")
+	expect("UNSUBSCRIBE hh:c")
+}
+
+// A failed SUBSCRIBE is retried by the household's next socket, and the
+// count stays exact so the last close still unsubscribes.
+func TestRefcountSubscribeFailureRetries(t *testing.T) {
+	b, f := newCountingBridge()
+	f.failSubscribe = true
+	b.Acquire("a")
+	if got := f.take(b); !reflect.DeepEqual(got, []string{"SUBSCRIBE hh:a"}) {
+		t.Fatalf("commands %q", got)
+	}
+	b.Acquire("a") // retries
+	b.Acquire("a") // subscribed now: nothing
+	if got := f.take(b); !reflect.DeepEqual(got, []string{"SUBSCRIBE hh:a"}) {
+		t.Fatalf("commands %q", got)
+	}
+	b.Release("a")
+	b.Release("a")
+	b.Release("a")
+	if got := f.take(b); !reflect.DeepEqual(got, []string{"UNSUBSCRIBE hh:a"}) {
+		t.Fatalf("commands %q", got)
+	}
+	if len(b.counts) != 0 || len(b.retry) != 0 {
+		t.Fatalf("counts %v retry %v", b.counts, b.retry)
+	}
+}
+
+// Concurrent opens and closes of one household leave nothing subscribed.
+func TestRefcountConcurrent(t *testing.T) {
+	b, f := newCountingBridge()
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				b.Acquire("a")
+				b.Release("a")
+			}
+		}()
+	}
+	wg.Wait()
+	cmds := f.take(b)
+	if len(b.counts) != 0 {
+		t.Fatalf("counts %v", b.counts)
+	}
+	if len(cmds) == 0 || cmds[len(cmds)-1] != "UNSUBSCRIBE hh:a" {
+		t.Fatalf("last command is not UNSUBSCRIBE: %q", cmds)
+	}
+	subs := 0
+	for _, c := range cmds {
+		if c == "SUBSCRIBE hh:a" {
+			subs++
+		} else {
+			subs--
+		}
+		if subs < 0 || subs > 1 {
+			t.Fatalf("commands out of order: %q", cmds)
+		}
 	}
 }
 

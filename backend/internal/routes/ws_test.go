@@ -14,13 +14,15 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/schaerfl/stockd/backend/internal/config"
 	"github.com/schaerfl/stockd/backend/internal/httpx"
 	"github.com/schaerfl/stockd/backend/internal/redisx"
 )
 
 // These tests drive the real upgrade → serveWS path over httptest, without
-// MySQL and Redis: the session lookup is bypassed (the household id and IP
-// come from query parameters) and the counter uses the in-memory fallback.
+// MySQL and Redis: the session lookup is bypassed (the household id, session
+// id and IP come from query parameters) and the counter uses the in-memory
+// fallback.
 
 var testIDs atomic.Int64
 
@@ -37,7 +39,7 @@ func newWSTestServer(t *testing.T) (*httpx.Deps, *httptest.Server) {
 		if err != nil {
 			return
 		}
-		serveWS(context.Background(), d, c, r.URL.Query().Get("hh"), r.URL.Query().Get("ip"))
+		serveWS(context.Background(), d, c, r.URL.Query().Get("hh"), r.URL.Query().Get("sid"), r.URL.Query().Get("ip"))
 	}))
 	t.Cleanup(srv.Close)
 	return d, srv
@@ -45,7 +47,13 @@ func newWSTestServer(t *testing.T) (*httpx.Deps, *httptest.Server) {
 
 func dialWS(t *testing.T, srv *httptest.Server, hh, ip string) *websocket.Conn {
 	t.Helper()
-	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/ws?hh=" + hh + "&ip=" + ip
+	return dialWSAs(t, srv, hh, "", ip)
+}
+
+// dialWSAs dials with a session id (for re-validation).
+func dialWSAs(t *testing.T, srv *httptest.Server, hh, sid, ip string) *websocket.Conn {
+	t.Helper()
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/ws?hh=" + hh + "&sid=" + sid + "&ip=" + ip
 	c, res, err := websocket.DefaultDialer.Dial(url, nil)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
@@ -322,4 +330,168 @@ func TestWSNoTouchOrCloseAfterTeardown(t *testing.T) {
 
 	open := &wsConn{wake: make(chan struct{}, 1), done: make(chan struct{})}
 	open.writeFailed(websocket.ErrCloseSent) // the reader owns teardown after its close frame
+}
+
+// expectClose reads until the server's close frame and checks code and text.
+func expectClose(t *testing.T, c *websocket.Conn, code int, text string) {
+	t.Helper()
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	for {
+		_, data, err := c.ReadMessage()
+		if err == nil {
+			t.Logf("message before close: %s", data)
+			continue
+		}
+		var ce *websocket.CloseError
+		if !errors.As(err, &ce) || ce.Code != code || ce.Text != text {
+			t.Fatalf("read error %v, want close %d %q", err, code, text)
+		}
+		return
+	}
+}
+
+// Q-W1 fix: the loop re-checks every open socket each interval and closes,
+// with 4001 "Unauthorized", the ones whose session is gone or whose user left
+// the socket's household. Valid sockets stay open across rounds, and the hub
+// lock is not held during the lookup.
+func TestWSRevalidateClosesRevokedSockets(t *testing.T) {
+	d, srv := newWSTestServer(t)
+	hh, other, ip := uniqueID("hh"), uniqueID("hh"), uniqueID("ip")
+	sidOK, sidGone, sidMoved := uniqueID("sid"), uniqueID("sid"), uniqueID("sid")
+	ok1 := dialWSAs(t, srv, hh, sidOK, ip)
+	ok2 := dialWSAs(t, srv, hh, sidOK, ip) // two sockets of one session: one lookup entry
+	gone := dialWSAs(t, srv, hh, sidGone, ip)
+	moved := dialWSAs(t, srv, hh, sidMoved, ip)
+	waitUntil(t, "sockets registered", 3*time.Second, func() bool { return hubCount(hh) == 4 })
+
+	var mu sync.Mutex
+	revoked := map[string]bool{}
+	var rounds atomic.Int64
+	var lookups [][]string
+	check := func(_ context.Context, ids []string) (wsGrants, error) {
+		if !hub.mu.TryLock() {
+			t.Error("hub lock held during the lookup")
+		} else {
+			hub.mu.Unlock()
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		rounds.Add(1)
+		lookups = append(lookups, ids)
+		g := wsGrants{sidOK: {hh: true}, sidMoved: {hh: true}, sidGone: {hh: true}}
+		if revoked[sidGone] {
+			delete(g, sidGone)
+		}
+		if revoked[sidMoved] {
+			g[sidMoved] = map[string]bool{other: true}
+		}
+		return g, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go hub.revalidateLoop(ctx, 20*time.Millisecond, check)
+
+	// Several rounds with everything valid: nothing is closed.
+	waitUntil(t, "three rounds", 3*time.Second, func() bool { return rounds.Load() >= 3 })
+	if n := hubCount(hh); n != 4 {
+		t.Fatalf("%d sockets after valid rounds, want 4", n)
+	}
+	mu.Lock()
+	for _, ids := range lookups {
+		n := 0
+		for _, id := range ids {
+			if id == sidOK {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Fatalf("session %s looked up %d times in one round: %v", sidOK, n, ids)
+		}
+	}
+	revoked[sidGone], revoked[sidMoved] = true, true
+	mu.Unlock()
+
+	expectClose(t, gone, wsCloseUnauthorized, "Unauthorized")
+	expectClose(t, moved, wsCloseUnauthorized, "Unauthorized")
+	waitUntil(t, "revoked sockets removed", 3*time.Second, func() bool {
+		n, _ := ipCount(ip)
+		return hubCount(hh) == 2 && n == 2
+	})
+
+	Broadcast(d, hh, "STORES_UPDATED", struct{}{})
+	for _, c := range []*websocket.Conn{ok1, ok2} {
+		if got := readText(t, c); got != `{"type":"STORES_UPDATED","payload":{}}` {
+			t.Fatalf("got %s", got)
+		}
+	}
+
+	// The loop stops with its context.
+	cancel()
+	time.Sleep(50 * time.Millisecond)
+	before := rounds.Load()
+	time.Sleep(100 * time.Millisecond)
+	if after := rounds.Load(); after != before {
+		t.Fatalf("loop still running after cancel: %d → %d rounds", before, after)
+	}
+}
+
+// A failed lookup closes nothing; no sockets means no lookup at all.
+func TestWSRevalidateLookupError(t *testing.T) {
+	d, srv := newWSTestServer(t)
+	hh, ip := uniqueID("hh"), uniqueID("ip")
+
+	calls := 0
+	failing := func(context.Context, []string) (wsGrants, error) {
+		calls++
+		return nil, errors.New("db down")
+	}
+	empty := &wsHub{conns: map[string]map[*wsConn]struct{}{}}
+	empty.revalidate(context.Background(), failing)
+	if calls != 0 {
+		t.Fatalf("lookup without sockets")
+	}
+
+	c := dialWSAs(t, srv, hh, uniqueID("sid"), ip)
+	waitUntil(t, "socket registered", 3*time.Second, func() bool { return hubCount(hh) == 1 })
+	hub.revalidate(context.Background(), failing)
+	if calls != 1 {
+		t.Fatalf("%d lookups, want 1", calls)
+	}
+	Broadcast(d, hh, "STOCK_UPDATED", struct{}{})
+	if got := readText(t, c); got != `{"type":"STOCK_UPDATED","payload":{}}` {
+		t.Fatalf("got %s", got)
+	}
+	if hubCount(hh) != 1 {
+		t.Fatal("socket closed after a failed lookup")
+	}
+}
+
+func TestWSRevalidateInterval(t *testing.T) {
+	cases := map[string]time.Duration{
+		"500":      500 * time.Millisecond,
+		"1e3":      time.Second,
+		"0.5":      500 * time.Microsecond,
+		"":         config.DefaultWSRevalidate,
+		"0":        config.DefaultWSRevalidate,
+		"-5":       config.DefaultWSRevalidate,
+		"abc":      config.DefaultWSRevalidate,
+		"Infinity": config.DefaultWSRevalidate,
+		"1e300":    config.DefaultWSRevalidate,
+		"1e-9":     config.DefaultWSRevalidate,
+	}
+	for v, want := range cases {
+		cfg := config.FromLookup(func(name string) (string, bool) {
+			if name == "WS_REVALIDATE_MS" {
+				return v, true
+			}
+			return "", false
+		}, ".")
+		if cfg.WSRevalidate != want {
+			t.Errorf("WS_REVALIDATE_MS=%q → %v, want %v", v, cfg.WSRevalidate, want)
+		}
+	}
+	unset := config.FromLookup(func(string) (string, bool) { return "", false }, ".")
+	if unset.WSRevalidate != 60*time.Second {
+		t.Errorf("unset → %v, want 60s", unset.WSRevalidate)
+	}
 }

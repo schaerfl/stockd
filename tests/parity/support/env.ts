@@ -47,6 +47,8 @@ export const parity = {
   loginIpMaxPer15Min: num('PARITY_LOGIN_IP_MAX_PER_15MIN', 19),
   maxBodyBytes: num('PARITY_MAX_BODY_BYTES', 60000),
   requestTimeoutMs: num('PARITY_REQUEST_TIMEOUT_MS', 3000),
+  /** WS_REVALIDATE_MS: how often open WebSockets are re-validated (Go addition). */
+  wsRevalidateMs: num('PARITY_WS_REVALIDATE_MS', 500),
   db: {
     hostname: process.env.PARITY_DB_HOST ?? '127.0.0.1',
     port: num('PARITY_DB_PORT', 33306),

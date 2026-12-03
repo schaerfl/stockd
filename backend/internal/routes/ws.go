@@ -9,15 +9,23 @@
 // timeout), the 101 is written raw (only Upgrade, Connection and
 // Sec-WebSocket-Accept) and a failed handshake goes through our own Error
 // callback (500 "WebSocket upgrade failed").
+//
+// Fixed after the Go port (2026-12), deliberately unlike Bun: the upgrade
+// request goes through the DDoS guard (in the server's router), every open
+// socket is re-validated every WS_REVALIDATE_MS against its session and
+// household membership (closed with 4001 "Unauthorized" when either is gone,
+// Q-W1), and the Redis subscription is reference-counted per socket (Q-W2).
 package routes
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -49,6 +57,20 @@ const (
 	// backpressureLimit 16 MiB with closeOnBackpressureLimit false: a send
 	// while more than this is still queued is dropped, the socket stays open.
 	wsBackpressureLimit = 16 << 20
+)
+
+// Revalidation close: the code and reason of a socket whose session or
+// household membership is gone (the server has no other close for an
+// unauthenticated socket; the upgrade itself answers 401 "Unauthorized").
+const (
+	wsCloseUnauthorized = 4001
+	wsCloseReason       = "Unauthorized"
+	// wsCloseWriteWait bounds the write of that close frame.
+	wsCloseWriteWait = time.Second
+	// wsRevalidateBatch caps the session ids per revalidation query.
+	wsRevalidateBatch = 500
+	// wsRevalidateTimeout bounds one revalidation round's queries.
+	wsRevalidateTimeout = 10 * time.Second
 )
 
 // wsLinger bounds how long a server-initiated close (1009) keeps reading the
@@ -89,11 +111,11 @@ func (h *wsHub) bridgeFor(d *httpx.Deps) *pubsub.Bridge {
 }
 
 // HandleWS answers every request whose path is /api/ws, any method, on both
-// listeners. It runs BEFORE the router: no DDoS guard, no security headers,
-// no timeout wrapper, and it owns w (it hijacks the connection). Order as in
-// server.ts handleRequest: client IP → per-IP cap (429) → demo (503) →
-// session with a household (401) → upgrade (500 on failure) → counter. On
-// success it serves the socket until it closes.
+// listeners. The server runs the DDoS guard first, then this instead of the
+// router: no security headers, no timeout wrapper, and it owns w (it hijacks
+// the connection). Order as in server.ts handleRequest: client IP → per-IP
+// cap (429) → demo (503) → session with a household (401) → upgrade (500 on
+// failure) → counter. On success it serves the socket until it closes.
 func HandleWS(d *httpx.Deps, w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	ip := middleware.ClientIP(r)
@@ -130,13 +152,19 @@ func HandleWS(d *httpx.Deps, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // answered by wsUpgrader.Error, or the hijacked connection is gone
 	}
-	serveWS(ctx, d, c, *user.HouseholdID, ip)
+	serveWS(ctx, d, c, *user.HouseholdID, auth.SessionID(r), ip)
 }
 
 // InitWS is initRedisPubSub: called once at startup (after migrations and
 // the cleanup job, before Quickwit). No-op without Redis; an error is logged
-// by the caller and leaves broadcasts local-only.
+// by the caller and leaves broadcasts local-only. Outside demo mode it also
+// starts the socket re-validation loop, which stops with ctx.
 func InitWS(ctx context.Context, d *httpx.Deps) error {
+	if !d.Cfg.DemoMode {
+		go hub.revalidateLoop(ctx, d.Cfg.WSRevalidate, func(ctx context.Context, sessionIDs []string) (wsGrants, error) {
+			return validSessionHouseholds(ctx, d, sessionIDs)
+		})
+	}
 	enabled, err := hub.bridgeFor(d).Start(ctx)
 	if err != nil {
 		return err
@@ -225,23 +253,21 @@ func (h *wsHub) addConnection(d *httpx.Deps, c *wsConn) {
 	h.bridgeFor(d).Acquire(c.householdID)
 }
 
-// removeConnection unregisters the socket; the household's last socket
-// releases the subscription (once, Q-W2).
+// removeConnection unregisters the socket and releases its subscription
+// reference: one Release per socket, matching addConnection's Acquire, so the
+// household's last socket unsubscribes (fixed after the Go port, Q-W2). Every
+// close path (client close, error, idle, 1009, revalidation) ends in serveWS,
+// which calls this exactly once per socket.
 func (h *wsHub) removeConnection(d *httpx.Deps, c *wsConn) {
 	h.mu.Lock()
-	set, ok := h.conns[c.householdID]
-	empty := false
-	if ok {
+	if set, ok := h.conns[c.householdID]; ok {
 		delete(set, c)
 		if len(set) == 0 {
 			delete(h.conns, c.householdID)
-			empty = true
 		}
 	}
 	h.mu.Unlock()
-	if empty {
-		h.bridgeFor(d).Release(c.householdID)
-	}
+	h.bridgeFor(d).Release(c.householdID)
 }
 
 // fanoutLocal queues msg on every local socket of the household.
@@ -253,6 +279,119 @@ func (h *wsHub) fanoutLocal(householdID string, msg []byte) {
 	}
 }
 
+// ---- re-validation ------------------------------------------------------------
+
+// wsGrants holds what still holds: session id → household ids its user is a
+// member of (for sessions that are still valid).
+type wsGrants map[string]map[string]bool
+
+// wsValidator looks up the grants of the given (distinct) session ids.
+type wsValidator func(ctx context.Context, sessionIDs []string) (wsGrants, error)
+
+// revalidateLoop re-checks every open socket each interval until ctx ends.
+func (h *wsHub) revalidateLoop(ctx context.Context, interval time.Duration, check wsValidator) {
+	if interval <= 0 {
+		interval = config.DefaultWSRevalidate
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			h.revalidate(ctx, check)
+		}
+	}
+}
+
+// revalidate closes (4001) every socket whose session is no longer valid or
+// whose user is no longer a member of the socket's household. One lookup for
+// all sockets of the process, made without holding the hub lock. A failed
+// lookup closes nothing (the next round tries again).
+func (h *wsHub) revalidate(ctx context.Context, check wsValidator) {
+	h.mu.Lock()
+	var conns []*wsConn
+	seen := map[string]bool{}
+	var ids []string
+	for _, set := range h.conns {
+		for c := range set {
+			conns = append(conns, c)
+			if !seen[c.sessionID] {
+				seen[c.sessionID] = true
+				ids = append(ids, c.sessionID)
+			}
+		}
+	}
+	h.mu.Unlock()
+	if len(conns) == 0 {
+		return
+	}
+
+	grants, err := check(ctx, ids)
+	if err != nil {
+		log.Printf("[ws] revalidation lookup failed: %v", err)
+		return
+	}
+	for _, c := range conns {
+		if !grants[c.sessionID][c.householdID] {
+			go c.revoke()
+		}
+	}
+}
+
+// wsGrantQuery is the session check of auth.GetSessionUser's MySQL lookup
+// (not expired, not inactive, not pending 2FA, user not locked) joined with
+// every household membership of the session's user. Always the database,
+// never the Redis session cache: a session deleted on another pod must be
+// noticed.
+const wsGrantQuery = `SELECT s.id, hm.household_id
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     JOIN household_members hm ON hm.user_id = u.id
+     WHERE s.id IN (%s)
+       AND s.expires_at > NOW()
+       AND s.last_seen_at > DATE_SUB(NOW(), INTERVAL ? DAY)
+       AND s.is_pending_2fa = 0
+       AND u.is_locked = 0`
+
+// validSessionHouseholds is the production wsValidator: one query per
+// wsRevalidateBatch session ids.
+func validSessionHouseholds(ctx context.Context, d *httpx.Deps, sessionIDs []string) (wsGrants, error) {
+	ctx, cancel := context.WithTimeout(ctx, wsRevalidateTimeout)
+	defer cancel()
+	grants := wsGrants{}
+	for start := 0; start < len(sessionIDs); start += wsRevalidateBatch {
+		batch := sessionIDs[start:min(start+wsRevalidateBatch, len(sessionIDs))]
+		args := make([]any, 0, len(batch)+1)
+		for _, id := range batch {
+			args = append(args, id)
+		}
+		args = append(args, d.Cfg.SessionInactivityDays)
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
+		rows, err := d.DB.QueryContext(ctx, fmt.Sprintf(wsGrantQuery, placeholders), args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var sid, hh string
+			if err := rows.Scan(&sid, &hh); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if grants[sid] == nil {
+				grants[sid] = map[string]bool{}
+			}
+			grants[sid][hh] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return grants, nil
+}
+
 // ---- one socket --------------------------------------------------------------
 
 // wsConn is one open socket. The reader runs on the HandleWS goroutine; a
@@ -261,6 +400,7 @@ func (h *wsHub) fanoutLocal(householdID string, msg []byte) {
 type wsConn struct {
 	c           *websocket.Conn
 	householdID string
+	sessionID   string // the session cookie it upgraded with (re-validation)
 
 	mu      sync.Mutex
 	queue   [][]byte
@@ -272,8 +412,8 @@ type wsConn struct {
 	lastActive atomic.Int64  // unix nanos of the last received frame or sent message
 }
 
-func serveWS(ctx context.Context, d *httpx.Deps, c *websocket.Conn, householdID, ip string) {
-	conn := &wsConn{c: c, householdID: householdID, wake: make(chan struct{}, 1), done: make(chan struct{})}
+func serveWS(ctx context.Context, d *httpx.Deps, c *websocket.Conn, householdID, sessionID, ip string) {
+	conn := &wsConn{c: c, householdID: householdID, sessionID: sessionID, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	conn.touch()
 	hub.addConnection(d, conn)
 	trackWsConnect(ctx, d, ip)
@@ -400,13 +540,38 @@ func (w *wsConn) pop() []byte {
 func (w *wsConn) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.closeLocked()
+}
+
+// closeLocked is close with mu held; it reports whether this call closed.
+func (w *wsConn) closeLocked() bool {
 	if w.closed {
-		return
+		return false
 	}
 	w.closed = true
 	w.queue = nil
 	w.pending = 0
 	close(w.done)
+	return true
+}
+
+// revoke ends a socket that failed re-validation: no further sends, close
+// frame 4001 "Unauthorized", then the reader waits at most wsLinger for the
+// client's close reply before serveWS tears the connection down (and
+// releases the household subscription).
+func (w *wsConn) revoke() {
+	w.mu.Lock()
+	if !w.closeLocked() {
+		w.mu.Unlock()
+		return
+	}
+	// After closeLocked, touch can no longer extend this deadline.
+	_ = w.c.SetReadDeadline(time.Now().Add(wsLinger))
+	w.mu.Unlock()
+	msg := websocket.FormatCloseMessage(wsCloseUnauthorized, wsCloseReason)
+	if err := w.c.WriteControl(websocket.CloseMessage, msg, time.Now().Add(wsCloseWriteWait)); err != nil && !errors.Is(err, websocket.ErrCloseSent) {
+		_ = w.c.NetConn().Close() // could not say goodbye; end the reader now
+	}
 }
 
 // writeLoop sends queued messages in order and the idle ping; it exits when

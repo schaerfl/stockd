@@ -9,10 +9,11 @@
 // {"type":T,"payload":P} unless it carries this process's own podId.
 //
 // Subscriptions follow the Bun mechanism: SUBSCRIBE hh:<id> when the first
-// local socket of a household connects, UNSUBSCRIBE when the household's
-// local set becomes empty, with Bun's reference count (Q-W2: incremented per
-// socket, decremented once, so a household that ever had two sockets stays
-// subscribed).
+// local socket of a household connects, UNSUBSCRIBE when its last local
+// socket closes. The reference count is per socket: Acquire for every socket
+// that opens, Release for every socket that closes, whatever the close path
+// (fixed after the Go port, 2026-12: Bun released once per household, so a
+// household that ever had two sockets stayed subscribed, Q-W2).
 package pubsub
 
 import (
@@ -30,8 +31,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/redis/go-redis/v9"
 
 	"github.com/schaerfl/stockd/backend/internal/config"
 	"github.com/schaerfl/stockd/backend/internal/httpx"
@@ -59,17 +58,25 @@ type Bridge struct {
 	pub serial // PUBLISH commands, in broadcast order
 	ops serial // SUBSCRIBE / UNSUBSCRIBE, in connect / close order
 
-	// mu guards ps, ctx and counts.
+	// mu guards sub, ctx, counts and retry.
 	mu     sync.Mutex
-	ps     *redis.PubSub   // the dedicated subscriber connection; nil until Start succeeded (TS: subscriber)
+	sub    subscriber      // the dedicated subscriber connection; nil until Start succeeded (TS: subscriber)
 	ctx    context.Context // Start's context, used for the subscription commands
-	counts map[string]int  // subscriptionCount: household id → reference count
+	counts map[string]int  // subscriptionCount: household id → open local sockets
+	retry  map[string]bool // households whose SUBSCRIBE failed: the next Acquire sends it again
+}
+
+// subscriber is the part of *redis.PubSub the reference count drives (an
+// interface so tests can record the commands).
+type subscriber interface {
+	Subscribe(ctx context.Context, channels ...string) error
+	Unsubscribe(ctx context.Context, channels ...string) error
 }
 
 // New returns a bridge with a fresh UUID v4 pod id (one per process in
 // practice: the routes package creates a single bridge).
 func New(rc *redisx.Client, deliver DeliverFunc) *Bridge {
-	return &Bridge{podID: newUUIDv4(), rc: rc, deliver: deliver, counts: map[string]int{}}
+	return &Bridge{podID: newUUIDv4(), rc: rc, deliver: deliver, counts: map[string]int{}, retry: map[string]bool{}}
 }
 
 // PodID is the id stamped on every envelope this bridge publishes.
@@ -93,7 +100,7 @@ func (b *Bridge) Start(ctx context.Context) (bool, error) {
 	}
 
 	b.mu.Lock()
-	b.ps = ps
+	b.sub = ps
 	b.ctx = ctx
 	b.mu.Unlock()
 
@@ -101,7 +108,7 @@ func (b *Bridge) Start(ctx context.Context) (bool, error) {
 	go func() {
 		<-ctx.Done()
 		b.mu.Lock()
-		b.ps = nil
+		b.sub = nil
 		b.mu.Unlock()
 		_ = ps.Close() // shutting down; closing also ends the Channel goroutines
 	}()
@@ -113,51 +120,57 @@ func (b *Bridge) Start(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// Acquire is ensureSubscribed, called for every socket that opens.
+// Acquire is ensureSubscribed, called for every socket that opens: the
+// household's first socket subscribes to hh:<id>. Every Acquire must be
+// paired with exactly one Release.
 func (b *Bridge) Acquire(householdID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.ps == nil {
+	if b.sub == nil {
 		return
 	}
 	b.counts[householdID]++
-	if b.counts[householdID] != 1 {
+	if b.counts[householdID] != 1 && !b.retry[householdID] {
 		return
 	}
-	ps, ctx := b.ps, b.ctx
+	delete(b.retry, householdID)
+	sub, ctx := b.sub, b.ctx
 	b.ops.do(func() {
-		if err := ps.Subscribe(ctx, Channel(householdID)); err != nil {
-			// The next socket of the household retries (count back to 0).
+		if err := sub.Subscribe(ctx, Channel(householdID)); err != nil {
+			// The next socket of the household retries.
 			b.mu.Lock()
-			delete(b.counts, householdID)
+			if b.counts[householdID] > 0 {
+				b.retry[householdID] = true
+			}
 			b.mu.Unlock()
 			log.Printf("[ws] Failed to subscribe to %s: %v", Channel(householdID), err)
 		}
 	})
 }
 
-// Release is maybeUnsubscribe, called when a household's last local socket
-// closed.
+// Release is maybeUnsubscribe, called for every socket that closes: the
+// household's last socket unsubscribes from hh:<id>. A Release without a
+// matching Acquire (a socket opened before Start) changes nothing.
 func (b *Bridge) Release(householdID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.ps == nil {
+	if b.sub == nil {
 		return
 	}
 	count, ok := b.counts[householdID]
 	if !ok {
-		count = 1
+		return
 	}
-	count--
-	if count > 0 {
-		b.counts[householdID] = count
+	if count > 1 {
+		b.counts[householdID] = count - 1
 		return
 	}
 	delete(b.counts, householdID)
-	ps, ctx := b.ps, b.ctx
+	delete(b.retry, householdID)
+	sub, ctx := b.sub, b.ctx
 	b.ops.do(func() {
 		// Errors are ignored, as in Bun: the channel is cleaned up on reconnect.
-		_ = ps.Unsubscribe(ctx, Channel(householdID))
+		_ = sub.Unsubscribe(ctx, Channel(householdID))
 	})
 }
 
