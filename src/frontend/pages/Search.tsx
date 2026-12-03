@@ -201,7 +201,8 @@ export default function SearchPage() {
   const deleteItemMutation = useMutation({
     mutationFn: ({ listId, itemId }: { listId: string; itemId: string }) =>
       api.deleteItem(listId, itemId),
-    onSuccess: () => {
+    // Refetch on a 404 too: the item was already deleted elsewhere.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['items'] });
       qc.invalidateQueries({ queryKey: ['lists'] });
       qc.invalidateQueries({ queryKey: ['searchItems'] });

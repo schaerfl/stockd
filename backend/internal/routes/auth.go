@@ -1042,7 +1042,24 @@ func authEndOtherSessions(ctx context.Context, d *httpx.Deps, userID, keepSessio
 	}
 	// Also entries whose row was already gone (or appeared after the SELECT).
 	auth.InvalidateUserSessionCacheExcept(ctx, d, userID, keepSessionID)
+	authScheduleSessionResweep(d, userID, keepSessionID)
 	return nil
+}
+
+// authSessionResweepDelay is how long after ending sessions the Redis session
+// cache is swept a second time (see authScheduleSessionResweep).
+const authSessionResweepDelay = 2 * time.Second
+
+// authScheduleSessionResweep sweeps the user's Redis session-cache entries
+// (except keepSessionID) once more after authSessionResweepDelay. A request on
+// another pod that read a session row just before it was deleted can write its
+// sess: entry back after the first invalidation; the second sweep removes it.
+func authScheduleSessionResweep(d *httpx.Deps, userID, keepSessionID string) {
+	time.AfterFunc(authSessionResweepDelay, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		auth.InvalidateUserSessionCacheExcept(ctx, d, userID, keepSessionID)
+	})
 }
 
 // authMaxAvatarBytes is the 5 MB avatar limit.
@@ -1246,6 +1263,7 @@ func HandleResetPassword(d *httpx.Deps, r *http.Request) (*httpx.Response, error
 		return nil, fmt.Errorf("reset delete sessions: %w", err)
 	}
 	auth.InvalidateUserSessionCache(ctx, d, userID)
+	authScheduleSessionResweep(d, userID, "")
 	return httpx.JSON(http.StatusOK, authOK{true}), nil
 }
 
