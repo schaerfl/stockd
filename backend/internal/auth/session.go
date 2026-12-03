@@ -92,7 +92,17 @@ func InvalidateSessionCache(ctx context.Context, d *httpx.Deps, sessionID string
 // sess:*, GET each, DEL sess:<id> seen:<id> where the entry's id equals
 // userID. Unparseable entries are left to their TTL.
 func InvalidateUserSessionCache(ctx context.Context, d *httpx.Deps, userID string) {
+	InvalidateUserSessionCacheExcept(ctx, d, userID, "")
+}
+
+// InvalidateUserSessionCacheExcept is InvalidateUserSessionCache that leaves
+// the entry of session keepSessionID ("" keeps none) in place
+// (change-password keeps the caller's session).
+func InvalidateUserSessionCacheExcept(ctx context.Context, d *httpx.Deps, userID, keepSessionID string) {
 	for _, key := range d.Redis.ScanKeys(ctx, "sess:*") {
+		if keepSessionID != "" && key == SessionKey(keepSessionID) {
+			continue
+		}
 		raw, ok := d.Redis.GetForInvalidation(ctx, key) // ignores the Redis back-off
 		if !ok || raw == "" {
 			continue

@@ -25,14 +25,17 @@ import {
   newUser,
   one,
   parity,
+  rawHttp,
   parityDescribe,
   parityTest,
   registerUser,
   securityHeaders,
   totp,
   uniqueEmail,
+  uniqueIp,
   uniqueUsername,
   uuidV4,
+  UUID_V4_RE,
   waitForMail,
   waitForMails,
   wrongTotp,
@@ -140,12 +143,18 @@ async function expectLocked(client: ParityClient, email: string, password: strin
   expectSetCookies(res, []);
 }
 
-/** POST /2fa/setup + /2fa/verify; returns the base32 secret. */
+/**
+ * POST /2fa/setup + /2fa/verify; returns the base32 secret. Verifies with the
+ * PREVIOUS step's code (accepted by the ±1 window), so the current code is
+ * still unused afterwards (replay protection claims each step once): callers
+ * can use `totp(secret)` once and `totp(secret, { stepOffset: 1 })` once more.
+ */
 async function enable2fa(client: ParityClient): Promise<string> {
   const setup = await client.post('/api/auth/2fa/setup');
   expect(setup.status).toBe(200);
   const secret = setup.json.secret as string;
-  const verify = await client.post('/api/auth/2fa/verify', { code: await totp(secret) });
+  await awayFromStepBoundary(1);
+  const verify = await client.post('/api/auth/2fa/verify', { code: await totp(secret, { stepOffset: -1 }) });
   expect(verify.status).toBe(200);
   return secret;
 }
@@ -159,12 +168,24 @@ async function pendingLogin(client: ParityClient, email: string, password = PASS
 
 /**
  * Clock alignment for tests that use neighbouring TOTP steps: if the current
- * 30 s step ends in under 5 s, wait for the next one so client and server
- * agree on "the current step". Not a wait for a server effect.
+ * 30 s step ends in under `marginSeconds` (default 5), wait for the next one
+ * so client and server agree on "the current step". Not a wait for a server
+ * effect.
  */
-async function awayFromStepBoundary() {
+async function awayFromStepBoundary(marginSeconds = 5) {
   const inStep = (Date.now() / 1000) % 30;
-  if (inStep > 25) await Bun.sleep((30 - inStep) * 1000 + 250);
+  if (inStep > 30 - marginSeconds) await Bun.sleep((30 - inStep) * 1000 + 250);
+}
+
+/** users.totp_last_step as a number (null when unset). */
+async function totpLastStep(userId: string): Promise<number | null> {
+  const v = (await userRow(userId))!.totp_last_step;
+  return v === null ? null : Number(v);
+}
+
+/** The TOTP step (HOTP counter) of `at` (ms since epoch). */
+function totpStep(at: number): number {
+  return Math.floor(at / 1000 / 30);
 }
 
 function decryptTotp(cipher: string): string {
@@ -314,16 +335,72 @@ parityDescribe('POST /api/auth/register', () => {
     expect(res.json.username).toBe('ab');
   });
 
-  parityTest('quirk: the password is sanitised (trimmed, tags stripped) before hashing on register only', async () => {
-    const email = uniqueEmail();
-    const typed = '  secret<b>-pass</b>-1  ';
-    const reg = await new ParityClient().post('/api/auth/register', { username: uniqueUsername(), email, password: typed });
-    expect(reg.status).toBe(201);
-    const asTyped = await new ParityClient().post('/api/auth/login', { email, password: typed });
-    expect(asTyped.status).toBe(401);
-    expect(asTyped.json).toEqual(INVALID_CREDENTIALS);
-    const sanitised = await new ParityClient().post('/api/auth/login', { email, password: 'secret-pass-1' });
-    expect(sanitised.status).toBe(200);
+  parityTest('the password is hashed exactly as typed, never sanitised; the row is flagged password_hash_raw = 1 (fixed after the Go port)', async () => {
+    for (const typed of ['  secret<b>-pass</b>-1  ', '<b>x</b>Abc123!!']) {
+      const email = uniqueEmail();
+      const reg = await new ParityClient().post('/api/auth/register', { username: uniqueUsername(), email, password: typed });
+      expect(reg.status).toBe(201);
+      expect((await userRow(reg.json.id))!.password_hash_raw).toBe(1);
+      const asTyped = await new ParityClient().post('/api/auth/login', { email, password: typed });
+      expect(asTyped.status).toBe(200);
+      const sanitised = await new ParityClient().post('/api/auth/login', { email, password: typed.replace(/<[^>]*>/g, '').trim() });
+      expect(sanitised.status).toBe(401);
+      expect(sanitised.json).toEqual(INVALID_CREDENTIALS);
+    }
+  });
+
+  parityTest('a raw-hash account does not accept variants that sanitise to its password', async () => {
+    const u = await registerUser();
+    // Three variants: a fourth failure would trip the per-user lockout (LOGIN_MAX_PER_15MIN).
+    for (const variant of [`${PASSWORD} `, ` <i>${PASSWORD}`, `${PASSWORD}<b></b>`]) {
+      const res = await new ParityClient().post('/api/auth/login', { email: u.email, password: variant });
+      expect(res.status).toBe(401);
+      expect(res.json).toEqual(INVALID_CREDENTIALS);
+    }
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: PASSWORD })).status).toBe(200);
+  });
+
+  // DB write: gives the test's own user the row an account registered by the
+  // Bun backend has (hash of the SANITISED password, password_hash_raw = 0).
+  // The API cannot produce it.
+  parityTest('legacy account (hash of the sanitised password, flag 0): the typed password logs in, the stored hash is unchanged', async () => {
+    const u = await registerUser();
+    const typed = '  <i>legacy</i>-Pass-1  ';
+    const legacyHash = await Bun.password.hash('legacy-Pass-1', { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 });
+    await db()`UPDATE users SET password_hash = ${legacyHash}, password_hash_raw = 0 WHERE id = ${u.id}`;
+    const c = new ParityClient();
+    const res = await c.post('/api/auth/login', { email: u.email, password: typed });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual(dto(u));
+    expectSetCookies(res, [matching(SESSION_COOKIE_RE)]);
+    expect((await c.get('/api/auth/me')).status).toBe(200);
+    expect((await loginLog(u.id)).at(-1)).toMatchObject({ succeeded: 1, failure_reason: null });
+    // The sanitised form still logs in as well (it is what the hash holds).
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: 'legacy-Pass-1' })).status).toBe(200);
+    // Never rehashed.
+    expect(await userRow(u.id)).toMatchObject({ password_hash: legacyHash, password_hash_raw: 0 });
+  });
+
+  // DB write: as above.
+  parityTest('legacy account: the typed password passes current-password checks; change-password sets the flag', async () => {
+    const u = await newUser();
+    const typed = '<b>legacy</b>-Pass-2';
+    await db()`UPDATE users SET password_hash = ${await Bun.password.hash('legacy-Pass-2', { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 })}, password_hash_raw = 0 WHERE id = ${u.id}`;
+    const res = await u.client.post('/api/auth/password', { current_password: typed, new_password: ' changed-pass-1 ' });
+    expect(res.status).toBe(200);
+    expect((await userRow(u.id))!.password_hash_raw).toBe(1);
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: ' changed-pass-1 ' })).status).toBe(200);
+    // Flag 1: no sanitised fallback any more.
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: 'changed-pass-1' })).status).toBe(401);
+  });
+
+  // DB write: as above.
+  parityTest('legacy account: reset-password sets the flag', async () => {
+    const u = await newUser();
+    await db()`UPDATE users SET password_hash_raw = 0 WHERE id = ${u.id}`;
+    const token = await requestReset(u.email);
+    expect((await new ParityClient().post('/api/auth/reset-password', { token, new_password: 'brand-new-pass' })).status).toBe(200);
+    expect((await userRow(u.id))!.password_hash_raw).toBe(1);
   });
 }, { modes: DB_MODES });
 
@@ -362,6 +439,23 @@ parityDescribe('POST /api/auth/login', () => {
     expect(res.status).toBe(200);
     expect((await sessionRow(u.client.sessionId))!.user_agent).toBe('U'.repeat(512));
     expect((await loginLog(u.id))[0].user_agent).toBe('U'.repeat(512));
+  });
+
+  parityTest('login without a User-Agent header: 200, working session, user_agent NULL (fixed after the Go port)', async () => {
+    const u = await registerUser();
+    const ip = uniqueIp();
+    const body = JSON.stringify({ email: u.email, password: PASSWORD });
+    // fetch always adds a User-Agent; a raw request carries only what is written here.
+    const res = await rawHttp(`POST /api/auth/login HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: ${ip}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body)).toEqual(dto(u));
+    const sid = res.headers['set-cookie']?.match(SESSION_COOKIE_RE)?.[1];
+    expect(sid).toMatch(UUID_V4_RE);
+    expect(await sessionRow(sid)).toMatchObject({ user_id: u.id, ip_address: ip, user_agent: null, is_pending_2fa: 0 });
+    expect(await loginLog(u.id)).toEqual([{ ip_address: ip, succeeded: 1, failure_reason: null, user_agent: null }]);
+    const c = new ParityClient();
+    c.cookies.set('session', sid!);
+    expect((await c.get('/api/auth/me')).status).toBe(200);
   });
 
   parityTest('every login creates a new session; older ones stay valid', async () => {
@@ -761,14 +855,23 @@ parityDescribe('Redis session cache keys', () => {
     expect(await cacheKeys(other.sessionId)).toEqual({ sess: cachedUser(u), seen: '1' });
   });
 
-  parityTest('quirk: change-password leaves every cache entry in place', async () => {
+  parityTest('change-password drops the cache entries of the other sessions and keeps the caller\'s (fixed after the Go port)', async () => {
     const u = await newUser();
     const other = new ParityClient();
     await login(other, u.email);
     expect((await other.get('/api/auth/me')).status).toBe(200);
+    // An entry left behind by a session row that is already gone goes too.
+    const ghost = crypto.randomUUID();
+    await redis().set(`sess:${ghost}`, cachedUser(u));
+    const stranger = await newUser();
+    expect((await stranger.client.get('/api/auth/me')).status).toBe(200);
     expect((await u.client.post('/api/auth/password', { current_password: PASSWORD, new_password: 'changed-pass-1' })).status).toBe(200);
     expect(await cacheKeys(u.client.sessionId)).toEqual({ sess: cachedUser(u), seen: '1' });
-    expect(await cacheKeys(other.sessionId)).toEqual({ sess: cachedUser(u), seen: '1' });
+    expect(await cacheKeys(other.sessionId)).toEqual({ sess: null, seen: null });
+    expect(await redis().get(`sess:${ghost}`)).toBeNull();
+    expect(await cacheKeys(stranger.client.sessionId)).toEqual({ sess: cachedUser(stranger), seen: '1' });
+    expect((await other.get('/api/auth/me')).status).toBe(401);
+    expect((await u.client.get('/api/auth/me')).status).toBe(200);
   });
 
   parityTest('reset-password and account deletion drop every cached session of the user', async () => {
@@ -925,15 +1028,34 @@ parityDescribe('POST /api/auth/2fa/setup', () => {
     expect(decryptTotp((await userRow(u.id))!.totp_secret)).toBe(second);
   });
 
-  parityTest('quirk: setup while 2FA is enabled turns 2FA off (no password needed)', async () => {
+  parityTest('setup while 2FA is enabled: 409, nothing changes (fixed after the Go port)', async () => {
     const u = await newUser();
     await enable2fa(u.client);
-    expect((await userRow(u.id))!.totp_enabled).toBe(1);
-    expect((await u.client.post('/api/auth/2fa/setup')).status).toBe(200);
-    expect((await userRow(u.id))!.totp_enabled).toBe(0);
-    const res = await new ParityClient().post('/api/auth/login', { email: u.email, password: PASSWORD });
-    expect(res.status).toBe(200);
+    const before = await userRow(u.id);
+    expect(before!.totp_enabled).toBe(1);
+    const res = await u.client.post('/api/auth/2fa/setup');
+    expect(res.status).toBe(409);
+    expectHeaders(res, jsonHeaders());
+    expect(res.json).toEqual({ error: '2FA is already enabled' });
+    const after = await userRow(u.id);
+    expect(after!.totp_enabled).toBe(1);
+    expect(after!.totp_secret).toBe(before!.totp_secret);
+    expect(after!.totp_last_step).toEqual(before!.totp_last_step);
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: PASSWORD })).status).toBe(202);
   });
+
+  parityTest('setup resets the replay step; disabling 2FA clears it', async () => {
+    const u = await newUser();
+    const secret = await enable2fa(u.client);
+    expect(await totpLastStep(u.id)).not.toBeNull();
+    expect((await u.client.delete('/api/auth/2fa', { password: PASSWORD, code: await totp(secret) })).status).toBe(200);
+    expect(await totpLastStep(u.id)).toBeNull();
+    // DB write: a step left from before (e.g. set by a Bun pod that does not reset it) is cleared by setup.
+    await db()`UPDATE users SET totp_last_step = ${totpStep(Date.now()) + 5} WHERE id = ${u.id}`;
+    const second = (await u.client.post('/api/auth/2fa/setup')).json.secret;
+    expect(await totpLastStep(u.id)).toBeNull();
+    expect((await u.client.post('/api/auth/2fa/verify', { code: await totp(second) })).status).toBe(200);
+  }, { timeout: 15_000 });
 
   parityTest('requires a session', async () => {
     const res = await new ParityClient().post('/api/auth/2fa/setup');
@@ -954,13 +1076,25 @@ parityDescribe('POST /api/auth/2fa/verify', () => {
     expect((await u.client.get('/api/auth/me')).json.totp_enabled).toBe(true);
   });
 
-  parityTest('quirk: no replay protection, the same code verifies again', async () => {
+  parityTest('replay protection: a code is accepted once; then only codes of a later step (fixed after the Go port)', async () => {
     const u = await newUser();
     await awayFromStepBoundary();
     const secret = (await u.client.post('/api/auth/2fa/setup')).json.secret;
-    const code = await totp(secret);
+    expect(await totpLastStep(u.id)).toBeNull();
+    const now = Date.now();
+    const code = await totp(secret, { at: now });
     expect((await u.client.post('/api/auth/2fa/verify', { code })).status).toBe(200);
-    expect((await u.client.post('/api/auth/2fa/verify', { code })).status).toBe(200);
+    expect(await totpLastStep(u.id)).toBe(totpStep(now));
+    const again = await u.client.post('/api/auth/2fa/verify', { code });
+    expect(again.status).toBe(400);
+    expect(again.json).toEqual({ error: 'Invalid code' });
+    // An older step inside the window is refused too; the next step is fine once.
+    const prev = await totp(secret, { at: now, stepOffset: -1 });
+    if (prev !== code) expect((await u.client.post('/api/auth/2fa/verify', { code: prev })).status).toBe(400);
+    const next = await totp(secret, { at: now, stepOffset: 1 });
+    expect((await u.client.post('/api/auth/2fa/verify', { code: next })).status).toBe(200);
+    expect(await totpLastStep(u.id)).toBe(totpStep(now) + 1);
+    expect((await u.client.post('/api/auth/2fa/verify', { code: next })).status).toBe(400);
   }, { timeout: 15_000 });
 
   parityTest('window is ±1 step: previous and next code accepted, ±2 rejected', async () => {
@@ -1080,14 +1214,25 @@ parityDescribe('2FA login: POST /api/auth/login (202) + POST /api/auth/2fa/chall
     expect(again.json).toEqual({ error: 'Invalid or expired 2FA session' });
   });
 
-  parityTest('quirk: the code just used to verify is accepted again by the challenge (no replay protection)', async () => {
+  parityTest('the code just used to verify is refused by the challenge like a wrong code (fixed after the Go port)', async () => {
     const u = await newUser();
     await awayFromStepBoundary();
     const secret = (await u.client.post('/api/auth/2fa/setup')).json.secret;
-    const code = await totp(secret);
+    const now = Date.now();
+    const code = await totp(secret, { at: now });
     expect((await u.client.post('/api/auth/2fa/verify', { code })).status).toBe(200);
     const token = await pendingLogin(new ParityClient(), u.email);
-    expect((await new ParityClient().post('/api/auth/2fa/challenge', { tempToken: token, code })).status).toBe(200);
+    const c = new ParityClient();
+    const res = await c.post('/api/auth/2fa/challenge', { tempToken: token, code });
+    expect(res.status).toBe(401);
+    expect(res.json).toEqual({ error: 'Invalid 2FA code' });
+    expectSetCookies(res, []);
+    expect((await loginLog(u.id)).at(-1)).toMatchObject({ ip_address: c.ip, succeeded: 0, failure_reason: '2fa_failed' });
+    // The token stays usable with a fresh code; that code is then spent as well.
+    const next = await totp(secret, { at: now, stepOffset: 1 });
+    expect((await c.post('/api/auth/2fa/challenge', { tempToken: token, code: next })).status).toBe(200);
+    const token2 = await pendingLogin(new ParityClient(), u.email);
+    expect((await new ParityClient().post('/api/auth/2fa/challenge', { tempToken: token2, code: next })).status).toBe(401);
   }, { timeout: 15_000 });
 
   parityTest('wrong code: 401 Invalid 2FA code, logged as 2fa_failed, token stays usable', async () => {
@@ -1252,6 +1397,19 @@ parityDescribe('DELETE /api/auth/2fa', () => {
     expect(res.json).toEqual({ error: 'Invalid 2FA code' });
     expect((await userRow(u.id))!.totp_enabled).toBe(1);
     await expectOnlyFactoryLogin(u);
+  });
+
+  parityTest('a code already used (here by the challenge) is refused: 401 Invalid 2FA code (fixed after the Go port)', async () => {
+    const u = await newUser();
+    const secret = await enable2fa(u.client);
+    const c = new ParityClient();
+    const token = await pendingLogin(c, u.email);
+    const code = await totp(secret);
+    expect((await c.post('/api/auth/2fa/challenge', { tempToken: token, code })).status).toBe(200);
+    const res = await c.delete('/api/auth/2fa', { password: PASSWORD, code });
+    expect(res.status).toBe(401);
+    expect(res.json).toEqual({ error: 'Invalid 2FA code' });
+    expect((await userRow(u.id))!.totp_enabled).toBe(1);
   });
 
   parityTest('validation', async () => {
@@ -1515,13 +1673,18 @@ parityDescribe('PATCH /api/auth/profile', () => {
 }, { modes: DB_MODES });
 
 parityDescribe('POST /api/auth/password', () => {
-  parityTest('changes the password; existing sessions stay valid', async () => {
+  parityTest('changes the password; every other session ends, the current one stays (fixed after the Go port)', async () => {
     const u = await newUser();
+    const other = new ParityClient();
+    await login(other, u.email);
+    expect((await other.get('/api/auth/me')).status).toBe(200); // cached with Redis
     const res = await u.client.post('/api/auth/password', { current_password: PASSWORD, new_password: 'changed-pass-1' });
     expect(res.status).toBe(200);
     expectHeaders(res, jsonHeaders());
     expect(res.json).toEqual({ ok: true });
     expectSetCookies(res, []);
+    expect((await other.get('/api/auth/me')).status).toBe(401);
+    expect((await db()`SELECT id FROM sessions WHERE user_id = ${u.id}`).map((r: any) => r.id)).toEqual([u.client.sessionId]);
     expect((await u.client.get('/api/auth/me')).status).toBe(200);
     expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: PASSWORD })).status).toBe(401);
     expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: 'changed-pass-1' })).status).toBe(200);

@@ -47,7 +47,12 @@ Zod messages used below (exact strings):
 duplicates allowed since migration 014), `email VARCHAR(255)` unique, always
 stored lower-case, `password_hash`, `avatar_path` (file name or NULL),
 `totp_secret` (ciphertext or NULL), `totp_enabled TINYINT`, `is_locked
-TINYINT` (no API sets it), `created_at`.
+TINYINT` (no API sets it), `created_at`, `totp_last_step BIGINT NULL`
+(migration 021: the last accepted TOTP time step, see "TOTP verification";
+NULL after the secret is generated or cleared), `password_hash_raw TINYINT(1)
+NOT NULL DEFAULT 0` (migration 021: 1 = `password_hash` is the hash of the
+password as typed; 0 = legacy, possibly the hash of the sanitised password,
+see "Legacy password hashes"). Neither column is in any response.
 
 User DTO (register, login, 2FA challenge, profile):
 
@@ -73,7 +78,8 @@ $argon2id$v=19$m=65536,t=3,p=1$<22 chars salt>$<43 chars hash>
 Any existing PHC argon2 hash in the column must verify (the Bun library reads
 the parameters from the string). Test literal: password `parity-literal-pw-1`,
 hash `$argon2id$v=19$m=65536,t=3,p=1$e2gr53c774d2ZgSXLyAnaQ$03bOr3Hy53T86yCdpYQramWybxRRE48RE5oQkKGLc1s`.
-Written by register, change-password and reset-password.
+Written by register, change-password and reset-password, each of which also
+sets `password_hash_raw = 1` (fixed after the Go port, 2026-12).
 
 **TOTP secret at rest.** Plaintext is the base32 secret string (32 chars,
 `[A-Z2-7]`, 20 random bytes, no padding). Encryption: AES-256-GCM, random
@@ -88,8 +94,16 @@ the 2FA routes. Test literal (runner key
 `ccabd94cb7744150de79cdbe:448c7360d4e35f3fb456e9e959167197:986f740c940bfd38a1e4cda80a9dd3dda5d489f5ee336aa5f6bcda225298efbc`.
 
 **TOTP verification.** RFC 6238, SHA-1, 6 digits, 30 s period, window ±1 step
-(previous, current, next accepted; ±2 rejected). No replay protection: a code
-can be used any number of times within its window.
+(previous, current, next accepted; ±2 rejected). Replay protection (fixed after the Go port, 2026-12):
+every accepted code claims its time step (the HOTP counter `floor(unix/30)`
+it matched) with
+`UPDATE users SET totp_last_step = <step> WHERE id = ? AND totp_secret = <the
+checked ciphertext> AND (totp_last_step IS NULL OR totp_last_step < <step>)`;
+when no row changes, the code counts as wrong (same response as a wrong
+code). So a code works once, and after a code of step S only codes of a step
+> S are accepted. Applies to 2FA verify, the 2FA challenge and 2FA disable.
+2FA setup and disable set `totp_last_step = NULL`. (Bun pods in a mixed fleet
+neither check nor reset it.)
 
 **Password reset token.** The emailed token is a UUID v4. Stored as
 `password_resets.token_hash = lower-case hex SHA-256 of the token string
@@ -113,8 +127,8 @@ expiry, no cookie refresh. A session dies at `expires_at` however active it
 is, or earlier after `SESSION_INACTIVITY_DAYS` without a request.
 
 `sessions` row: `id`, `user_id`, `ip_address` (client IP, global §4),
-`user_agent` (request `User-Agent` truncated to 512 chars; never NULL from
-the API, a login without `User-Agent` fails, quirk 19), `is_pending_2fa`,
+`user_agent` (request `User-Agent` truncated to 512 chars; NULL when the
+login request has no `User-Agent` (fixed after the Go port, 2026-12)), `is_pending_2fa`,
 `expires_at`, `last_seen_at` (default NOW), `created_at`.
 
 A request is authenticated when the `session` cookie names a row with
@@ -135,8 +149,9 @@ On success `last_seen_at = NOW()` is written:
 cache. Invalidation (delete `sess:*` entries whose user id matches, plus their
 `seen:` keys) happens on: logout (that session only), password reset, account
 deletion, household create, join, leave (non-last-member path only), kick
-(target), role change (target). Not on: change-password, profile update,
-`is_locked` changes, settings, rotate, last-member leave.
+(target), role change (target), change-password (every session but the
+caller's, fixed after the Go port, 2026-12). Not on: profile update, `is_locked` changes,
+settings, rotate, last-member leave.
 
 #### Redis keys (byte-compatible across implementations)
 
@@ -158,7 +173,10 @@ part of the contract (DB index from `REDIS_URL`, no key prefix):
   join, non-last leave, kick target, role-change target): `SCAN` for
   `sess:*`, `GET` each, and for every entry whose `id` equals the user id
   `DEL sess:<id> seen:<id>`. Other users' entries stay.
-- Change-password does **not** invalidate (quirk; the entries keep their TTL).
+- Change-password (fixed after the Go port, 2026-12): `DEL sess:<id> seen:<id>` for every other
+  session row it deletes, then the user invalidation above skipping the
+  caller's `sess:<id>` (so entries whose row is already gone go too). The
+  caller's entry stays. DEL, SCAN and these GETs ignore the Redis back-off.
 - Every Redis error is swallowed and the MySQL path runs (the request behaves
   as without Redis).
 
@@ -177,11 +195,12 @@ session's first authenticated request, so they hold in both modes.
 ### POST /api/auth/register (public)
 
 Zod body: `username` string 3..32 matching `^[a-zA-Z0-9_\- ]+$`; `email`
-email, max 255; `password` string 8..128. Then sanitise (**including the
-password**, quirk). Email lower-cased.
+email, max 255; `password` string 8..128. Then sanitise username and email;
+the password is hashed exactly as typed (fixed after the Go port, 2026-12; Bun sanitised it too, see
+"Legacy password hashes" under login). Email lower-cased.
 
 - Email exists (case-insensitive) → `409 {"error":"Email already taken"}`.
-- Insert user (argon2id hash of the sanitised password) → `201` user DTO. No
+- Insert user (argon2id hash of the raw password) → `201` user DTO. No
   cookie (registration does not log in).
 
 ### POST /api/auth/login (public)
@@ -200,15 +219,26 @@ lower-cased for the lookup. Order:
 5. Wrong password → log `'wrong_password'`, `401 {"error":"Invalid credentials"}`.
 6. Create session. 2FA enabled → `is_pending_2fa = 1`, `expires_at = NOW() +
    5 min`; else `expires_at = NOW() + SESSION_MAX_AGE_DAYS*24*60 min`. Log
-   `(user_id, ip, 1, NULL)`. Without a `User-Agent` header the session insert
-   fails (mysql2 rejects the `undefined` bind of `ua?.substring(0, 512)`):
-   `500 {"error":"Internal server error"}`, no session, no success row
-   (quirk 19).
+   `(user_id, ip, 1, NULL)`. Without a `User-Agent` header the session row
+   stores `user_agent = NULL` and the login proceeds normally
+   (fixed after the Go port, 2026-12; Bun answered 500 here).
 7. 2FA → `202 {"requires2fa":true,"tempToken":"<session id>"}`, no cookie.
    Otherwise `200` user DTO + session cookie.
 
 Timing equalisation (dummy hash) is not observable as a contract beyond
 status/body.
+
+**Legacy password hashes** (fixed after the Go port, 2026-12). Accounts
+registered by Bun stored the hash of the *sanitised* password; their rows
+have `password_hash_raw = 0` (the column default, also for rows a Bun pod
+writes during a rollout). Login, change-password (current password), 2FA
+disable and account deletion verify the raw input; only when
+`password_hash_raw = 0`, that fails and sanitising changes the input, they
+also verify the sanitised form. A match counts as a correct password in every
+respect (no `wrong_password` row). The stored hash is never rewritten by a
+check (no rehash); it becomes raw only through change-password or
+reset-password. With `password_hash_raw = 1` only the raw input verifies, so
+variants that sanitise to the password (`" pw "`, `"<i>pw"`) are refused.
 
 `login_log` rows: `user_id` (NULL for unknown email), `ip_address`,
 `attempted_at` (NOW), `succeeded`, `failure_reason` ∈ {`not_found`,
@@ -249,8 +279,9 @@ Zod body: `tempToken` guid; `code` string length 6, `^\d+$`.
 
 1. Pending session: `id = tempToken AND is_pending_2fa = 1 AND expires_at >
    NOW()` (joined to the user). None → `401 {"error":"Invalid or expired 2FA session"}`.
-2. Decrypt the user's `totp_secret`, check the code (±1 step).
-3. Wrong code → log `(user_id, client ip, 0, '2fa_failed', ua)`, then run the
+2. Decrypt the user's `totp_secret`, check the code (±1 step) and claim its
+   step (replay protection, see "TOTP verification").
+3. Wrong or already used code → log `(user_id, client ip, 0, '2fa_failed', ua)`, then run the
    lockout check; locked → **delete the pending session** and `429` (same body
    and `Retry-After` as login); else `401 {"error":"Invalid 2FA code"}` (token
    still usable).
@@ -288,9 +319,10 @@ from outside: deleting a user cascades its sessions.
 
 ### POST /api/auth/2fa/setup (auth)
 
-No body. Generates a new 20-byte secret, stores it encrypted with
-`totp_enabled = 0` (quirk: also when 2FA was enabled; this silently turns 2FA
-off without password or code). Response `200`:
+No body. 2FA enabled (`users.totp_enabled = 1`, read from MySQL) →
+`409 {"error":"2FA is already enabled"}`, nothing changes (fixed after the Go port, 2026-12; Bun
+silently turned 2FA off). Otherwise generates a new 20-byte secret, stores it
+encrypted with `totp_enabled = 0` and `totp_last_step = NULL`. Response `200`:
 
 ```json
 {"uri":"otpauth://totp/<enc(TOTP_ISSUER)>:<enc(email)>?issuer=<enc(TOTP_ISSUER)>&secret=<base32>&algorithm=SHA1&digits=6&period=30","secret":"<base32>"}
@@ -304,15 +336,17 @@ no QR data-URL field.
 
 Zod body `code` (length 6, digits). `totp_secret` NULL →
 `400 {"error":"2FA not set up"}`. Wrong code → `400 {"error":"Invalid code"}`
-(not logged, no lockout). OK → `totp_enabled = 1`,
-`200 {"ok":true,"totp_enabled":true}`. Works again when already enabled.
+(not logged, no lockout); an already used code (replay protection) is a
+wrong code. OK → `totp_enabled = 1`, `200 {"ok":true,"totp_enabled":true}`.
+Works again when already enabled (with a code of a later step).
 
 ### DELETE /api/auth/2fa (auth)
 
 Zod body `password` (min 1), `code` (length 6, digits). Order:
 `totp_enabled = 0` → `400 {"error":"2FA is not enabled"}`; wrong password →
-`401 {"error":"Invalid password"}`; wrong code → `401 {"error":"Invalid 2FA code"}`;
-else `totp_enabled = 0, totp_secret = NULL`,
+`401 {"error":"Invalid password"}`; wrong or already used code →
+`401 {"error":"Invalid 2FA code"}`;
+else `totp_enabled = 0, totp_secret = NULL, totp_last_step = NULL`,
 `200 {"ok":true,"totp_enabled":false}`. Failures are not logged.
 
 ### POST /api/auth/forgot-password (public)
@@ -380,7 +414,9 @@ sanitises to `""` is silently ignored). `200` user DTO from the DB. `{}` →
 
 Zod body `current_password` (min 1), `new_password` (8..128), not sanitised.
 Wrong current → `401 {"error":"Current password is incorrect"}`. Else new hash,
-`200 {"ok":true}`. **Sessions are not invalidated** (all stay valid).
+then **every other session of the user is deleted** (rows and Redis cache
+entries, see "Session cache"); the caller's session stays valid
+(fixed after the Go port, 2026-12). `200 {"ok":true}`.
 
 ### DELETE /api/auth/account (auth)
 
@@ -540,7 +576,7 @@ Admin check first. Body: `req.json()`, parse failure → `{}` (so invalid JSON
 |---|---|---|
 | `list_mode` | exactly `"static"` or `"rotating"` | as is; anything else ignored |
 | `archive_days` | any value `!== undefined`; `n = Number(v)` (ECMAScript ToNumber) must be finite, else **return** `400 {"error":"Invalid number"}` (nothing written) | `max(1, min(365, n))`, sent as a double into an INT column; MySQL rounds half to even (`2.5→2`, `3.5→4`, `3.7→4`) |
-| `name` | string with non-empty `trim()` | `trim()`ed only — **not sanitised** (quirk: tags kept). > 100 chars → MySQL error → `500 {"error":"Internal server error"}` (quirk) |
+| `name` | string with non-empty `trim()` | `trim()`ed only — **not sanitised** (quirk: tags kept). Trimmed name over 100 characters (code points, as the column counts) → **return** `VALIDATION(name: ["Too big: expected string to have <=100 characters"])`, nothing written (fixed after the Go port, 2026-12; Bun answered 500) |
 | `currency` | one of `EUR`, `CHF`, `USD`, `GBP` (case-sensitive) | as is; else ignored |
 | `replenish_list_id` | `null` → write NULL; a string matching `^[a-f0-9-]{36}$` that is a non-archived list of this household | the id; anything else ignored |
 
@@ -557,8 +593,9 @@ Pinned cases: `0→1`, `1000→365`, `-5→1`, `"12"→12`, `null→1`, `true→
 `[{}]`.
 
 No field written → `400 {"error":"No fields to update"}`. Else one UPDATE,
-broadcast `HOUSEHOLD_UPDATED`, `200 {"ok":true}`. Quirk: a JSON `null` body
-→ property access on null → `500 {"error":"Internal server error"}`.
+broadcast `HOUSEHOLD_UPDATED`, `200 {"ok":true}`. A JSON `null` body →
+`VALIDATION()` i.e. `400 {"error":"Validation failed","details":{}}`
+(fixed after the Go port, 2026-12; Bun answered 500).
 
 ### DELETE /api/households/members/:id (auth, admin) — kick
 
@@ -585,6 +622,8 @@ broadcast, `200 {"ok":true}`.
 | Write | Why the API cannot do it |
 |---|---|
 | `users.password_hash = <literal>` (own user) | prove a hash written by another implementation verifies |
+| `users.password_hash = <hash of the sanitised password>, password_hash_raw = 0` (own user) | reproduce an account registered by the Bun backend (legacy hash) |
+| `users.totp_last_step` set ahead (own user) | reproduce a step left by a Bun pod, which does not reset it on setup |
 | `users.totp_secret = <literal>, totp_enabled = 1` (own user) | prove a ciphertext written by another implementation decrypts |
 | `login_log.attempted_at` back-dated for rows with the test's own unique IP and `user_id NULL` | lift a per-IP lock (rows belong only to the test's IP) |
 | `households.invite_expires_at` in the past (own household) | API always sets +48 h |
@@ -601,29 +640,30 @@ reach the "file missing on disk" branch.
 
 ## Quirks (assert as-is)
 
-1. Register sanitises the **password** (trim, strip tags) before hashing;
-   login, change-password and reset do not. `"  pw<b>x</b>  "` registers as
-   `"pwx"`.
+1. ~~Register sanitises the password~~ (fixed after the Go port, 2026-12): the password is
+   hashed as typed; legacy sanitised hashes still verify (see login).
 2. Username is trimmed after the 3-char minimum is checked (`"   ab"` → `"ab"`).
 3. Usernames are not unique.
-4. 2FA setup while enabled turns 2FA off without password or code.
-5. No TOTP replay protection (the same code works repeatedly, also across
-   verify and challenge).
+4. ~~2FA setup while enabled turns 2FA off~~ (fixed after the Go port, 2026-12): `409`.
+5. ~~No TOTP replay protection~~ (fixed after the Go port, 2026-12): each code (time step) is
+   accepted once, across verify, challenge and disable.
 6. 2FA disabled between login and challenge → 500.
 7. 2FA verify failures are not logged and do not count toward lockout;
    challenge failures do.
 8. Refused (locked) login attempts are themselves logged as failures (per
    user and per IP): they keep the lock alive and escalate it.
-9. Change-password keeps all sessions and their Redis cache entries;
-   reset-password deletes both.
+9. ~~Change-password keeps all sessions~~ (fixed after the Go port, 2026-12): it ends every other
+   session (rows and cache); reset-password deletes all of them.
 10. Avatar: no content check; extension only from Content-Type; old files kept;
     413 here is JSON with security headers.
 11. Avatar 404 is `application/octet-stream` text, malformed avatar id is the
     router's JSON 404.
 12. Household name: create sanitises (may store `""`), settings only trims
-    (tags kept) and > 100 chars is a 500.
-13. Settings: invalid JSON = `{}`; JSON `null` = 500; `archive_days` coercion
-    via `Number()` and MySQL rounding.
+    (tags kept); > 100 chars in settings is a 400 validation error
+    (fixed after the Go port, 2026-12; was a 500).
+13. Settings: invalid JSON = `{}`; JSON `null` = 400 validation error
+    (fixed after the Go port, 2026-12; was a 500); `archive_days` coercion via `Number()` and
+    MySQL rounding.
 14. Invite links keep the code from creation time; any member can create one.
 15. Last member leaving: no cache invalidation (Redis mode sees a stale
     household for up to 300 s).
@@ -631,10 +671,8 @@ reach the "file missing on disk" branch.
     without an admin; admins can kick other admins.
 17. Create/join report 409 before validating the body.
 18. The 2FA challenge success path checks neither lockout nor `is_locked`.
-19. A login without a `User-Agent` header that gets past the lockout and
-    password checks answers `500 {"error":"Internal server error"}`: the
-    session insert binds `undefined`, which mysql2 rejects. Failed attempts
-    without the header are answered and logged normally (`user_agent` NULL).
+19. ~~A login without a `User-Agent` header answers 500~~ (fixed after the Go port, 2026-12): it
+    works normally; the session and `login_log` store `user_agent` NULL.
 
 ## Checked by reading, not by tests
 
@@ -657,5 +695,5 @@ reach the "file missing on disk" branch.
   response, because every query already filters on expiry.
 - Timing equalisation (dummy argon2 hash for unknown login emails, dummy
   SHA-256 for unknown forgot-password emails).
-- Quirk 19 (login without `User-Agent` → 500): the parity client always sends
-  the header.
+- Login without `User-Agent` is tested with a raw HTTP request (fetch always
+  sends the header).

@@ -596,22 +596,27 @@ parityDescribe('PATCH /api/households/me', () => {
     expect(res.json).toEqual({ error: 'No fields to update' });
   });
 
-  parityTest('quirk: JSON null body → 500', async () => {
+  parityTest('JSON null body: 400 validation error with empty details (fixed after the Go port)', async () => {
     const admin = await newHouseholdUser();
     const res = await admin.client.request('PATCH', '/api/households/me', { body: 'null', headers: { 'Content-Type': 'application/json' } });
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
     expectHeaders(res, jsonHeaders());
-    expect(res.json).toEqual({ error: 'Internal server error' });
+    expect(res.json).toEqual(validation({}));
   });
 
-  parityTest('quirk: name is trimmed but not sanitised; over 100 characters → 500', async () => {
+  parityTest('quirk: name is trimmed but not sanitised; over 100 characters → 400 validation error, nothing written (fixed after the Go port)', async () => {
     const admin = await newHouseholdUser();
     expect((await patchSettings(admin.client, { name: ' <b>Bold</b> ' })).status).toBe(200);
     expect((await householdRow(admin.household.id))!.name).toBe('<b>Bold</b>');
-    const res = await patchSettings(admin.client, { name: 'x'.repeat(101) });
-    expect(res.status).toBe(500);
-    expect(res.json).toEqual({ error: 'Internal server error' });
-    expect((await householdRow(admin.household.id))!.name).toBe('<b>Bold</b>');
+    const res = await patchSettings(admin.client, { name: 'x'.repeat(101), list_mode: 'static' });
+    expect(res.status).toBe(400);
+    expectHeaders(res, jsonHeaders());
+    expect(res.json).toEqual(validation({ name: ['Too big: expected string to have <=100 characters'] }));
+    expect(await householdRow(admin.household.id)).toMatchObject({ name: '<b>Bold</b>', list_mode: 'rotating' });
+    // The limit applies to the stored (trimmed) name, in characters like the column.
+    const hundred = ` ${'y'.repeat(100)} `;
+    expect((await patchSettings(admin.client, { name: hundred })).status).toBe(200);
+    expect((await householdRow(admin.household.id))!.name).toBe('y'.repeat(100));
   });
 
   parityTest('replenish_list_id: own active list is set, null clears, archived or upper-case id is ignored', async () => {

@@ -178,22 +178,99 @@ func TestAuthTOTPWindow(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			code := authHOTP(key, counter+tt.delta)
-			got, err := authTOTPValid(authTestTOTPPlain, code, now)
+			step, got, err := authTOTPValid(authTestTOTPPlain, code, now)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got != tt.want {
 				t.Fatalf("valid = %v, want %v", got, tt.want)
 			}
+			// The matched step is returned for the replay claim.
+			if got && step != counter+tt.delta {
+				t.Fatalf("step = %d, want %d", step, counter+tt.delta)
+			}
 		})
 	}
-	if _, err := authTOTPValid("not base32!", "123456", now); err == nil {
+	if _, _, err := authTOTPValid("not base32!", "123456", now); err == nil {
 		t.Fatal("invalid secret accepted")
 	}
 	// otpauth: lower case, spaces and padding are tolerated.
-	got, err := authTOTPValid(" jbswy3dpehpk3pxpjbswy3dpehpk3pxp==", authHOTP(key, counter), now)
-	if err != nil || !got {
-		t.Fatalf("lenient base32: %v, %v", got, err)
+	step, got, err := authTOTPValid(" jbswy3dpehpk3pxpjbswy3dpehpk3pxp==", authHOTP(key, counter), now)
+	if err != nil || !got || step != counter {
+		t.Fatalf("lenient base32: %v, %v, %v", step, got, err)
+	}
+	if _, got, _ := authTOTPValid(authTestTOTPPlain, "12345", now); got {
+		t.Fatal("5-digit code accepted")
+	}
+}
+
+func TestAuthCheckPasswordLegacyFallback(t *testing.T) {
+	const raw = "  <b>x</b>Abc123!!  "
+	sanitised := "xAbc123!!" // tags stripped, trimmed: what the Bun register hashed
+	legacyHash, err := authHashPassword(sanitised)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawHash, err := authHashPassword(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanHash, err := authHashPassword("Abc12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		hash    string
+		hashRaw int64
+		input   string
+		want    bool
+	}{
+		{"raw flag: raw input", rawHash, 1, raw, true},
+		{"raw flag: sanitised variant of the password is refused", cleanHash, 1, " Abc12345 ", false},
+		{"raw flag: tag-wrapped variant is refused", cleanHash, 1, "<i>Abc12345", false},
+		{"raw flag: sanitised-form hash gets no fallback", legacyHash, 1, raw, false},
+		{"legacy flag: raw input verifies via the sanitised form", legacyHash, 0, raw, true},
+		{"legacy flag: sanitised input verifies directly", legacyHash, 0, sanitised, true},
+		{"legacy flag: wrong input", legacyHash, 0, "  <b>y</b>Abc123!!  ", false},
+		{"legacy flag: wrong clean input (no fallback)", legacyHash, 0, "wrong-password", false},
+		{"legacy flag: input sanitising to empty", legacyHash, 0, "<b></b>", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u := &authUserRow{PasswordHash: tt.hash, PasswordHashRaw: tt.hashRaw}
+			ok, err := authCheckPassword(u, tt.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok != tt.want {
+				t.Fatalf("ok=%v, want %v", ok, tt.want)
+			}
+			if u.PasswordHash != tt.hash {
+				t.Fatal("stored hash changed")
+			}
+		})
+	}
+	if _, err := authCheckPassword(&authUserRow{PasswordHash: "plain"}, raw); err == nil {
+		t.Fatal("malformed hash did not fail")
+	}
+}
+
+func TestHHCheckSettingsName(t *testing.T) {
+	if res := hhCheckSettingsName(strings.Repeat("a", 100)); res != nil {
+		t.Fatalf("100 characters rejected: %d", res.Status)
+	}
+	// 100 emoji are 100 characters for MySQL (200 UTF-16 units): they fit.
+	if res := hhCheckSettingsName(strings.Repeat("\U0001F600", 100)); res != nil {
+		t.Fatalf("100 emoji rejected: %d", res.Status)
+	}
+	res := hhCheckSettingsName(strings.Repeat("a", 101))
+	if res == nil || res.Status != 400 {
+		t.Fatalf("101 characters: %v", res)
+	}
+	want := `{"error":"Validation failed","details":{"name":["Too big: expected string to have <=100 characters"]}}`
+	if got := string(res.Body); got != want {
+		t.Fatalf("body = %s, want %s", got, want)
 	}
 }
 

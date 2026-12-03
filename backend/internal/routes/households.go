@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/schaerfl/stockd/backend/internal/auth"
 	"github.com/schaerfl/stockd/backend/internal/config"
@@ -28,7 +29,16 @@ var (
 	hhJoinSchema = middleware.Object(
 		middleware.Field("invite_code", middleware.String().Length(8)),
 	)
+	// hhSettingsSchema produces the validation-error responses of PATCH
+	// /api/households/me (JSON null body, over-long name). The handler reads
+	// the body leniently itself; this schema is not applied to it as a whole.
+	hhSettingsSchema = middleware.Object(
+		middleware.Field("name", middleware.String().Max(hhNameMax)),
+	)
 )
+
+// hhNameMax is the households.name column width (VARCHAR(100), characters).
+const hhNameMax = 100
 
 // hhUpdated is the payload-less HOUSEHOLD_UPDATED broadcast.
 const hhUpdated = "HOUSEHOLD_UPDATED"
@@ -406,8 +416,10 @@ func HandleUpdateHouseholdSettings(d *httpx.Deps, r *http.Request, user *auth.Se
 
 	body, ok := hhReadBodyOrEmpty(r)
 	if !ok {
-		// Quirk: a JSON null body → `body.list_mode` throws → 500.
-		return nil, errors.New("household settings: cannot read properties of null")
+		// A JSON null body is a validation failure ({"details":{}}, as for any
+		// non-object body of a schema route). Bun threw here (500).
+		_, errRes := middleware.Validate(nil, hhSettingsSchema)
+		return errRes, nil
 	}
 
 	var updates []string
@@ -428,6 +440,9 @@ func HandleUpdateHouseholdSettings(d *httpx.Deps, r *http.Request, user *auth.Se
 	}
 	if v, has := body["name"].(string); has {
 		if trimmed := strings.Trim(v, config.JSWhitespace); httpx.JSLength(trimmed) > 0 {
+			if errRes := hhCheckSettingsName(trimmed); errRes != nil {
+				return errRes, nil
+			}
 			updates = append(updates, "name = ?")
 			values = append(values, trimmed)
 		}
@@ -467,6 +482,19 @@ func HandleUpdateHouseholdSettings(d *httpx.Deps, r *http.Request, user *auth.Se
 
 	Broadcast(d, householdID, hhUpdated, hhEmptyPayload)
 	return httpx.JSON(http.StatusOK, authOK{true}), nil
+}
+
+// hhCheckSettingsName is the 400 validation error for a (trimmed) name that
+// does not fit households.name, nil when it fits. MySQL counts characters
+// (code points), so that is the limit; the message is zod's max(100) one,
+// which always fails for such a string (its UTF-16 length is at least the
+// code point count). Bun let MySQL reject it (500).
+func hhCheckSettingsName(trimmed string) *httpx.Response {
+	if utf8.RuneCountInString(trimmed) <= hhNameMax {
+		return nil
+	}
+	_, errRes := middleware.Validate(map[string]any{"name": trimmed}, hhSettingsSchema)
+	return errRes
 }
 
 // HandleLeaveHousehold is handleLeaveHousehold: POST /api/households/leave (session required).
