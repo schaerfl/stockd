@@ -56,7 +56,7 @@ export const api = {
   updateProfile: (data: { username?: string; email?: string }) =>
     request('/auth/profile', { method: 'PATCH', body: JSON.stringify(data) }),
 
-  changePassword: (data: { current_password: string; new_password: string }) =>
+  changePassword: (data: { current_password: string; new_password: string; sign_out_other_sessions?: boolean }) =>
     request('/auth/password', { method: 'POST', body: JSON.stringify(data) }),
 
   uploadAvatar: (file: File) => {

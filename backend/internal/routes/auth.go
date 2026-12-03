@@ -85,6 +85,8 @@ var (
 	authChangePasswordSchema = middleware.Object(
 		middleware.Field("current_password", middleware.String().Min(1)),
 		middleware.Field("new_password", middleware.String().Min(8).Max(128)),
+		// Optional, default true: end every other session of the user.
+		middleware.Field("sign_out_other_sessions", middleware.Bool().Optional()),
 	)
 	authTOTPVerifySchema = middleware.Object(
 		middleware.Field("code", authCodeField()),
@@ -1006,9 +1008,12 @@ func HandleChangePassword(d *httpx.Deps, r *http.Request, user *auth.SessionUser
 	if _, err := d.DB.ExecContext(ctx, "UPDATE users SET password_hash = ?, password_hash_raw = 1 WHERE id = ?", newHash, user.ID); err != nil {
 		return nil, fmt.Errorf("change password: %w", err)
 	}
-	// Every other session of the user ends; the caller's stays.
-	if err := authEndOtherSessions(ctx, d, user.ID, auth.SessionID(r)); err != nil {
-		return nil, err
+	// Every other session of the user ends (the caller's stays), unless the
+	// client explicitly sent sign_out_other_sessions: false.
+	if signOut, ok := body["sign_out_other_sessions"].(bool); !ok || signOut {
+		if err := authEndOtherSessions(ctx, d, user.ID, auth.SessionID(r)); err != nil {
+			return nil, err
+		}
 	}
 	return httpx.JSON(http.StatusOK, authOK{true}), nil
 }

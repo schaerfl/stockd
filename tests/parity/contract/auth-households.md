@@ -412,11 +412,13 @@ sanitises to `""` is silently ignored). `200` user DTO from the DB. `{}` →
 
 ### POST /api/auth/password (auth)
 
-Zod body `current_password` (min 1), `new_password` (8..128), not sanitised.
-Wrong current → `401 {"error":"Current password is incorrect"}`. Else new hash,
-then **every other session of the user is deleted** (rows and Redis cache
-entries, see "Session cache"); the caller's session stays valid
-(fixed after the Go port, 2026-12). `200 {"ok":true}`.
+Zod body `current_password` (min 1), `new_password` (8..128), not sanitised,
+and optional boolean `sign_out_other_sessions` (default `true`; added
+2026-12). Wrong current → `401 {"error":"Current password is incorrect"}`.
+Else new hash, then, unless `sign_out_other_sessions` is `false`, **every
+other session of the user is deleted** (rows and Redis cache entries, see
+"Session cache"); the caller's session stays valid (fixed after the Go port,
+2026-12). `200 {"ok":true}`.
 
 ### DELETE /api/auth/account (auth)
 

@@ -28,7 +28,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '0.1.2',
     date: '2026-12-03',
     en: [
-      'Changing your password signs you out on all your other devices',
+      'Changing your password can sign you out on all your other devices, switched on by default',
       'A two-factor code can only be used once, and setting up two-factor again no longer turns it off',
       'Passwords are stored exactly as you type them, including special characters',
       'Checking off or unchecking an item only changes your stock when the item actually changes state',
@@ -36,7 +36,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Several errors now show a clear message instead of a generic failure',
     ],
     de: [
-      'Wenn du dein Passwort änderst, wirst du auf allen anderen Geräten abgemeldet',
+      'Beim Ändern des Passworts kannst du dich auf allen anderen Geräten abmelden, standardmäßig eingeschaltet',
       'Ein Zwei-Faktor-Code gilt nur einmal, und eine erneute Einrichtung schaltet die Zwei-Faktor-Anmeldung nicht mehr aus',
       'Passwörter werden genau so gespeichert, wie du sie eingibst, auch mit Sonderzeichen',
       'Abhaken oder Zurücksetzen eines Artikels ändert den Vorrat nur, wenn sich sein Zustand wirklich ändert',

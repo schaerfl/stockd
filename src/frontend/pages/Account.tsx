@@ -51,6 +51,7 @@ export default function Account() {
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [signOutOthers, setSignOutOthers] = useState(true);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState(false);
 
@@ -71,11 +72,12 @@ export default function Account() {
   });
 
   const changePasswordMutation = useMutation({
-    mutationFn: () => api.changePassword({ current_password: currentPassword, new_password: newPassword }),
+    mutationFn: () => api.changePassword({ current_password: currentPassword, new_password: newPassword, sign_out_other_sessions: signOutOthers }),
     onSuccess: () => {
       setPasswordSuccess(true);
       setCurrentPassword('');
       setNewPassword('');
+      setSignOutOthers(true);
       setTimeout(() => { setShowChangePassword(false); setPasswordSuccess(false); }, 1500);
     },
     onError: (err: any) => { setPasswordError(err.error || t('errors.changePassword')); },
@@ -382,11 +384,20 @@ export default function Account() {
                 </div>
                 <PasswordInput placeholder={t('account.newPassword')} value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)} required minLength={8} />
+                <div className="grp">
+                  <div className="row" {...pressable(() => setSignOutOthers(!signOutOthers))}>
+                    <div className="nm">
+                      <div className="t">{t('account.signOutOthers')}</div>
+                      <div className="s">{t('account.signOutOthersHint')}</div>
+                    </div>
+                    <Toggle on={signOutOthers} onChange={setSignOutOthers} label={t('account.signOutOthers')} />
+                  </div>
+                </div>
                 <button type="submit" disabled={changePasswordMutation.isPending || !currentPassword || !newPassword}
                   className="cta">
                   {changePasswordMutation.isPending ? t('account.saving') : t('account.changePassword')}
                 </button>
-                <button type="button" onClick={() => { setShowChangePassword(false); setCurrentPassword(''); setNewPassword(''); }}
+                <button type="button" onClick={() => { setShowChangePassword(false); setCurrentPassword(''); setNewPassword(''); setSignOutOthers(true); }}
                   className="w-full text-center text-[var(--color-label-2)] text-[15px] font-semibold py-2">{t('account.cancel')}</button>
               </form>
           </Modal>

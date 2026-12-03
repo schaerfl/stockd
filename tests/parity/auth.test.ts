@@ -1690,6 +1690,30 @@ parityDescribe('POST /api/auth/password', () => {
     expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: 'changed-pass-1' })).status).toBe(200);
   });
 
+  parityTest('sign_out_other_sessions: false keeps the other sessions; true behaves like the default', async () => {
+    const u = await newUser();
+    const other = new ParityClient();
+    await login(other, u.email);
+    expect((await other.get('/api/auth/me')).status).toBe(200);
+    let res = await u.client.post('/api/auth/password', { current_password: PASSWORD, new_password: 'changed-pass-1', sign_out_other_sessions: false });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true });
+    expect((await other.get('/api/auth/me')).status).toBe(200);
+    expect((await db()`SELECT id FROM sessions WHERE user_id = ${u.id}`).length).toBe(2);
+    res = await u.client.post('/api/auth/password', { current_password: 'changed-pass-1', new_password: 'changed-pass-2', sign_out_other_sessions: true });
+    expect(res.status).toBe(200);
+    expect((await other.get('/api/auth/me')).status).toBe(401);
+    expect((await db()`SELECT id FROM sessions WHERE user_id = ${u.id}`).map((r: any) => r.id)).toEqual([u.client.sessionId]);
+  });
+
+  parityTest('sign_out_other_sessions must be a boolean', async () => {
+    const u = await newUser();
+    const res = await u.client.post('/api/auth/password', { current_password: PASSWORD, new_password: 'changed-pass-1', sign_out_other_sessions: 'no' });
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.json.details)).toEqual(['sign_out_other_sessions']);
+    expect((await new ParityClient().post('/api/auth/login', { email: u.email, password: PASSWORD })).status).toBe(200);
+  });
+
   parityTest('quirk: the new password is not sanitised (unlike register)', async () => {
     const u = await newUser();
     expect((await u.client.post('/api/auth/password', { current_password: PASSWORD, new_password: '  <i>spaced</i>  ' })).status).toBe(200);
