@@ -16,8 +16,7 @@ services:
     environment:
       NODE_ENV: development
       DEMO_MODE: "true"
-      PORT: 443
-      # Still required by the config loader even though nothing reads the DB.
+      # Only encrypts TOTP secrets; demo mode has no accounts, any value works.
       SESSION_SECRET: ${SESSION_SECRET:-demosecretdemosecretdemosecretdemosecretdemosecretdemosecret0000}
     # The image runs as UID 10001 and binds 80/443. Docker allows that by
     # default; Podman needs it spelled out.

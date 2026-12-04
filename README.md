@@ -1,44 +1,58 @@
-# stockd
-Self hosted bring-like app which runs in docker and kubernetes cluster. Has a intuitive interface and runs in the browser optimized for mobile devices.
+<h1 align="center">stockd</h1>
 
-## Stack
+<p align="center">
+  Self-hosted shopping lists and household stock, shared live with everyone you live with.<br>
+  Mobile-first web app · one Go binary · MySQL · runs on a Raspberry Pi.
+</p>
 
-- **Backend:** Go (`backend/`), one static binary that serves the HTTP API, WebSocket and the built frontend. MySQL for data; Redis (session cache, WebSocket fan-out across pods, rate limiting) and Quickwit (search) are optional.
-- **Frontend:** React + Vite + TypeScript (`src/frontend`), built with Bun.
-- **Image:** `Dockerfile` builds the frontend with Bun and cross-compiles the backend (linux/arm64 and linux/amd64).
-- **Tests:** `bun test` for the frontend/shared code; the black-box suite in `tests/parity` checks a running backend (`bash scripts/parity/run.sh go`).
+<p align="center">
+  <img src="docs/images/home.png" width="200" alt="Home screen">
+  <img src="docs/images/list.png" width="200" alt="A shopping list">
+  <img src="docs/images/stock.png" width="200" alt="Stock overview">
+  <img src="docs/images/dark.png" width="200" alt="Dark mode">
+</p>
 
-## Run locally
+## Features
 
-Two Compose files:
+- **Shared lists, live.** Everyone in a household sees changes instantly, grouped by category or by store.
+- **Stock that keeps itself up to date.** Ticking an item off adds it to your stock; items running low go back on a list automatically if you want.
+- **Item catalogue** with typo-tolerant search, prices per store, and reusable templates.
+- **Receipt scanning** on the phone itself: the photo is read on-device, matching items are ticked off.
+- **Accounts** with optional two-factor login, invites by link, English and German, light and dark mode.
+- **Installable** as an app on your home screen (PWA).
 
-| File | What |
+## Quick start
+
+Try it without a database (demo data, no login):
+
+```bash
+docker compose -f docker-compose.demo.yml up --build   # then open https://localhost:8443
+```
+
+Run it for real:
+
+```bash
+cp .env.example .env      # set DB_PASSWORD, MYSQL_ROOT_PASSWORD and SESSION_SECRET (openssl rand -hex 32)
+docker compose up -d --build
+```
+
+Open `https://<your-host>` and register: the first user creates a household and invites the others.
+Details, TLS, backups and Kubernetes: [docs/install.md](docs/install.md).
+
+## Docs
+
+| | |
 |---|---|
-| `docker-compose.yml` | The full stack: app, MySQL, Redis, and Quickwit search with `--profile search`. Configured by `.env`. |
-| `docker-compose.demo.yml` | Database-free demo: no login, in-memory sample data. |
+| [Install](docs/install.md) | Docker Compose, TLS, updates, backups, Kubernetes |
+| [Configuration](docs/configuration.md) | Every environment variable |
+| [Development](docs/development.md) | Local setup, tests, project layout |
+| [API](docs/API.md) · [Database](docs/DATABASE.md) · [Security](docs/SECURITY.md) | Reference |
+| [Architecture](ARCHITECTURE.md) | Components and how they connect |
 
-Run the whole stack in containers:
+## Built with
 
-```bash
-cp .env.example .env             # set DB_PASSWORD, MYSQL_ROOT_PASSWORD, SESSION_SECRET
-docker compose up -d --build     # https://localhost (self-signed unless ./tls has a cert)
-docker compose --profile search up -d --build   # same, plus Quickwit (set QUICKWIT_URL in .env)
-docker compose -f docker-compose.demo.yml up --build   # demo on https://localhost:8443
-```
+Go · React · TypeScript · Vite · MySQL · optional Redis and Quickwit · tesseract.js
 
-Develop with the Go server running natively (needs Go, Bun and Docker):
+## License
 
-```bash
-bun install
-bun run build                    # frontend -> dist/
-docker compose up -d mysql redis # backing services only, on 127.0.0.1
-set -a; . ./.env; set +a         # DB_HOST=localhost etc. from .env
-export REDIS_URL=redis://127.0.0.1:6379/0
-bun run dev                      # Go backend (:80/:443) + Vite dev server
-```
-
-The Go server itself reads its configuration from the environment only (it never opens `.env`); see [`backend/README.md`](backend/README.md) for the layout and the `migrate` / `reindex-quickwit` subcommands.
-
-## Architecture
-
-Browse the [architecture graph](ARCHITECTURE.md) for components, dependencies and source links.
+[GPL-3.0](LICENSE)

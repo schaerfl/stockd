@@ -1,129 +1,140 @@
 # Security
 
-This document describes the security controls implemented in Stockd.
+What the server does to protect accounts and data, as implemented in
+[`backend/internal/routes/auth.go`](../backend/internal/routes/auth.go) and
+[`backend/internal/middleware/`](../backend/internal/middleware/).
 
----
+## Reporting a vulnerability
 
-## Password Hashing
+Please do not open a public issue. Open a private security advisory on GitHub
+for this repository instead.
 
-Passwords are hashed with **Argon2id** before storage. No plain-text or reversibly-encoded password ever touches the database.
+## Passwords
 
-Parameters:
+- Hashed with **argon2id**: 64 MiB memory, 3 iterations, parallelism 1, 16-byte
+  random salt, 32-byte hash, stored in PHC format.
+- At most two hashes are computed at a time, so a flood of logins cannot
+  exhaust memory.
+- Length 8 to 128 characters. The password is hashed exactly as typed.
+- A login for an unknown email still computes a hash, so the response time
+  does not reveal whether the account exists. The error is the same:
+  `401 Invalid credentials`.
 
-| Parameter   | Value  |
-|-------------|--------|
-| memoryCost  | 65536 (64 MB) |
-| timeCost    | 3 iterations  |
-| parallelism | 1             |
-| outputLen   | 32 bytes       |
+## Sessions
 
-Argon2id is preferred over bcrypt and scrypt because it combines resistance to GPU attacks (via memory hardness) with side-channel resistance.
+- A session is a random UUID stored in the `sessions` table. The cookie only
+  carries that ID.
+- Cookie `session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` =
+  `SESSION_MAX_AGE_DAYS`, and `Secure` when `NODE_ENV=production`.
+- A session ends at its absolute expiry (`SESSION_MAX_AGE_DAYS`, default 30)
+  or after `SESSION_INACTIVITY_DAYS` (default 7) without use. Both are checked
+  on the server. Expired rows are deleted daily.
+- Logout deletes the session row. Changing the password ends all other
+  sessions of the user (the client can opt out with
+  `sign_out_other_sessions: false`). A password reset ends all sessions.
+- Setting `users.is_locked = 1` in the database blocks an account: login fails
+  and existing sessions stop working (with Redis, within the 5-minute session
+  cache). The app never sets it itself.
+- Open WebSockets are re-checked every `WS_REVALIDATE_MS` (default 60 s) and
+  closed when their session or household membership is gone.
 
----
+## Two-factor authentication (TOTP)
 
-## TOTP Secret Encryption
+- RFC 6238: SHA-1, 6 digits, 30 s steps, one step of clock drift accepted.
+- The secret is stored encrypted with **AES-256-GCM** (random 12-byte IV) under
+  a key derived from `SESSION_SECRET`. Changing `SESSION_SECRET` makes stored
+  secrets unreadable.
+- **Replay protection:** the last accepted time step is stored per user
+  (`totp_last_step`); a code is accepted only for a newer step, so each code
+  works once.
+- With 2FA on, a correct password creates a pending session valid for 5
+  minutes. Only a correct code turns it into a real session.
+- Failed codes count toward the login lockout below.
+- Enabling 2FA requires confirming a first code. Disabling it requires the
+  password and a code.
 
-TOTP secrets are never stored in plain text. Before writing to the database, each secret is encrypted with **AES-256-GCM** using a key derived from `SESSION_SECRET`. A random 96-bit IV is generated per encryption operation and stored alongside the ciphertext. The authentication tag produced by GCM is verified on every read, providing both confidentiality and integrity.
+## Login lockout
 
----
+Every attempt is written to `login_log` (kept 30 days). Before checking the
+password, the server counts failed attempts:
 
-## Session Cookies
+| Scope | Default limit | Locked for (`Retry-After`) |
+|---|---|---|
+| One IP, any account, last 15 min | 20 (`LOGIN_IP_MAX_PER_15MIN`) | 30 min |
+| One account, last 24 h | 20 (`LOGIN_MAX_PER_DAY`) | 24 h |
+| One account, last hour | 10 (`LOGIN_MAX_PER_HOUR`) | 1 h |
+| One account, last 15 min | 5 (`LOGIN_MAX_PER_15MIN`) | 15 min |
 
-Sessions use **httpOnly**, **SameSite=Strict** cookies. The `Secure` attribute is set in production.
+A locked login gets `429` with `Retry-After`. Attempts made while locked count
+as failures too.
 
-- `httpOnly` prevents client-side JavaScript from reading the session ID.
-- `SameSite=Strict` blocks the cookie from being sent in cross-site requests, mitigating CSRF.
-- Absolute expiry (`SESSION_MAX_AGE_DAYS`) and inactivity expiry (`SESSION_INACTIVITY_DAYS`) are both enforced server-side; the session record is invalidated even if the cookie is still present.
+## Password reset
 
----
+The reset token is a random UUID. Only its SHA-256 hash is stored. It is
+valid for 1 hour and once; requesting a new one invalidates older ones. The
+response is the same whether or not the email exists. In production the link
+is built from `CORS_ORIGIN` only, never from the request's `Host` header.
 
-## Login Rate Limiting
+## Rate limiting and request limits
 
-Two independent lockout mechanisms protect the login endpoint.
+- **Per-IP rate limit** on every request, including the WebSocket upgrade:
+  more than `RATE_LIMIT_RPS` (default 200) requests in a 60 s window blocks the
+  IP for `RATE_LIMIT_BLOCK_SECS` (default 30 s) with `429`. Shared across
+  replicas through Redis, in memory otherwise.
+- **WebSockets:** at most 5 open per IP.
+- **Body size:** JSON bodies up to `MAX_BODY_BYTES` (default 64 KiB), avatars
+  5 MB, receipt photos 8 MB, anything above 128 MiB is refused before reading.
+- **Time:** API requests time out after `REQUEST_TIMEOUT_MS` (default 10 s);
+  connections idle for 10 s are closed.
 
-### Per-user lockout (tiered)
+### Client IP
 
-Failed attempts against a specific account are counted across three time windows:
+The client IP is the first entry of `X-Forwarded-For`, else `X-Real-IP`, else
+`127.0.0.1`. The socket address is not used, and the headers are trusted from
+anyone. Consequences:
 
-| Window    | Maximum failures |
-|-----------|-----------------|
-| 15 minutes | 5              |
-| 1 hour     | 10             |
-| 24 hours   | 20             |
+- Run stockd behind a reverse proxy that **overwrites** `X-Forwarded-For`.
+  Otherwise a client can pick any IP per request and evade the IP limits.
+- Without such a proxy, all clients count as `127.0.0.1` and share one rate
+  limit, one IP lockout and the 5-WebSocket cap.
 
-Once any threshold is exceeded the account is locked out for the remainder of the corresponding window and the response is identical to an invalid-credentials response to avoid user enumeration.
+## Input handling
 
-### Per-IP lockout
+- All SQL uses parameterised queries.
+- Request bodies are validated against a schema per endpoint (types, lengths,
+  formats); unknown fields are dropped.
+- Most text input (names, notes) has HTML tags and NUL characters removed and
+  is trimmed. The frontend renders all text escaped and uses no raw HTML.
+- Uploads must have an `image/*` type. Avatars are stored as
+  `<userId>.<jpg|png|webp>`, receipts as `<uuid>.<ext>`; client file names are
+  never used as paths.
 
-All login attempts (regardless of account) from a single IP are counted over a 15-minute window. If the count exceeds `LOGIN_IP_MAX_PER_15MIN` (default 20), the IP is blocked for 30 minutes.
+## HTTP headers
 
----
+Every routed response carries:
 
-## DDoS Protection — Sliding Window Rate Limiter
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; worker-src 'self' blob:` |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `no-referrer` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
+| `Access-Control-Allow-Origin` | the fixed `CORS_ORIGIN`, never the request's `Origin` |
 
-All routes pass through a sliding-window rate limiter keyed by client IP. The default limit is 60 requests per minute. An IP that exceeds the limit receives a `429 Too Many Requests` response and is blocked for `RATE_LIMIT_BLOCK_SECS` (default 300 seconds).
+`'wasm-unsafe-eval'` is needed by the on-device receipt OCR (tesseract.js).
+`camera=()` does not affect receipt photos: the app takes them through a file
+input, not the camera API.
 
----
+## TLS
 
-## Body Size Guard
+The server serves HTTPS on 443 (TLS 1.2 or newer) and the same app over plain
+HTTP on 80, without a redirect. Without `TLS_CERT_PATH`/`TLS_KEY_PATH` it
+generates a self-signed ECDSA certificate at startup. Use a real certificate or
+a TLS-terminating proxy for anything outside a trusted LAN.
 
-Request bodies are rejected before parsing if their `Content-Length` exceeds `MAX_BODY_BYTES` (default 65536 bytes / 64 KB). This prevents memory exhaustion from oversized payloads.
+## Demo mode
 
----
-
-## Request Timeout
-
-Each request is cancelled after `REQUEST_TIMEOUT_MS` (default 10000 ms / 10 seconds) if a response has not been sent. This bounds resource consumption from slow or stalled clients.
-
----
-
-## SQL Injection Prevention
-
-All database queries use **parameterized statements** (prepared statements via `mysql2`). User-supplied values are never interpolated into query strings.
-
----
-
-## Input Sanitization
-
-User-supplied strings are sanitized before use:
-
-- HTML and `<script>` tags are stripped.
-- Null bytes (`\0`) are removed.
-- Leading and trailing whitespace is trimmed.
-
-Sanitization is applied at the boundary (request parsing) so that stored data and downstream consumers are not affected by injection attempts.
-
----
-
-## Security Headers
-
-The following HTTP response headers are set on every response:
-
-| Header                      | Value / Policy                                      |
-|-----------------------------|-----------------------------------------------------|
-| Content-Security-Policy     | Restrictive policy; disallows inline scripts and external resources by default |
-| X-Frame-Options             | `DENY`                                              |
-| X-Content-Type-Options      | `nosniff`                                           |
-| Referrer-Policy             | `strict-origin-when-cross-origin`                   |
-| Permissions-Policy          | Disables unused browser features (camera, microphone, geolocation, etc.) |
-
-`X-Frame-Options: DENY` prevents the application from being embedded in an iframe, mitigating clickjacking.
-
-`X-Content-Type-Options: nosniff` prevents browsers from MIME-sniffing responses away from the declared content type.
-
----
-
-## HTTPS
-
-The server runs exclusively over HTTPS. If `TLS_CERT_PATH` and `TLS_KEY_PATH` are not configured, a self-signed certificate is generated at startup (suitable for development and internal use only). In production, a valid certificate issued by a trusted CA must be provided.
-
-Plain HTTP connections are not accepted.
-
----
-
-## Constant-Time Comparisons
-
-Two operations use constant-time comparison to prevent timing attacks:
-
-- **Invite codes** — household invite codes are compared using a constant-time byte-equality function so that an attacker cannot probe for valid codes by measuring response times.
-- **Password verification on unknown users** — when a login attempt is made for an email address that does not exist, a dummy Argon2id verification is performed against a static hash. This ensures that the response time for unknown emails is indistinguishable from the response time for known-but-wrong-password attempts, preventing user enumeration via timing.
+`DEMO_MODE=true` disables authentication completely and serves fixture data.
+It is off unless the value is exactly `true`, and the server prints a banner
+at startup when it is on.

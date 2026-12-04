@@ -84,10 +84,12 @@ optional accelerators, and demo mode uses in-memory fixtures.
 
 ## Where to start
 
-- For an endpoint change, follow the [API contract](docs/API.md) to the router,
+- For an endpoint change, follow the [API reference](docs/API.md) and the
+  [API contract](tests/parity/contract/README.md) to the router,
   the domain route and its matching frontend API client method.
 - For schema changes, start with the numbered migrations and the queries that
   use the affected tables. Review the [database reference](docs/DATABASE.md).
-- For runtime settings and deployment, start with [parameters](docs/PARAMETERS.md).
+- For runtime settings and deployment, start with [configuration](docs/configuration.md)
+  and [install](docs/install.md).
 - For authentication changes, read the [security notes](docs/SECURITY.md) and
   trace both the HTTP session middleware and WebSocket upgrade.

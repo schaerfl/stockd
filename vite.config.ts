@@ -80,7 +80,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: 'https://localhost:443', secure: false, changeOrigin: true },
+      '/api': { target: 'https://localhost:443', secure: false, changeOrigin: true, ws: true },
       '/ws': { target: 'wss://localhost:443', secure: false, ws: true },
     },
   },
