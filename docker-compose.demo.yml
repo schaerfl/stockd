@@ -1,15 +1,16 @@
 # Demo instance — no database, no login.
 #
+#   docker compose -f docker-compose.demo.yml pull   # published image, or:
 #   docker compose -f docker-compose.demo.yml up --build
-#   open https://localhost
+#   open https://localhost:8443
 #
 # DEMO_MODE disables authentication and serves in-memory fixture data, so this
 # stack has no MySQL service at all. Use it for UI work, screenshots and
 # throwaway demos — never point it at real data.
 services:
   app:
+    image: ghcr.io/schaerfl/stockd:${STOCKD_VERSION:-latest}
     build: .
-    image: stockd:local
     ports:
       - "8080:80"
       - "8443:443"

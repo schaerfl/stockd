@@ -3,8 +3,10 @@
 stockd ships as one container image: the Go server, the built web app and the
 database migrations. It needs MySQL 8. Redis and Quickwit are optional.
 
-The supported path is Docker Compose, built from source. The image runs on
-linux/amd64 and linux/arm64 (for example a Raspberry Pi).
+The supported path is Docker Compose with the published image
+`ghcr.io/schaerfl/stockd` (linux/amd64 and linux/arm64, for example a Raspberry
+Pi). Tags: `v<version>` for each release and `latest`. You can also build the
+image from source.
 
 ## Docker Compose
 
@@ -30,9 +32,13 @@ Then build and start:
 
 ```bash
 mkdir -p tls
-docker compose up -d --build
+docker compose pull             # or skip this and use `up -d --build` to build from source
+docker compose up -d
 docker compose logs -f app      # wait for "HTTPS server running"
 ```
+
+`STOCKD_VERSION` in `.env` pins the image tag (for example `v0.1.2`); the
+default is `latest`.
 
 This starts three containers: `app`, `mysql` and `redis`. MySQL and Redis
 publish their ports on `127.0.0.1` only. Data lives in two named volumes:
@@ -86,7 +92,7 @@ with fuzzy ranking works without it. To enable it, set
 `QUICKWIT_URL=http://quickwit:7280` in `.env`, then:
 
 ```bash
-docker compose --profile search up -d --build
+docker compose --profile search up -d
 docker compose exec app /app/stockd reindex-quickwit   # index existing items once
 ```
 
@@ -95,10 +101,11 @@ docker compose exec app /app/stockd reindex-quickwit   # index existing items on
 A database-free instance with sample data and no login:
 
 ```bash
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 8443:443 -e DEMO_MODE=true ghcr.io/schaerfl/stockd
+# or: docker compose -f docker-compose.demo.yml up   (ports 8080 and 8443)
 ```
 
-Open `https://localhost:8443` (or `http://localhost:8080`). Changes are not
+Open `https://localhost:8443` (Compose also serves `http://localhost:8080`). Changes are not
 saved. `DEMO_MODE` turns authentication off: never set it on an instance with
 real data.
 
@@ -116,8 +123,8 @@ connections with `docker compose up -d --no-deps app`.
 ## Updating
 
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull && docker compose up -d     # published image
+git pull && docker compose up -d --build        # built from source
 ```
 
 Database migrations are embedded in the binary and run automatically at every
@@ -152,8 +159,8 @@ docker compose restart app
 
 There are no manifests in this repository. What a deployment needs:
 
-- The image built from the `Dockerfile`. It starts `/app/stockd` from `/app`
-  and listens on 80 and 443.
+- The image `ghcr.io/schaerfl/stockd:<version>` (or one built from the
+  `Dockerfile`). It starts `/app/stockd` from `/app` and listens on 80 and 443.
 - The environment variables from [configuration.md](configuration.md), at
   least `NODE_ENV=production`, `DB_*`, `SESSION_SECRET` (from a Secret) and
   `CORS_ORIGIN`.

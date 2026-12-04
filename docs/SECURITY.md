@@ -1,13 +1,29 @@
 # Security
 
-What the server does to protect accounts and data, as implemented in
+How stockd protects accounts and data, what you should do when you run it, and
+what it does not protect against. Everything here describes the code in
 [`backend/internal/routes/auth.go`](../backend/internal/routes/auth.go) and
 [`backend/internal/middleware/`](../backend/internal/middleware/).
 
 ## Reporting a vulnerability
 
-Please do not open a public issue. Open a private security advisory on GitHub
-for this repository instead.
+Please do not open a public issue. Report it privately through
+[GitHub security advisories](https://github.com/schaerfl/stockd/security/advisories/new)
+with the affected version, steps to reproduce and the impact you see.
+stockd is maintained in spare time: expect an answer within a week and a fix
+in the next release. Only the latest release receives security fixes.
+
+## Running it safely
+
+- Put a reverse proxy in front that terminates TLS with a real certificate and
+  **overwrites** `X-Forwarded-For` (see [Client IP](#client-ip)).
+- Set a long random `SESSION_SECRET` (`openssl rand -hex 32`) and keep it:
+  changing it breaks every two-factor setup.
+- Set `CORS_ORIGIN` to the public URL; password-reset links are built from it.
+- Never expose MySQL or Redis. The Compose file publishes them on
+  `127.0.0.1` only.
+- Never set `DEMO_MODE` on an instance with real data.
+- Back up the database and the uploads volume, and keep the image up to date.
 
 ## Passwords
 
@@ -138,3 +154,19 @@ a TLS-terminating proxy for anything outside a trusted LAN.
 `DEMO_MODE=true` disables authentication completely and serves fixture data.
 It is off unless the value is exactly `true`, and the server prints a banner
 at startup when it is on.
+
+## Known limitations
+
+- **Client IP comes from headers.** Without a proxy that overwrites
+  `X-Forwarded-For`, IP-based limits are shared by everyone or can be evaded
+  (see [Client IP](#client-ip)).
+- **No CSRF token.** Cross-site requests are blocked by the `SameSite=Lax`
+  session cookie and the fixed CORS origin, not by a token. Don't host other,
+  untrusted apps on the same site (same registrable domain).
+- **No email verification.** Anyone who can reach the instance can register an
+  account. It starts with no access to existing households until invited.
+- **Plain HTTP on port 80** serves the full app without redirecting. Don't
+  expose port 80 directly; let the proxy redirect.
+- **Account lock is manual.** There is no admin UI; blocking a user means
+  setting `users.is_locked = 1` in the database.
+

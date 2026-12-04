@@ -26,15 +26,17 @@
 Try it without a database (demo data, no login):
 
 ```bash
-docker compose -f docker-compose.demo.yml up --build   # then open https://localhost:8443
+docker run --rm -p 8443:443 -e DEMO_MODE=true ghcr.io/schaerfl/stockd   # then open https://localhost:8443
 ```
 
 Run it for real:
 
 ```bash
 cp .env.example .env      # set DB_PASSWORD, MYSQL_ROOT_PASSWORD and SESSION_SECRET (openssl rand -hex 32)
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
+
+The image is `ghcr.io/schaerfl/stockd` (linux/amd64 and linux/arm64); pin a release with `STOCKD_VERSION=v0.1.2` in `.env`.
 
 Open `https://<your-host>` and register: the first user creates a household and invites the others.
 Details, TLS, backups and Kubernetes: [docs/install.md](docs/install.md).
@@ -48,6 +50,7 @@ Details, TLS, backups and Kubernetes: [docs/install.md](docs/install.md).
 | [Development](docs/development.md) | Local setup, tests, project layout |
 | [API](docs/API.md) · [Database](docs/DATABASE.md) · [Security](docs/SECURITY.md) | Reference |
 | [Architecture](ARCHITECTURE.md) | Components and how they connect |
+| [Roadmap](roadmap/README.md) | Ideas for what comes next |
 
 ## Built with
 

@@ -1,7 +1,8 @@
 # stockd — full stack: app + MySQL + Redis, Quickwit search as an option.
 #
 #   cp .env.example .env          # set DB_PASSWORD, MYSQL_ROOT_PASSWORD, SESSION_SECRET
-#   docker compose up -d --build  # https://localhost
+#   docker compose up -d          # published image (STOCKD_VERSION, default latest)
+#   docker compose up -d --build  # or build it from this checkout instead
 #
 # Optional search index (Quickwit): set QUICKWIT_URL=http://quickwit:7280 in
 # .env and start with the profile:
@@ -20,8 +21,10 @@
 
 services:
   app:
+    # Published multi-arch image (amd64/arm64). `--build` builds it from this
+    # checkout under the same name instead.
+    image: ghcr.io/schaerfl/stockd:${STOCKD_VERSION:-latest}
     build: .
-    image: stockd:local
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-80}:80"
