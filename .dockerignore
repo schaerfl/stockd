@@ -12,6 +12,5 @@ tests/
 scripts/
 docs/
 design/
-brag-output/
 .orchestrator/
 .claude
