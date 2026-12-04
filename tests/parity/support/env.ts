@@ -49,6 +49,8 @@ export const parity = {
   requestTimeoutMs: num('PARITY_REQUEST_TIMEOUT_MS', 3000),
   /** WS_REVALIDATE_MS: how often open WebSockets are re-validated (Go addition). */
   wsRevalidateMs: num('PARITY_WS_REVALIDATE_MS', 500),
+  /** TRUSTED_PROXIES as run.sh sets it: the test client connects from loopback. */
+  trustedProxies: process.env.PARITY_TRUSTED_PROXIES ?? '127.0.0.0/8,::1',
   db: {
     hostname: process.env.PARITY_DB_HOST ?? '127.0.0.1',
     port: num('PARITY_DB_PORT', 33306),

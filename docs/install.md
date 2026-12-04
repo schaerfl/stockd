@@ -73,12 +73,13 @@ app's port 443 (skip certificate verification for the self-signed one) or
 port 80, and:
 
 - forward WebSocket upgrades on `/api/ws`;
-- set `X-Forwarded-For` (overwrite, do not append to, what the client sent).
+- set `X-Forwarded-For` or `X-Real-IP`.
 
-stockd takes the client IP from `X-Forwarded-For` or `X-Real-IP` only. Without
-a proxy that sets them, every client counts as the same IP: the rate limit
-(`RATE_LIMIT_RPS`), the login IP lockout and the cap of 5 WebSockets per IP
-then apply to all users together. See [SECURITY.md](SECURITY.md#client-ip).
+stockd believes those headers only from `TRUSTED_PROXIES`, by default loopback
+and private addresses, which covers proxies in Docker and Kubernetes. A proxy
+on a public address must be added there. Without a proxy nothing needs
+configuring: clients are identified by their own address. See
+[SECURITY.md](SECURITY.md#client-ip).
 
 ## Optional services
 

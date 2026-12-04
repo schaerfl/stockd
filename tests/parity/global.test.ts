@@ -562,18 +562,23 @@ parityDescribe('DDoS guard (RATE_LIMIT_RPS requests per IP per 60 s window)', ()
   }, { modes: ['redis'] });
 
   parityTest(
-    'the client IP is the first X-Forwarded-For entry',
+    'behind a trusted proxy the client IP is the rightmost untrusted X-Forwarded-For entry (changed 2026-12)',
     async () => {
+      // The test client connects from loopback, which run.sh trusts
+      // (TRUSTED_PROXIES). A client-supplied entry in front of the real one
+      // does not change who is counted.
       const ip = uniqueIp();
-      const proxy = uniqueIp();
-      const statuses = await burst(parity.rateLimitRps, { 'X-Forwarded-For': `${ip}, ${proxy}` });
+      const spoofed = uniqueIp();
+      const statuses = await burst(parity.rateLimitRps, { 'X-Forwarded-For': `${spoofed}, ${ip}` });
       expect(statuses).toEqual(Array(parity.rateLimitRps).fill(204));
 
       const blocked = await new ParityClient({ ip }).get('/health');
       expect(blocked.status).toBe(429);
-      // The proxy hop is not the client and was never counted.
-      const viaProxy = await new ParityClient({ ip: proxy }).get('/health');
-      expect(viaProxy.status).toBe(200);
+      const viaSpoofed = await new ParityClient({ ip: spoofed }).get('/health');
+      expect(viaSpoofed.status).toBe(200);
+      // A trusted hop after the client is skipped.
+      const viaTrustedHop = await new ParityClient().get('/health', { headers: { 'X-Forwarded-For': `${ip}, 127.0.0.1` } });
+      expect(viaTrustedHop.status).toBe(429);
     },
     { timeout: 30000 },
   );

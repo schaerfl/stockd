@@ -16,12 +16,14 @@ package config
 
 import (
 	"math"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Config is the process configuration. Treat it as read-only after Load.
@@ -58,6 +60,13 @@ type Config struct {
 	// addition, not a Bun variable). Unset, empty, 0 or anything that is not
 	// a positive finite number gives DefaultWSRevalidate.
 	WSRevalidate time.Duration
+	// TrustedProxies are the peers whose X-Forwarded-For / X-Real-IP headers
+	// are believed (TRUSTED_PROXIES: comma-separated IPs or CIDRs, "none" for
+	// no proxy at all; unset or empty = DefaultTrustedProxies).
+	TrustedProxies []netip.Prefix
+	// TrustedProxiesInvalid lists TRUSTED_PROXIES entries that did not parse
+	// (logged at startup and ignored).
+	TrustedProxiesInvalid []string
 
 	TLSCertPath string // TLS_CERT_PATH ("" = unset)
 	TLSKeyPath  string // TLS_KEY_PATH ("" = unset)
@@ -147,6 +156,7 @@ func FromLookup(lookup func(string) (string, bool), baseDir string) *Config {
 	c.MaxBodyBytes = num("MAX_BODY_BYTES", 65536)
 	c.RequestTimeoutMs = num("REQUEST_TIMEOUT_MS", 10000)
 	c.WSRevalidate = wsRevalidate(lookup)
+	c.TrustedProxies, c.TrustedProxiesInvalid = ParseTrustedProxies(str("TRUSTED_PROXIES", ""))
 
 	c.TLSCertPath = str("TLS_CERT_PATH", "")
 	c.TLSKeyPath = str("TLS_KEY_PATH", "")
@@ -184,6 +194,43 @@ func FromLookup(lookup func(string) (string, bool), baseDir string) *Config {
 	c.QuickwitURL = str("QUICKWIT_URL", "")
 	c.DistDir = filepath.Join(baseDir, "dist")
 	return c
+}
+
+// DefaultTrustedProxies is the TRUSTED_PROXIES default: loopback and the
+// private ranges, where reverse proxies in Docker and Kubernetes live. A
+// client connecting from a public address is never a trusted proxy.
+var DefaultTrustedProxies = []string{
+	"127.0.0.0/8", "::1/128",
+	"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+	"fc00::/7",
+}
+
+// ParseTrustedProxies parses TRUSTED_PROXIES: entries separated by commas or
+// whitespace, each an IP address or a CIDR prefix. "" means the default list,
+// "none" means no trusted proxy. Entries that do not parse are returned in
+// invalid and otherwise ignored.
+func ParseTrustedProxies(raw string) (prefixes []netip.Prefix, invalid []string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		for _, s := range DefaultTrustedProxies {
+			prefixes = append(prefixes, netip.MustParsePrefix(s))
+		}
+		return prefixes, nil
+	}
+	if strings.EqualFold(raw, "none") {
+		return nil, nil
+	}
+	for _, f := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		if p, err := netip.ParsePrefix(f); err == nil {
+			prefixes = append(prefixes, p.Masked())
+		} else if a, err := netip.ParseAddr(f); err == nil {
+			a = a.Unmap()
+			prefixes = append(prefixes, netip.PrefixFrom(a, a.BitLen()))
+		} else {
+			invalid = append(invalid, f)
+		}
+	}
+	return prefixes, invalid
 }
 
 // DefaultWSRevalidate is the WS_REVALIDATE_MS default (60 s).

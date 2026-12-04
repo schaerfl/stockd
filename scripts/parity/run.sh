@@ -52,6 +52,7 @@ CONTRACT_ENV=(
   # WebSocket re-validation interval (60 s by default): short, so tests see
   # a logged-out or removed member's socket close within ~2 s.
   WS_REVALIDATE_MS=500
+  TRUSTED_PROXIES=127.0.0.0/8,::1
   TOTP_ISSUER=StockdParity
   CORS_ORIGIN=https://stockd.parity.test
   "SMTP_FROM=Stockd Parity <noreply@parity.test>"

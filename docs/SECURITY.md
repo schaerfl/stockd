@@ -15,8 +15,9 @@ in the next release. Only the latest release receives security fixes.
 
 ## Running it safely
 
-- Put a reverse proxy in front that terminates TLS with a real certificate and
-  **overwrites** `X-Forwarded-For` (see [Client IP](#client-ip)).
+- Put a reverse proxy in front that terminates TLS with a real certificate,
+  and list it in `TRUSTED_PROXIES` if it is not on a private address (see
+  [Client IP](#client-ip)).
 - Set a long random `SESSION_SECRET` (`openssl rand -hex 32`) and keep it:
   changing it breaks every two-factor setup.
 - Set `CORS_ORIGIN` to the public URL; password-reset links are built from it.
@@ -105,14 +106,19 @@ is built from `CORS_ORIGIN` only, never from the request's `Host` header.
 
 ### Client IP
 
-The client IP is the first entry of `X-Forwarded-For`, else `X-Real-IP`, else
-`127.0.0.1`. The socket address is not used, and the headers are trusted from
-anyone. Consequences:
+Rate limits, lockouts and the WebSocket cap are keyed on the client IP:
 
-- Run stockd behind a reverse proxy that **overwrites** `X-Forwarded-For`.
-  Otherwise a client can pick any IP per request and evade the IP limits.
-- Without such a proxy, all clients count as `127.0.0.1` and share one rate
-  limit, one IP lockout and the 5-WebSocket cap.
+- A client that connects directly is identified by its connection address.
+  Any `X-Forwarded-For` or `X-Real-IP` it sends is ignored.
+- Only connections from `TRUSTED_PROXIES` (default: loopback and the private
+  ranges 10/8, 172.16/12, 192.168/16, fc00::/7) may name the client. stockd
+  reads `X-Forwarded-For` from the right and takes the first address that is
+  not a trusted proxy, so entries a client adds in front are ignored.
+  Otherwise it uses `X-Real-IP`.
+
+With the default list, clients on your LAN connect from trusted ranges and
+could set these headers themselves. Set `TRUSTED_PROXIES` to your proxy's
+address (or `none` without a proxy) if LAN clients are not trusted.
 
 ## Input handling
 
@@ -157,9 +163,9 @@ at startup when it is on.
 
 ## Known limitations
 
-- **Client IP comes from headers.** Without a proxy that overwrites
-  `X-Forwarded-For`, IP-based limits are shared by everyone or can be evaded
-  (see [Client IP](#client-ip)).
+- **Private networks are trusted proxies by default.** A client on a private
+  address can choose the IP its limits are counted under; narrow
+  `TRUSTED_PROXIES` if that matters (see [Client IP](#client-ip)).
 - **No CSRF token.** Cross-site requests are blocked by the `SameSite=Lax`
   session cookie and the fixed CORS origin, not by a token. Don't host other,
   untrusted apps on the same site (same registrable domain).

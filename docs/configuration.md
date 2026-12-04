@@ -55,9 +55,7 @@ Sessions are random IDs stored in MySQL; `SESSION_SECRET` does not sign them.
 | `MAX_BODY_BYTES` | `65536` | Largest JSON request body. Avatar (5 MB) and receipt (8 MB) uploads have their own limits |
 | `REQUEST_TIMEOUT_MS` | `10000` | An API request still running after this gets `408` |
 | `WS_REVALIDATE_MS` | `60000` | How often open WebSockets are re-checked against their session and household |
-
-The client IP comes from proxy headers only, see
-[install.md](install.md#behind-a-reverse-proxy).
+| `TRUSTED_PROXIES` | loopback + private ranges | Proxies allowed to name the client via `X-Forwarded-For` / `X-Real-IP`: comma-separated IPs or CIDRs, or `none`. Others are identified by their connection address. See [SECURITY.md](SECURITY.md#client-ip) |
 
 ## Optional services
 

@@ -152,11 +152,25 @@ Path parameters only match `[a-f0-9-]{36}` (lower-case hex and dashes, exactly
 
 ## 4. Client IP
 
-`X-Forwarded-For` first entry (split on `,`, trimmed) → else `X-Real-IP` →
-else the literal `127.0.0.1` (the socket address is **never** used). An
-empty `X-Forwarded-For` counts as absent. These headers are trusted from any
-client. The DDoS guard, the WS per-IP cap, `login_log.ip_address`,
-`sessions.ip_address` and the per-IP login lockout all use this value.
+Changed after the Go port (2026-12); Bun trusted the headers from anyone and
+never used the socket address.
+
+- If the connection's peer is **not** in `TRUSTED_PROXIES` (default: loopback
+  and the private ranges 10/8, 172.16/12, 192.168/16, fc00::/7; `none` = no
+  proxy), the client IP is the peer address. `X-Forwarded-For` and
+  `X-Real-IP` are ignored.
+- If the peer is a trusted proxy: `X-Forwarded-For` (repeated lines joined
+  with `, `) is read **from the right**; the first entry that parses as an IP
+  and is not itself a trusted proxy is the client. Unparsable entries are
+  skipped; if every entry is trusted, the leftmost is used. No usable
+  `X-Forwarded-For` → `X-Real-IP` if it is an IP → else the peer address.
+- Addresses are normalised (IPv4-mapped IPv6 unmapped, ports and zones
+  dropped).
+
+The DDoS guard, the WS per-IP cap, `login_log.ip_address`,
+`sessions.ip_address` and the per-IP login lockout all use this value. The
+parity runner sets `TRUSTED_PROXIES=127.0.0.0/8,::1` (the test client connects
+from loopback).
 
 ## 5. Headers
 
@@ -292,7 +306,6 @@ Session validity, expiry, inactivity and 2FA pending state: auth contract.
 - 408 and avatar-404 plain-text bodies are `application/octet-stream`.
 - The body cap runs before auth and skips `/api/auth/avatar` and `/api/receipts`.
 - `RATE_LIMIT_RPS` is per 60 s window.
-- `X-Forwarded-For` / `X-Real-IP` are trusted from anyone.
 - Migration failure at startup is not fatal.
 - `ADMIN_EMAIL` does nothing.
 

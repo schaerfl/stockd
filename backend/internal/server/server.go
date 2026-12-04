@@ -38,6 +38,10 @@ func New(cfg *config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	middleware.SetTrustedProxies(cfg.TrustedProxies)
+	for _, bad := range cfg.TrustedProxiesInvalid {
+		log.Printf("[stockd] TRUSTED_PROXIES: ignoring %q (not an IP address or CIDR)", bad)
+	}
 	return &Server{
 		deps:    deps,
 		ddos:    middleware.NewDDoSGuard(cfg, deps.Redis),
