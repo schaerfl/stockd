@@ -37,8 +37,8 @@ working directory.
 
 ### Local development
 
-Build the frontend once (`bun run build`, produces `dist/`), start MySQL
-(`docker compose -f docker-compose.db.yml up -d`, or use the dev stack), then
+Build the frontend once (`bun run build`, produces `dist/`), start MySQL and
+Redis (`docker compose up -d mysql redis`, published on 127.0.0.1), then
 from the repo root run `bun run dev` (Go backend plus the Vite dev server) or
 just `bun run dev:api` for the backend. The Go binary has no file watcher
 (restart it after a change) and reads no `.env` file: export `DB_*`,

@@ -10,18 +10,34 @@ Self hosted bring-like app which runs in docker and kubernetes cluster. Has a in
 
 ## Run locally
 
-Needs Go, Bun and Docker (for MySQL).
+Two Compose files:
+
+| File | What |
+|---|---|
+| `docker-compose.yml` | The full stack: app, MySQL, Redis, and Quickwit search with `--profile search`. Configured by `.env`. |
+| `docker-compose.demo.yml` | Database-free demo: no login, in-memory sample data. |
+
+Run the whole stack in containers:
+
+```bash
+cp .env.example .env             # set DB_PASSWORD, MYSQL_ROOT_PASSWORD, SESSION_SECRET
+docker compose up -d --build     # https://localhost (self-signed unless ./tls has a cert)
+docker compose --profile search up -d --build   # same, plus Quickwit (set QUICKWIT_URL in .env)
+docker compose -f docker-compose.demo.yml up --build   # demo on https://localhost:8443
+```
+
+Develop with the Go server running natively (needs Go, Bun and Docker):
 
 ```bash
 bun install
-bun run build                                # frontend -> dist/
-docker compose -f docker-compose.db.yml up -d   # MySQL on :3306
-export DB_HOST=127.0.0.1 DB_NAME=stockd DB_USER=stockd_app DB_PASSWORD=devpassword \
-       SESSION_SECRET=$(openssl rand -hex 32)
-bun run dev                                  # Go backend (:80/:443) + Vite dev server
+bun run build                    # frontend -> dist/
+docker compose up -d mysql redis # backing services only, on 127.0.0.1
+set -a; . ./.env; set +a         # DB_HOST=localhost etc. from .env
+export REDIS_URL=redis://127.0.0.1:6379/0
+bun run dev                      # Go backend (:80/:443) + Vite dev server
 ```
 
-Or run everything in containers: `docker compose -f docker-compose.dev.yml up --build` (rebuild after each code change), or `docker compose -f docker-compose.demo.yml up --build` for a database-free demo. The backend reads its configuration from the environment only (no `.env` file); see [`backend/README.md`](backend/README.md) for the layout and the `migrate` / `reindex-quickwit` subcommands.
+The Go server itself reads its configuration from the environment only (it never opens `.env`); see [`backend/README.md`](backend/README.md) for the layout and the `migrate` / `reindex-quickwit` subcommands.
 
 ## Architecture
 

@@ -9,6 +9,7 @@
 services:
   app:
     build: .
+    image: stockd:local
     ports:
       - "8080:80"
       - "8443:443"
@@ -18,3 +19,7 @@ services:
       PORT: 443
       # Still required by the config loader even though nothing reads the DB.
       SESSION_SECRET: ${SESSION_SECRET:-demosecretdemosecretdemosecretdemosecretdemosecretdemosecret0000}
+    # The image runs as UID 10001 and binds 80/443. Docker allows that by
+    # default; Podman needs it spelled out.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0

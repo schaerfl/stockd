@@ -15,3 +15,6 @@ bun.lockb
 
 # Go backend build output
 backend/bin/
+
+# Optional TLS certificate for docker-compose.yml
+tls/

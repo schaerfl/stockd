@@ -32,7 +32,7 @@ optional accelerators, and demo mode uses in-memory fixtures.
 | demo | In-memory API responses and seed fixtures | [Demo handler](backend/internal/demo/demo.go), [fixtures](backend/internal/demo/fixtures.go) |
 | image | Vite build, Go cross-compile and Alpine runtime image | [Dockerfile](Dockerfile) |
 | ci | Jenkins version tagging, image build and GHCR publishing | [Jenkinsfile](Jenkinsfile), [package metadata](package.json) |
-| compose | Local Compose stack with app and MySQL | [Compose](docker-compose.yml) |
+| compose | Compose stacks: full (app, MySQL, Redis, optional Quickwit) and demo | [Compose](docker-compose.yml), [demo](docker-compose.demo.yml) |
 
 ## Dependencies
 
@@ -79,6 +79,8 @@ optional accelerators, and demo mode uses in-memory fixtures.
 | ci | builds and publishes | image | [Jenkinsfile](Jenkinsfile) |
 | compose | builds the app from | image | [Compose](docker-compose.yml) |
 | compose | starts a local | mysql | [Compose](docker-compose.yml) |
+| compose | starts a local | redis | [Compose](docker-compose.yml) |
+| compose | optionally starts a local | quickwit | [Compose](docker-compose.yml) |
 
 ## Where to start
 
