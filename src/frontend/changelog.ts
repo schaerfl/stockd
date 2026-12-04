@@ -34,6 +34,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Checking off or unchecking an item only changes your stock when the item actually changes state',
       'Live updates stop for devices that were signed out or removed from the household',
       'Several errors now show a clear message instead of a generic failure',
+      'Scanning a receipt photo reads its items again',
+      'Running low now uses the minimum you set for an item',
     ],
     de: [
       'Beim Ändern des Passworts kannst du dich auf allen anderen Geräten abmelden, standardmäßig eingeschaltet',
@@ -42,6 +44,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Abhaken oder Zurücksetzen eines Artikels ändert den Vorrat nur, wenn sich sein Zustand wirklich ändert',
       'Abgemeldete oder aus dem Haushalt entfernte Geräte erhalten keine Live-Updates mehr',
       'Mehrere Fehler zeigen jetzt eine klare Meldung statt eines allgemeinen Fehlers',
+      'Beim Scannen eines Kassenbons werden die Artikel wieder erkannt',
+      '„Geht zur Neige“ berücksichtigt jetzt das Minimum, das du für einen Artikel festlegst',
     ],
   },
   {

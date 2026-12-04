@@ -15,18 +15,33 @@ type Phase = 'capture' | 'processing' | 'review';
 // from the app itself (/tesseract, cached by the service worker after first
 // use), so a scan needs no internet access. The library is imported lazily so
 // its worker only loads when a scan actually starts.
+// A worker that dies (e.g. WASM refused to compile) never settles its
+// promises, so the scan is also bounded by the worker's error handler and a
+// timeout; either way the page falls back to manual entry.
+const OCR_TIMEOUT_MS = 120_000;
+
 async function ocrReceipt(image: string): Promise<string> {
   const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker(['deu', 'eng'], undefined, {
-    workerPath: '/tesseract/worker.min.js',
-    corePath: '/tesseract',
-    langPath: '/tesseract/lang',
-  });
+  let fail: (err: unknown) => void = () => {};
+  const failed = new Promise<never>((_, reject) => { fail = reject; });
+  const timer = setTimeout(() => fail(new Error('Receipt scan timed out')), OCR_TIMEOUT_MS);
+  let worker: Awaited<ReturnType<typeof createWorker>> | undefined;
   try {
-    const { data } = await worker.recognize(image);
+    worker = await Promise.race([
+      createWorker(['deu', 'eng'], undefined, {
+        workerPath: '/tesseract/worker.min.js',
+        corePath: '/tesseract',
+        langPath: '/tesseract/lang',
+        errorHandler: (err: unknown) => fail(err),
+      }),
+      failed,
+    ]);
+    const { data } = await Promise.race([worker.recognize(image), failed]);
     return data.text;
   } finally {
-    await worker.terminate();
+    clearTimeout(timer);
+    // terminate() can hang on a dead worker too; do not wait for it.
+    void worker?.terminate().catch(() => {});
   }
 }
 

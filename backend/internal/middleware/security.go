@@ -6,7 +6,7 @@ package middleware
 import "net/http"
 
 // ContentSecurityPolicy is the CSP every routed response carries.
-const ContentSecurityPolicy = "default-src 'self'; connect-src 'self' wss:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:"
+const ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; worker-src 'self' blob:"
 
 // SetSecurityHeaders is setSecurityHeaders from securityHeaders.ts: the nine
 // security/CORS headers (overwriting any the handler set) and no Server /

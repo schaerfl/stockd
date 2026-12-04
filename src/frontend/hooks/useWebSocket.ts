@@ -79,9 +79,17 @@ export function useWebSocket() {
     }, 30_000);
 
     // Reconnect on close with exponential backoff
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       clearInterval(ping);
       if (!mountedRef.current) return;
+      // 4001: the server ended this socket because the session ended or the
+      // user left the household. Refetch who we are so the app moves to the
+      // login or household-setup screen instead of showing stale data.
+      if (ev.code === 4001) {
+        qc.invalidateQueries({ queryKey: ['auth'] });
+        qc.invalidateQueries({ queryKey: ['household'] });
+        qc.invalidateQueries({ queryKey: ['lists'] });
+      }
       const delay = RECONNECT_DELAYS[Math.min(retriesRef.current, RECONNECT_DELAYS.length - 1)];
       retriesRef.current++;
       setTimeout(connect, delay);

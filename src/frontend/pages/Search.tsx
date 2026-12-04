@@ -12,7 +12,7 @@ import PageHeader from '../components/PageHeader';
 import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 import Modal from '../components/Modal';
-import { UNITS, CATEGORY_EMOJIS, LOW_STOCK_THRESHOLD } from '../lib/constants';
+import { UNITS, CATEGORY_EMOJIS, isLowStock } from '../lib/constants';
 import { pressable } from '../lib/a11y';
 import { useCurrency } from '../hooks/useCurrency';
 
@@ -97,8 +97,8 @@ export default function SearchPage() {
   // list are already loaded, so no extra API round-trips (and no new Redis
   // cache keys) are needed.
   const stockByName = useMemo(() => {
-    const map: Record<string, { quantity: number; unit: string | null }> = {};
-    for (const s of stockItems) map[s.name.toLowerCase().trim()] = { quantity: s.quantity, unit: s.unit };
+    const map: Record<string, { quantity: number; unit: string | null; min_quantity: number | null }> = {};
+    for (const s of stockItems) map[s.name.toLowerCase().trim()] = { quantity: s.quantity, unit: s.unit, min_quantity: s.min_quantity ?? null };
     return map;
   }, [stockItems]);
 
@@ -122,9 +122,11 @@ export default function SearchPage() {
         if (units.size === 0) units.add('pcs');
         if (!filterUnits.some((u) => units.has(u))) return false;
       }
-      const stockQty = stockByName[item.name.toLowerCase().trim()]?.quantity ?? 0;
-      if (filterStock === 'in' && stockQty <= LOW_STOCK_THRESHOLD) return false;
-      if (filterStock === 'low' && !(stockQty > 0 && stockQty <= LOW_STOCK_THRESHOLD)) return false;
+      const stockEntry = stockByName[item.name.toLowerCase().trim()];
+      const stockQty = stockEntry?.quantity ?? 0;
+      const low = isLowStock({ quantity: stockQty, min_quantity: stockEntry?.min_quantity });
+      if (filterStock === 'in' && low) return false;
+      if (filterStock === 'low' && !(stockQty > 0 && low)) return false;
       if (filterStock === 'out' && stockQty > 0) return false;
       if (qtyMin !== null && stockQty < qtyMin) return false;
       if (qtyMax !== null && stockQty > qtyMax) return false;

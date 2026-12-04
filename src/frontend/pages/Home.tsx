@@ -14,7 +14,7 @@ import { IconTile, CategoryGlyph } from '../lib/icons';
 import PageHeader from '../components/PageHeader';
 import SummaryCard from '../components/SummaryCard';
 import Modal from '../components/Modal';
-import { LOW_STOCK_THRESHOLD } from '../lib/constants';
+import { isLowStock } from '../lib/constants';
 import { pressable } from '../lib/a11y';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 
@@ -107,7 +107,7 @@ export default function Home() {
   const overallPct = totalItems > 0 ? Math.round((checkedItems / totalItems) * 100) : 0;
   const storeCount = new Set(lists.flatMap((l) => l.stores?.map((s) => s.id) ?? [])).size;
   const peopleCount = new Set(lists.flatMap((l) => l.members.map((m) => m.id))).size;
-  const lowStockCount = stock.filter((s) => s.quantity <= LOW_STOCK_THRESHOLD).length;
+  const lowStockCount = stock.filter(isLowStock).length;
 
   return (
     <div className="flex flex-col h-lvh bg-warm-50 relative">
