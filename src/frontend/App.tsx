@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router';
+import { Routes, Route, Navigate, useLocation } from 'react-router';
 import { lazy, Suspense, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from './lib/api';
@@ -76,6 +76,7 @@ export default function App() {
 
 function AppShell() {
   useWebSocket();
+  const location = useLocation();
   const { user } = useAuth();
   const qc = useQueryClient();
 
@@ -118,7 +119,8 @@ function AppShell() {
           </Routes>
         </Suspense>
       </PageTransition>
-      <ChangelogModal />
+      {/* Not over the onboarding steps; it appears once they are done. */}
+      {!location.pathname.startsWith('/setup') && <ChangelogModal />}
     </UndoProvider>
   );
 }

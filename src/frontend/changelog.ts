@@ -25,6 +25,30 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.2',
+    date: '2026-12-03',
+    en: [
+      'Changing your password can sign you out on all your other devices, switched on by default',
+      'A two-factor code can only be used once, and setting up two-factor again no longer turns it off',
+      'Passwords are stored exactly as you type them, including special characters',
+      'Checking off or unchecking an item only changes your stock when the item actually changes state',
+      'Live updates stop for devices that were signed out or removed from the household',
+      'Several errors now show a clear message instead of a generic failure',
+      'Scanning a receipt photo reads its items again',
+      'Running low now uses the minimum you set for an item',
+    ],
+    de: [
+      'Beim Ändern des Passworts kannst du dich auf allen anderen Geräten abmelden, standardmäßig eingeschaltet',
+      'Ein Zwei-Faktor-Code gilt nur einmal, und eine erneute Einrichtung schaltet die Zwei-Faktor-Anmeldung nicht mehr aus',
+      'Passwörter werden genau so gespeichert, wie du sie eingibst, auch mit Sonderzeichen',
+      'Abhaken oder Zurücksetzen eines Artikels ändert den Vorrat nur, wenn sich sein Zustand wirklich ändert',
+      'Abgemeldete oder aus dem Haushalt entfernte Geräte erhalten keine Live-Updates mehr',
+      'Mehrere Fehler zeigen jetzt eine klare Meldung statt eines allgemeinen Fehlers',
+      'Beim Scannen eines Kassenbons werden die Artikel wieder erkannt',
+      '„Geht zur Neige“ berücksichtigt jetzt das Minimum, das du für einen Artikel festlegst',
+    ],
+  },
+  {
     version: '0.1.1',
     date: '2026-09-23',
     en: [

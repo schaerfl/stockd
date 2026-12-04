@@ -74,7 +74,9 @@ export default function ListDetail() {
 
   const deleteMutation = useMutation({
     mutationFn: (itemId: string) => api.deleteItem(id!, itemId),
-    onSuccess: () => {
+    // onSettled, not onSuccess: a 404 means someone else already deleted it,
+    // so refetch either way instead of leaving the stale row on screen.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['items', id] });
       qc.invalidateQueries({ queryKey: ['lists'] });
     },

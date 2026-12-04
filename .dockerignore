@@ -3,5 +3,14 @@ dist
 .git
 .env
 *.md
-plan/
+roadmap/
 .DS_Store
+# Go build output and local scratch; the image compiles from source
+backend/bin/
+backend/**/*_test.go
+tests/
+scripts/
+docs/
+.orchestrator/
+.claude
+tls/

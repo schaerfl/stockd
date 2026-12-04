@@ -14,7 +14,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import Modal from '../components/Modal';
-import { LOW_STOCK_THRESHOLD } from '../lib/constants';
+import { isLowStock } from '../lib/constants';
 import { pressable } from '../lib/a11y';
 
 type StockItem = {
@@ -158,7 +158,7 @@ export default function Stock() {
     ? visible.filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
     : visible;
 
-  const isLow = (s: StockItem) => s.quantity <= LOW_STOCK_THRESHOLD;
+  const isLow = (s: StockItem) => isLowStock(s);
   // Auto-enabled items currently at or below their minimum — the rule has
   // already put them on the replenish list.
   const isAutoAdded = (s: StockItem) => s.auto_replenish && s.min_quantity !== null && s.quantity <= s.min_quantity;

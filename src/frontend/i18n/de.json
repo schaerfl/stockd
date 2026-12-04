@@ -212,6 +212,8 @@
   "account.currentPassword": "Aktuelles Passwort",
   "account.newPassword": "Neues Passwort",
   "account.passwordChanged": "Passwort erfolgreich geändert!",
+  "account.signOutOthers": "Auf anderen Geräten abmelden",
+  "account.signOutOthersHint": "Beendet alle anderen Sitzungen, die bei deinem Konto angemeldet sind",
   "account.forgotPassword": "Passwort vergessen?",
   "account.version": "Stockd {{version}} · selbst gehostet",
   "account.edit": "Bearbeiten",
