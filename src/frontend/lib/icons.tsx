@@ -2,7 +2,7 @@
 //
 // Categories and lists persist an emoji in the DB (categories.emoji,
 // lists.emoji) and users may pick an arbitrary one. Rather than migrate that
-// away, we resolve emoji -> Lucide icon at render time and fall back to
+// away, we resolve emoji -> Phosphor icon at render time and fall back to
 // drawing the emoji itself for anything we don't recognise. Nothing is lost
 // and user-created categories keep working.
 //

@@ -11,6 +11,7 @@ optional accelerators, and demo mode uses in-memory fixtures.
 | ID | Component | Source |
 | --- | --- | --- |
 | frontend | React routes, session bootstrap and query cache | [App](src/frontend/App.tsx) |
+| ui-icons | Phosphor glyphs for navigation, actions and categories | [Icon mappings](src/frontend/lib/ui-icons.ts) |
 | api-client | Same-origin, cookie-authenticated HTTP requests | [API client](src/frontend/lib/api.ts) |
 | receipt-ui | Client-side OCR, receipt parsing and review before upload | [Receipt page](src/frontend/pages/Receipt.tsx), [parser](src/frontend/lib/receiptParse.ts) |
 | live-client | WebSocket connection and query invalidation | [WebSocket hook](src/frontend/hooks/useWebSocket.ts) |
@@ -39,6 +40,7 @@ optional accelerators, and demo mode uses in-memory fixtures.
 | From | Relationship | To | Evidence |
 | --- | --- | --- | --- |
 | frontend | uses | api-client | [App](src/frontend/App.tsx) |
+| frontend | uses | ui-icons | [Tab bar](src/frontend/components/TabBar.tsx), [category icons](src/frontend/lib/icons.tsx) |
 | frontend | loads | receipt-ui | [App](src/frontend/App.tsx) |
 | frontend | starts | live-client | [App](src/frontend/App.tsx) |
 | receipt-ui | uploads reviewed receipt via | api-client | [Receipt page](src/frontend/pages/Receipt.tsx) |

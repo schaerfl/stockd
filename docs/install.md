@@ -37,7 +37,7 @@ docker compose up -d
 docker compose logs -f app      # wait for "HTTPS server running"
 ```
 
-`STOCKD_VERSION` in `.env` pins the image tag (for example `v0.1.2`); the
+`STOCKD_VERSION` in `.env` pins the image tag (for example `v0.1.3`); the
 default is `latest`.
 
 This starts three containers: `app`, `mysql` and `redis`. MySQL and Redis

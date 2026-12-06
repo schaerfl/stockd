@@ -42,6 +42,7 @@ RUN apk add --no-cache ca-certificates \
 # The server resolves dist/ and the default upload dir (src/uploads) against
 # its working directory, so it must start from /app.
 WORKDIR /app
+COPY LICENSE ./LICENSE
 COPY --from=gobuild  /out/stockd ./stockd
 COPY --from=frontend /app/dist   ./dist
 # The uploads tree does not exist yet. It must be created before the USER
