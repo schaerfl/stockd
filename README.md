@@ -36,7 +36,7 @@ cp .env.example .env      # set DB_PASSWORD, MYSQL_ROOT_PASSWORD and SESSION_SEC
 docker compose pull && docker compose up -d
 ```
 
-The image is `ghcr.io/schaerfl/stockd` (linux/amd64 and linux/arm64); pin a release with `STOCKD_VERSION=v0.1.2` in `.env`.
+The image is `ghcr.io/schaerfl/stockd` (linux/amd64 and linux/arm64); pin a release with `STOCKD_VERSION=v0.1.3` in `.env`.
 
 Open `https://<your-host>` and register: the first user creates a household and invites the others.
 Details, TLS, backups and Kubernetes: [docs/install.md](docs/install.md).
@@ -59,3 +59,6 @@ Go · React · TypeScript · Vite · MySQL · optional Redis and Quickwit · tes
 ## License
 
 [GPL-3.0](LICENSE)
+
+The app uses [Phosphor Icons](https://phosphoricons.com/) under the
+[MIT License](src/frontend/public/licenses/phosphor-icons.txt).

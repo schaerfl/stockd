@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
-import {
-  UnorderedList, UnorderedListFill, Box, BoxFill, Vault3, Vault3Fill,
-  Users, UsersFill, User, UserFill, type IconComponent,
-} from '../lib/ui-icons';
+import { UnorderedList, Box, Vault3, Users, User, type IconComponent } from '../lib/ui-icons';
 import { useI18n } from '../i18n/I18nContext';
 
 // Each screen mounts its own TabBar, so the active tab is remembered across
@@ -33,25 +30,24 @@ export default function TabBar() {
     return () => cancelAnimationFrame(raf);
   }, [current, shown]);
 
-  const tabs: { path: string; icon: IconComponent; iconFill: IconComponent; label: string }[] = [
-    { path: '/', icon: UnorderedList, iconFill: UnorderedListFill, label: t('tabBar.lists') },
-    { path: '/search', icon: Box, iconFill: BoxFill, label: t('tabBar.items') },
-    { path: '/stock', icon: Vault3, iconFill: Vault3Fill, label: t('tabBar.stock') },
-    { path: '/family', icon: Users, iconFill: UsersFill, label: t('tabBar.family') },
-    { path: '/account', icon: User, iconFill: UserFill, label: t('tabBar.account') },
+  const tabs: { path: string; icon: IconComponent; label: string }[] = [
+    { path: '/', icon: UnorderedList, label: t('tabBar.lists') },
+    { path: '/search', icon: Box, label: t('tabBar.items') },
+    { path: '/stock', icon: Vault3, label: t('tabBar.stock') },
+    { path: '/family', icon: Users, label: t('tabBar.family') },
+    { path: '/account', icon: User, label: t('tabBar.account') },
   ];
 
   return (
     <nav className="tab-bar no-select">
       {tabs.map((tab) => {
         const on = shown === tab.path;
-        // Outline everywhere; the filled variant marks the active tab.
-        const Icon = on ? tab.iconFill : tab.icon;
+        const Icon = tab.icon;
         return (
           <button key={tab.path} onClick={() => navigate(tab.path, { viewTransition: true })}
             className={`tab-item ${on ? 'on' : ''}`}
             aria-label={tab.label} aria-current={current === tab.path ? 'page' : undefined}>
-            <Icon size={19} className="shrink-0" />
+            <Icon size={19} weight={on ? 'fill' : 'regular'} className="shrink-0" />
             <span className="tab-label" aria-hidden="true"><span>{tab.label}</span></span>
           </button>
         );

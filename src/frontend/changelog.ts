@@ -25,6 +25,12 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.3',
+    date: '2026-12-06',
+    en: ['The app has a refreshed set of icons for navigation, actions, and categories'],
+    de: ['Die App hat neue Symbole für Navigation, Aktionen und Kategorien'],
+  },
+  {
     version: '0.1.2',
     date: '2026-12-03',
     en: [
