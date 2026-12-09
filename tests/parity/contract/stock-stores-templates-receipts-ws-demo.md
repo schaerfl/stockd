@@ -86,11 +86,12 @@ unique `(household_id, name)`.
    household or a global default, else `400 {"error":"Invalid category"}` and
    nothing is written (fixed after the Go port, 2026-12; same rule and message
    as list items).
-5. `INSERT … ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity),
+5. `INSERT … ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), 999999.99),
    unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`
    keyed on `(household_id, name)`. An existing row (case/accent-insensitive
-   name) therefore has the quantity added; unit and category are replaced only
-   when the request supplies one; the stored name is never changed.
+   name) therefore has the quantity added, the sum capped at the column maximum
+   `999999.99` (Q-S8); unit and category are replaced only when the request
+   supplies one; the stored name is never changed.
 6. Broadcast `STOCK_UPDATED {}`; `201 {"id":"<uuid>","name":"<trimmed>","quantity":<computed number>}`.
    When the upsert merged into an existing row the answer is that row, post-merge:
    its real id, its stored name and its new total quantity (fixed after the Go
@@ -167,8 +168,9 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
 ### Stock side effects of list items (covered by stock-stores tests)
 
 - Checking an item off: `INSERT … ON DUPLICATE KEY` into stock for `(household,
-  item name trimmed)` adding the **item's** quantity, unit/category via COALESCE.
-  No `STOCK_UPDATED` is broadcast for it.
+  item name trimmed)` adding the **item's** quantity, the resulting stock total
+  capped at `999999.99` (`LEAST(quantity + VALUES(quantity), 999999.99)`, Q-S8),
+  unit/category via COALESCE. No `STOCK_UPDATED` is broadcast for it.
 - Unchecking: `quantity = GREATEST(0, quantity - item.quantity)` for the stock
   row of that name (name match is exact-ci via the collation), then the
   replenish rule.
@@ -197,7 +199,11 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
   of overflowing the column (MySQL error 1264 → 500), and on POST `Infinity`
   (e.g. from `"1e999"`) clamps to `999999.99` rather than reaching the JSON
   encoder as `+Inf` (which used to panic → 500). PATCH still rejects a
-  non-finite number with `400 Invalid number` before the clamp.
+  non-finite number with `400 Invalid number` before the clamp. The additive
+  upserts (POST merging into an existing row, and checking a list item off into
+  stock) likewise cap the accumulated total with
+  `LEAST(quantity + VALUES(quantity), 999999.99)`, so repeated adds can no longer
+  push a row past the column maximum.
 
 ---
 

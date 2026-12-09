@@ -2,7 +2,7 @@
 
 stockd ships as one container image: the Go server, the built web app and the
 database migrations. It needs MySQL 8 or 9 (the bundled Compose stack runs
-MySQL 9). Redis and Quickwit are optional.
+MySQL 8.4 LTS). Redis and Quickwit are optional.
 
 The supported path is Docker Compose with the published image
 `ghcr.io/schaerfl/stockd` (linux/amd64 and linux/arm64, for example a Raspberry
@@ -133,6 +133,16 @@ Database migrations are embedded in the binary and run automatically at every
 start. There are no down-migrations, so back up first. If MySQL is not
 reachable at startup the server logs the failed migration and keeps running
 without it; restart `app` once MySQL is up.
+
+### MySQL version
+
+The Compose stack ships **MySQL 8.4 LTS**. If you ran an earlier stack on MySQL
+8.0, a `docker compose pull && up -d` upgrades the data directory in place to
+8.4. That upgrade is one-way — you cannot downgrade — so **back up the database
+(see Backups) before the first start on the new version**. Upgrading straight to
+MySQL 9.x is not supported in place from 8.0; go through 8.4 first (pin
+`image: mysql:8.4`, start once, then move to 9.x) if you want 9. stockd itself
+runs on MySQL 8 or 9.
 
 ## Backups
 

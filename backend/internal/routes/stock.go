@@ -340,7 +340,7 @@ func HandleAddStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*ht
 		if _, err := tx.ExecContext(r.Context(),
 			`INSERT INTO stock (id, household_id, name, quantity, unit, category_id)
      VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
+     ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), 999999.99), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
 			id, hh, name, quantity, unit, categoryID,
 		); err != nil {
 			return err
