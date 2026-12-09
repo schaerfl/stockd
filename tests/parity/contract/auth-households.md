@@ -427,8 +427,10 @@ Zod body `password` (min 1). Wrong → `401 {"error":"Invalid password"}`. Else:
 1. If the session has a household: if no other member → delete the
    membership and the household (FK cascades: lists, items, categories,
    stores, stock, templates, invite links, receipts, history); otherwise delete
-   only the membership (the household may be left **without an admin**,
-   quirk).
+   only the membership, then — so deleting an account never leaves the
+   household without an admin — if no admin remains, promote the
+   earliest-joined remaining member (`joined_at ASC`, then `user_id ASC`) to
+   admin and drop their session cache.
 2. Delete all sessions of the user (+ cache), then the user. FK effects:
    `password_resets`, `invite_links` created by the user, `household_members`,
    `item_history` rows of the user are deleted (CASCADE);
@@ -669,8 +671,9 @@ reach the "file missing on disk" branch.
 14. Invite links keep the code from creation time; any member can create one.
 15. Last member leaving: no cache invalidation (Redis mode sees a stale
     household for up to 300 s).
-16. Deleting the only admin's account while members remain leaves a household
-    without an admin; admins can kick other admins.
+16. Deleting the only admin's account while members remain promotes the
+    earliest-joined remaining member to admin, so the household is never left
+    without one; admins can kick other admins.
 17. Create/join report 409 before validating the body.
 18. The 2FA challenge success path checks neither lockout nor `is_locked`.
 19. ~~A login without a `User-Agent` header answers 500~~ (fixed after the Go port, 2026-12): it

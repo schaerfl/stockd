@@ -179,6 +179,17 @@ func stockToNumber(v any) float64 {
 // stockFinite is Number.isFinite(n).
 func stockFinite(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) }
 
+// stockMax is the largest value the DECIMAL(8,2) stock columns (quantity,
+// target_quantity, min_quantity) can hold. Values are clamped to it before
+// they are written so an out-of-range number cannot overflow the column
+// (MySQL error 1264 → 500) or, as +Inf on POST, reach the JSON encoder and
+// panic. clamp maps +Inf to stockMax; callers have already handled NaN.
+const stockMax = 999999.99
+
+// stockClamp returns n confined to [0, stockMax]; non-negative input above the
+// column maximum (including +Inf) becomes stockMax.
+func stockClamp(n float64) float64 { return math.Min(math.Max(0, n), stockMax) }
+
 // stockParam turns a parsed JSON value into the bind parameter mysql2's
 // execute() would have sent: numbers as DOUBLE, booleans as 0/1, arrays and
 // objects as their JSON text, strings and null as they are.
@@ -308,8 +319,8 @@ func HandleAddStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*ht
 	if quantity == 0 || math.IsNaN(quantity) { // Number(q) || 1
 		quantity = 1
 	}
-	quantity = math.Max(0, quantity)
-	var unit, categoryID any // body.unit || null
+	quantity = stockClamp(quantity) // max(0, q), capped at the column maximum
+	var unit, categoryID any        // body.unit || null
 	if stockTruthy(body["unit"]) {
 		unit = stockParam(body["unit"])
 	}
@@ -389,7 +400,7 @@ func HandleUpdateStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser, s
 			return invalidNumber()
 		}
 		updates = append(updates, "quantity = ?")
-		values = append(values, math.Max(0, n))
+		values = append(values, stockClamp(n))
 	}
 	// null clears the target and returns the item to the low/ok indicator.
 	for _, col := range []string{"target_quantity", "min_quantity"} {
@@ -401,7 +412,7 @@ func HandleUpdateStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser, s
 			if v == nil {
 				values = append(values, nil)
 			} else {
-				values = append(values, math.Max(0, stockToNumber(v)))
+				values = append(values, stockClamp(stockToNumber(v)))
 			}
 		}
 	}

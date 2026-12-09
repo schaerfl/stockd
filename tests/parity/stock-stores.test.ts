@@ -255,6 +255,21 @@ parityDescribe('POST /api/stock', () => {
     }
   });
 
+  parityTest('quantity is clamped to the DECIMAL(8,2) maximum 999999.99, Infinity included (Q-S8)', async () => {
+    const { client } = await newHouseholdUser();
+    const cases: [string, unknown][] = [
+      ['huge finite', 1e308],
+      ['over the max', 1000000],
+      ['infinity text', '1e999'],
+    ];
+    for (const [name, quantity] of cases) {
+      const res = await client.post('/api/stock', { name, quantity });
+      expect(res.status).toBe(201);
+      expect(res.json.quantity).toBe(999999.99);
+      expect((await stockRow(client, name)).quantity).toBe(999999.99);
+    }
+  });
+
   parityTest('strings are sanitised: tags stripped, name trimmed, empty unit becomes null', async () => {
     const { client } = await newHouseholdUser();
     const res = await client.post('/api/stock', { name: ' <b>Oat</b> milk ', unit: '', quantity: 1 });
@@ -474,6 +489,22 @@ parityDescribe('PATCH /api/stock/:id', () => {
       expectHeaders(res, jsonHeaders());
     }
     expect(await stockRow(client, 'Milk')).toMatchObject({ quantity: 5, unit: 'l' });
+  });
+
+  parityTest('quantity/target/min are clamped to 999999.99; a non-finite number is still rejected (Q-S8)', async () => {
+    const { client } = await newHouseholdUser();
+    const s = await addStock(client, { name: 'Flour', quantity: 1 });
+    await patchStock(client, s.id, { quantity: 1e308, target_quantity: 1000000, min_quantity: 5e9 });
+    expect(await stockRow(client, 'Flour')).toMatchObject({
+      quantity: 999999.99,
+      target_quantity: 999999.99,
+      min_quantity: 999999.99,
+    });
+    // '1e999' is Infinity: rejected before the clamp, leaving the row unchanged.
+    const bad = await client.patch(`/api/stock/${s.id}`, { quantity: '1e999' });
+    expect(bad.status).toBe(400);
+    expect(bad.json).toEqual({ error: 'Invalid number' });
+    expect((await stockRow(client, 'Flour')).quantity).toBe(999999.99);
   });
 
   parityTest('auto_replenish is truthiness: false, 0, null and "" are off, any other value is on', async () => {

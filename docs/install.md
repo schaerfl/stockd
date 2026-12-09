@@ -1,7 +1,8 @@
 # Install
 
 stockd ships as one container image: the Go server, the built web app and the
-database migrations. It needs MySQL 8. Redis and Quickwit are optional.
+database migrations. It needs MySQL 8 or 9 (the bundled Compose stack runs
+MySQL 9). Redis and Quickwit are optional.
 
 The supported path is Docker Compose with the published image
 `ghcr.io/schaerfl/stockd` (linux/amd64 and linux/arm64, for example a Raspberry

@@ -1,6 +1,7 @@
 # Database
 
-MySQL 8, InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`. The schema is defined by
+MySQL 8 or 9 (the Docker stack ships MySQL 9), InnoDB, `utf8mb4` /
+`utf8mb4_unicode_ci`. The schema is defined by
 the numbered migrations in
 [`backend/internal/db/migrations/`](../backend/internal/db/migrations/)
 (the source of truth). They are embedded in the binary and applied in file
