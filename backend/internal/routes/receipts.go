@@ -27,6 +27,10 @@ import (
 // rcptMaxImage is 8 * 1024 * 1024.
 const rcptMaxImage = 8 * 1024 * 1024
 
+// rcptTotalMax is the largest value the receipts.total DECIMAL(10,2) column
+// can hold; a supplied total is clamped to it before it is stored.
+const rcptTotalMax = 99999999.99
+
 // rcptNum is a JS number in a JSON.stringify'd value: a non-finite one
 // (Infinity from "1e999") is written as null.
 type rcptNum float64
@@ -323,7 +327,9 @@ func HandleUploadReceipt(d *httpx.Deps, r *http.Request, user *auth.SessionUser)
 		if n == 0 || math.IsNaN(n) {
 			n = 0
 		}
-		n = math.Max(0, n)
+		// Clamp to the receipts.total DECIMAL(10,2) maximum so an out-of-range
+		// number (or +Inf from "1e999") cannot overflow the column → 500.
+		n = math.Min(math.Max(0, n), rcptTotalMax)
 		total = &n
 	}
 

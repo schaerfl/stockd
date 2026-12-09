@@ -25,6 +25,18 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.4',
+    date: '2026-12-09',
+    en: [
+      'If the only admin of a household deletes their account, another member now keeps admin access so the household is never left without one',
+      'Very large quantities and receipt totals are now capped at the highest value the app can store instead of causing an error',
+    ],
+    de: [
+      'Wenn der einzige Administrator eines Haushalts sein Konto löscht, behält nun ein anderes Mitglied Administratorrechte, sodass der Haushalt nie ohne Administrator dasteht',
+      'Sehr große Mengen und Kassenbon-Summen werden jetzt auf den höchsten speicherbaren Wert begrenzt, statt einen Fehler auszulösen',
+    ],
+  },
+  {
     version: '0.1.3',
     date: '2026-12-06',
     en: ['The app has a refreshed set of icons for navigation, actions, and categories'],

@@ -678,7 +678,7 @@ func CheckOffItem(ctx context.Context, d *httpx.Deps, user *auth.SessionUser, li
 		if _, err := d.DB.ExecContext(ctx,
 			`INSERT INTO stock (id, household_id, name, quantity, unit, category_id)
      VALUES (UUID(), ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
+     ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), 999999.99), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
 			hh, fuzzy.JSTrim(item.Name), itemsNumber(item.Quantity), item.Unit, item.CategoryID,
 		); err != nil {
 			return err

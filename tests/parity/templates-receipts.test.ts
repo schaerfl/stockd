@@ -957,6 +957,17 @@ parityDescribe('POST /api/receipts', () => {
     }
   });
 
+  parityTest('total is clamped to the receipts.total DECIMAL(10,2) maximum 99999999.99, Infinity included (Q-R7)', async () => {
+    const { client } = await newHouseholdUser();
+    for (const total of ['100000000', '99999999999', '1e999']) {
+      const res = await upload(client, { image: image(), total });
+      expect(res.status).toBe(201);
+      expect(res.json.total).toBe(99999999.99);
+      const row = await receiptRow(res.json.id);
+      expect(Number(row.total)).toBe(99999999.99);
+    }
+  });
+
   parityTest('items: sanitised to { name, quantity, unit, price }, bad entries dropped, at most 200', async () => {
     const { client } = await newHouseholdUser();
     const items = [

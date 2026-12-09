@@ -929,6 +929,34 @@ func authDeleteAccount(ctx context.Context, d *httpx.Deps, user *auth.SessionUse
 			if _, err := d.DB.ExecContext(ctx, "DELETE FROM households WHERE id = ?", *user.HouseholdID); err != nil {
 				return err
 			}
+		} else {
+			// Other members remain. Account deletion is irreversible and must
+			// never be blocked, so unlike leaving (which asks a sole admin to
+			// promote someone first) we hand admin over automatically: if
+			// removing this user left the household with no admin, the
+			// earliest-joined remaining member is promoted so the household
+			// stays manageable. (tie-break on user_id for a deterministic pick.)
+			hasAdmin, err := hhExists(ctx, d,
+				"SELECT user_id FROM household_members WHERE household_id = ? AND role = ?", *user.HouseholdID, "admin")
+			if err != nil {
+				return err
+			}
+			if !hasAdmin {
+				var successor string
+				if err := d.DB.QueryRowContext(ctx,
+					"SELECT user_id FROM household_members WHERE household_id = ? ORDER BY joined_at ASC, user_id ASC LIMIT 1",
+					*user.HouseholdID).Scan(&successor); err != nil {
+					return err
+				}
+				if _, err := d.DB.ExecContext(ctx,
+					"UPDATE household_members SET role = 'admin' WHERE household_id = ? AND user_id = ?",
+					*user.HouseholdID, successor); err != nil {
+					return err
+				}
+				// The promoted member's cached session still shows the old role
+				// until its TTL; drop it so the new admin takes effect at once.
+				auth.InvalidateUserSessionCache(ctx, d, successor)
+			}
 		}
 	}
 	if _, err := d.DB.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", user.ID); err != nil {

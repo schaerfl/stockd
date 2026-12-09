@@ -76,19 +76,22 @@ unique `(household_id, name)`.
 2. After sanitising, `name` must be a non-empty string, else `400
    {"error":"Name is required"}` (covers missing, wrong type, empty,
    whitespace, tag-only and the non-object bodies `[]`, `"text"`, `7`).
-3. `quantity = max(0, Number(body.quantity) || 1)`: missing/`null`/`0`/`""`/`NaN`
-   text → 1; negative → 0; numeric text is parsed (`"2.5"` → 2.5); `true` → 1.
+3. `quantity = min(max(0, Number(body.quantity) || 1), 999999.99)`:
+   missing/`null`/`0`/`""`/`NaN` text → 1; negative → 0; numeric text is parsed
+   (`"2.5"` → 2.5); `true` → 1; a value above the `DECIMAL(8,2)` column maximum,
+   `Infinity` included, clamps to `999999.99` (Q-S8).
 4. `unit = body.unit || null` (`""` → null). `category_id = body.category_id || null`.
    The unit is not validated (longer than 20 chars fails in the database → 500,
    see Q-S2). A truthy `category_id` must be a string naming a category of the
    household or a global default, else `400 {"error":"Invalid category"}` and
    nothing is written (fixed after the Go port, 2026-12; same rule and message
    as list items).
-5. `INSERT … ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity),
+5. `INSERT … ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), 999999.99),
    unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`
    keyed on `(household_id, name)`. An existing row (case/accent-insensitive
-   name) therefore has the quantity added; unit and category are replaced only
-   when the request supplies one; the stored name is never changed.
+   name) therefore has the quantity added, the sum capped at the column maximum
+   `999999.99` (Q-S8); unit and category are replaced only when the request
+   supplies one; the stored name is never changed.
 6. Broadcast `STOCK_UPDATED {}`; `201 {"id":"<uuid>","name":"<trimmed>","quantity":<computed number>}`.
    When the upsert merged into an existing row the answer is that row, post-merge:
    its real id, its stored name and its new total quantity (fixed after the Go
@@ -103,10 +106,10 @@ Order of checks:
 2. Row not found in this household → `404 {"error":"Not found"}` (before the body is read).
 3. Body processed in this order; the first failure returns and nothing is written:
    - `quantity` present (`!== undefined`): `Number(q)` must be finite else
-     `400 {"error":"Invalid number"}`; value `max(0, Number(q))`. `null` and `""`
-     are 0 (Q-S4).
+     `400 {"error":"Invalid number"}`; value `min(max(0, Number(q)), 999999.99)`
+     (Q-S8). `null` and `""` are 0 (Q-S4).
    - `target_quantity` / `min_quantity` present: `null` → NULL; otherwise must be
-     finite (`400 "Invalid number"`); value `max(0, Number(v))`.
+     finite (`400 "Invalid number"`); value `min(max(0, Number(v)), 999999.99)` (Q-S8).
    - `auto_replenish` present: truthiness → 1/0 (`"false"` is truthy, `0`, `""`,
      `null`, `false` are off).
    - `unit` present: stored as given (`null` clears; no validation).
@@ -165,8 +168,9 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
 ### Stock side effects of list items (covered by stock-stores tests)
 
 - Checking an item off: `INSERT … ON DUPLICATE KEY` into stock for `(household,
-  item name trimmed)` adding the **item's** quantity, unit/category via COALESCE.
-  No `STOCK_UPDATED` is broadcast for it.
+  item name trimmed)` adding the **item's** quantity, the resulting stock total
+  capped at `999999.99` (`LEAST(quantity + VALUES(quantity), 999999.99)`, Q-S8),
+  unit/category via COALESCE. No `STOCK_UPDATED` is broadcast for it.
 - Unchecking: `quantity = GREATEST(0, quantity - item.quantity)` for the stock
   row of that name (name match is exact-ci via the collation), then the
   replenish rule.
@@ -189,6 +193,17 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
 - **Q-S5** `DELETE` of an unknown/foreign id is 200 and announced.
 - **Q-S6** (fixed after the Go port, 2026-12) Invalid JSON is `400 Invalid JSON` and a JSON `null` body `400 Validation failed` on POST and PATCH (was `Name is required` / `No fields to update` and a 500).
 - **Q-S7** `auto_replenish: "false"` turns it on.
+- **Q-S8** (fixed after the Go port, 2026-12) `quantity`, `target_quantity` and
+  `min_quantity` are clamped to the `DECIMAL(8,2)` column maximum `999999.99`
+  before being written: a larger finite number is stored as `999999.99` instead
+  of overflowing the column (MySQL error 1264 → 500), and on POST `Infinity`
+  (e.g. from `"1e999"`) clamps to `999999.99` rather than reaching the JSON
+  encoder as `+Inf` (which used to panic → 500). PATCH still rejects a
+  non-finite number with `400 Invalid number` before the clamp. The additive
+  upserts (POST merging into an existing row, and checking a list item off into
+  stock) likewise cap the accumulated total with
+  `LEAST(quantity + VALUES(quantity), 999999.99)`, so repeated adds can no longer
+  push a row past the column maximum.
 
 ---
 
@@ -480,8 +495,10 @@ Bun default body limit (128 MiB) applies before the router. Order of checks:
    non-empty trimmed string `name`; kept as
    `{"name":<trim, max 200 chars>,"quantity":max(0, Number(q)||0),"unit":<trimmed, max 20 chars>|null,"price":max(0, Number(p)||0)}`
    (`unit` must be a non-blank string, else null; numeric text is parsed).
-7. `total` (when present and not `""`): `max(0, Number(total)||0)` (junk and
-   negatives → 0; `" "` → 0); absent or `""` → `null`.
+7. `total` (when present and not `""`): `min(max(0, Number(total)||0), 99999999.99)`
+   (junk and negatives → 0; `" "` → 0; a value above the `DECIMAL(10,2)` column
+   maximum, `Infinity` from `"1e999"` included, clamps to `99999999.99`, Q-R7);
+   absent or `""` → `null`.
 8. Create `<UPLOAD_DIR>/receipts/` if needed (failure → `500 {"error":"Receipt storage is unavailable on the server"}`,
    **checked by reading**, `receipts.ts:80-82`: a failing `mkdirSync` of the upload
    directory cannot be provoked from outside). File name `<new uuid>.<ext>` with `ext = png` if the
@@ -541,6 +558,11 @@ never claimed, in line order.
 - **Q-R4** A response `total` is the unrounded number; the DB keeps 2 decimals.
 - **Q-R5** `matched` is ordered by score, not by line order.
 - **Q-R6** The `items` field that is not an array is stored as NULL but answered as `[]`.
+- **Q-R7** (fixed after the Go port, 2026-12) `total` is clamped to the
+  `receipts.total DECIMAL(10,2)` maximum `99999999.99` before being written, so a
+  larger number (or `Infinity` from `"1e999"`) is stored as the maximum instead
+  of overflowing the column → 500. Line-item `quantity`/`price` live in the JSON
+  column and are unaffected.
 
 ---
 

@@ -1780,7 +1780,7 @@ parityDescribe('DELETE /api/auth/account', () => {
     expect(await one(db()`SELECT id FROM invite_links WHERE household_id = ${u.household.id}`)).toBeUndefined();
   });
 
-  parityTest('with other members: household stays, created_by of rows becomes NULL; quirk: may leave it without an admin', async () => {
+  parityTest('with other members: household stays, created_by of rows becomes NULL, and a surviving member is promoted to admin', async () => {
     const admin = await newHouseholdUser();
     const member = await newMember(admin.household);
     const list = await createList(admin.client);
@@ -1788,9 +1788,25 @@ parityDescribe('DELETE /api/auth/account', () => {
     expect(res.status).toBe(200);
     expect(await one(db()`SELECT created_by FROM households WHERE id = ${admin.household.id}`)).toEqual({ created_by: null });
     expect(await one(db()`SELECT created_by FROM lists WHERE id = ${list.id}`)).toEqual({ created_by: null });
+    // Deleting the only admin's account must never leave the household without
+    // one: the earliest-joined surviving member is promoted to admin.
     const hh = await member.client.get('/api/households/me');
     expect(hh.status).toBe(200);
-    expect(hh.json.members).toEqual([{ id: member.id, username: member.username, role: 'member', joined_at: isoTimestamp() }]);
+    expect(hh.json.members).toEqual([{ id: member.id, username: member.username, role: 'admin', joined_at: isoTimestamp() }]);
+    // The promoted member can now use an admin-only route.
+    expect((await member.client.post('/api/households/invite/rotate')).status).toBe(200);
+  });
+
+  parityTest('with other members, another admin already present: no extra promotion', async () => {
+    const admin = await newHouseholdUser();
+    const second = await newMember(admin.household);
+    expect((await admin.client.patch(`/api/households/members/${second.id}`, { role: 'admin' })).status).toBe(200);
+    const member = await newMember(admin.household);
+    expect((await admin.client.delete('/api/auth/account', { password: PASSWORD })).status).toBe(200);
+    const hh = await second.client.get('/api/households/me');
+    // second stays admin (it already was); the plain member is not promoted.
+    const roleById: Record<string, string> = Object.fromEntries(hh.json.members.map((m: any) => [m.id, m.role]));
+    expect(roleById).toEqual({ [second.id]: 'admin', [member.id]: 'member' });
   });
 
   parityTest('wrong password: 401, nothing deleted', async () => {
