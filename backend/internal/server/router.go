@@ -164,6 +164,7 @@ var (
 	reStock         = regexp.MustCompile(`^/api/stock/` + idParam + `$`)
 	reStore         = regexp.MustCompile(`^/api/stores/` + idParam + `$`)
 	reStoreOrder    = regexp.MustCompile(`^/api/stores/` + idParam + `/category-order$`)
+	reBarcode       = regexp.MustCompile(`^/api/barcodes/([0-9]{8,13})$`)
 	reTemplate      = regexp.MustCompile(`^/api/templates/` + idParam + `$`)
 	reTemplateList  = regexp.MustCompile(`^/api/templates/` + idParam + `/create-list$`)
 	reListArchive   = regexp.MustCompile(`^/api/lists/` + idParam + `/archive$`)
@@ -327,6 +328,14 @@ func (s *Server) routeAPI(r *http.Request, path, method string) (*httpx.Response
 	// Recipes
 	case is("/api/recipes/import", POST):
 		return routes.HandleImportRecipe(d, r, user)
+	}
+	if m := reBarcode.FindStringSubmatch(path); m != nil {
+		switch method {
+		case GET:
+			return routes.HandleGetBarcode(d, r, user, m[1])
+		case PUT:
+			return routes.HandleSetBarcode(d, r, user, m[1])
+		}
 	}
 	if m := reStore.FindStringSubmatch(path); m != nil && method == DELETE {
 		return routes.HandleDeleteStore(d, r, user, m[1])

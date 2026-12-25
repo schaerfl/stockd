@@ -613,6 +613,32 @@ Nothing is stored and nothing is broadcast. In demo mode every request answers
 
 ---
 
+## 4c. Barcodes: /api/barcodes/:code
+
+Added after the port (0.5.0). Tests: `tests/parity/barcodes.test.ts`,
+`backend/internal/product/product_test.go`. Table `barcodes(household_id, code
+VARCHAR(13), name VARCHAR(200), updated_at)`, primary key `(household_id, code)`.
+
+`:code` is 8 to 13 digits, anything else is no route (`404`). 12 digits get a
+leading zero. Not 8 or 13 digits then, a wrong check digit or only zeros →
+`400 {"error":"Not a product barcode"}`. No household → `403 {"error":"Forbidden"}`,
+before the code is checked.
+
+- `GET` (`?lang=de`, anything else means `en`): the name this household gave the
+  code → `200 {code, source:"household", name, brand:"", generic:"", amount:""}`
+  with the normalised code. Without one, Open Food Facts is asked (6 s, only
+  the code and the language are sent) → the same with `source:"openfoodfacts"`
+  and what is known, each at most 200 characters of plain text. Not in there,
+  or `PRODUCT_LOOKUP=off` as in this suite → `404 {"error":"Unknown barcode"}`.
+  No usable answer → `502 {"error":"The product lookup is not available"}`.
+- `PUT` body `{name: string 1..200}` (zod style, then sanitised; nothing left →
+  `400 {"error":"Name is required"}`): sets or replaces the household's name →
+  `200 {"ok":true}`. Nothing is broadcast.
+
+In demo mode every `GET` answers `200` with the same product.
+
+---
+
 ## 5. WebSocket /api/ws
 
 Handled in `server.ts` **before the router**: for any method on both listeners

@@ -42,6 +42,7 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env (openssl rand -hex 32)}
       REDIS_URL: redis://redis:6379/0
       QUICKWIT_URL: ${QUICKWIT_URL:-}
+      PRODUCT_LOOKUP: ${PRODUCT_LOOKUP:-}
       # Uploads live on the named volume mounted below.
       UPLOAD_DIR: /app/src/uploads
       # Optional real certificate: put tls.crt/tls.key in ./tls (or TLS_CERT_DIR)
