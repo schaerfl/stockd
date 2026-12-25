@@ -9,7 +9,10 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func page(ld string) string {
@@ -124,5 +127,46 @@ func TestImport(t *testing.T) {
 	hits = 0
 	if _, err := Import(ctx, at("/ok")); !errors.Is(err, ErrUnreachable) || hits != 0 {
 		t.Errorf("a local address was contacted: %v, %d requests", err, hits)
+	}
+}
+
+func TestImportLimitsHowManyRunAtOnce(t *testing.T) {
+	var now, most atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := now.Add(1)
+		defer now.Add(-1)
+		for old := most.Load(); n > old && !most.CompareAndSwap(old, n); old = most.Load() {
+		}
+		time.Sleep(30 * time.Millisecond)
+		w.Write([]byte(page(`{"@type":"Recipe","name":"x","recipeIngredient":["1 Ei"]}`)))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	var wg sync.WaitGroup
+	for range 4 * maxAtOnce {
+		wg.Go(func() {
+			if _, err := importWith(context.Background(), newClient(nil), u); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if most.Load() > maxAtOnce {
+		t.Errorf("%d at once, want at most %d", most.Load(), maxAtOnce)
+	}
+
+	// With every place taken, a request gives up when its time is over.
+	for range maxAtOnce {
+		slots <- struct{}{}
+	}
+	defer func() {
+		for range maxAtOnce {
+			<-slots
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := importWith(ctx, newClient(nil), u); !errors.Is(err, ErrUnreachable) {
+		t.Errorf("waited in vain: %v, want ErrUnreachable", err)
 	}
 }

@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { IconTile } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
 import { formatAmount, isStaple, parseIngredients, stem, toBuy, type Ingredient } from '../lib/ingredientParse';
+import { addRows } from '../lib/recipeAdd';
 import { guessCategory } from '../lib/foodCategory';
 import { pressable } from '../lib/a11y';
 import PageHeader from '../components/PageHeader';
@@ -109,32 +110,22 @@ export default function RecipeImport() {
   const amount = (quantity: number, unit: string | null) => `${formatAmount(quantity, locale)} ${unit || 'pcs'}`;
 
   const add = useMutation({
-    mutationFn: async () => {
-      // One after the other: they keep the recipe's order on the list.
-      for (const r of chosen) {
-        if (r.onList && (r.onList.unit || 'pcs') === r.unit) {
-          await api.updateItem(listId!, r.onList.id, {
-            quantity: Math.min(99999, r.onList.quantity + r.quantity),
-            // The amounts of two recipes belong together: "2 EL, 1 TL".
-            ...(r.note && { note: [r.onList.note, r.note].filter(Boolean).join(', ').slice(0, 500) }),
-          });
-        } else {
-          await api.addItem(listId!, {
-            name: r.name, quantity: r.quantity, unit: r.unit,
-            category_id: r.category?.id, note: r.note || undefined,
-          });
-        }
-        // Done ones lose their tick, so trying again after an error adds only the rest.
-        setTicks((old) => ({ ...old, [r.i]: false }));
-      }
-    },
+    mutationFn: () => addRows(chosen, {
+      add: (r) => api.addItem(listId!, {
+        name: r.name, quantity: r.quantity, unit: r.unit,
+        category_id: r.category?.id, note: r.note || undefined,
+      }),
+      update: (id, change) => api.updateItem(listId!, id, change),
+      // Done ones lose their tick, so trying again after an error adds only the rest.
+    }, (r) => setTicks((old) => ({ ...old, [r.i]: false }))),
     onMutate: () => setError(''),
     onSuccess: () => navigate(`/lists/${listId}`, { replace: true }),
     onError: () => setError(t('recipe.errorAdd')),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['items', listId] });
       qc.invalidateQueries({ queryKey: ['lists'] });
       qc.invalidateQueries({ queryKey: ['searchItems'] });
+      // Waited for: trying again must count from what is on the list by then.
+      return qc.invalidateQueries({ queryKey: ['items', listId] });
     },
   });
 

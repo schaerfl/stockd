@@ -575,7 +575,8 @@ Added after the port, so it has no TypeScript counterpart. Tests:
 2. Body `{url: string 1..2048}` (zod style). A missing scheme means `https://`.
    Not http(s), credentials in the URL or a host without a dot →
    `400 {"error":"Not a valid web address"}`.
-3. The server downloads the page: 8 s, 4 MB, 5 redirects, ports 80 and 443,
+3. The server downloads the page, at most 3 at once for the whole server; the
+   others wait, within the same 8 s. Limits: 8 s, 4 MB, 5 redirects, ports 80 and 443,
    public IPv4 addresses only (devices at home often have global IPv6
    addresses, so those say nothing about being public). The address is checked
    at connect time, after DNS and for every redirect. Any failure, including a refused address and a status

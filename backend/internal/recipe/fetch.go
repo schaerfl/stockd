@@ -33,6 +33,7 @@ const (
 	fetchTimeout = 8 * time.Second // below REQUEST_TIMEOUT_MS's default of 10 s
 	maxPageBytes = 4 << 20
 	maxRedirects = 5
+	maxAtOnce    = 3 // reading a page of the full size takes a lot of memory for a moment
 	maxURLLength = 2048
 	userAgent    = "Mozilla/5.0 (compatible; Stockd recipe import)"
 )
@@ -107,7 +108,10 @@ func newClient(control func(network, address string, c syscall.RawConn) error) *
 	}
 }
 
-var client = newClient(guardDial)
+var (
+	client = newClient(guardDial)
+	slots  = make(chan struct{}, maxAtOnce)
+)
 
 // ParseURL accepts what people paste: a link with or without its scheme.
 func ParseURL(raw string) (*url.URL, error) {
@@ -132,6 +136,15 @@ func Import(ctx context.Context, u *url.URL) (*Recipe, error) {
 }
 
 func importWith(ctx context.Context, c *http.Client, u *url.URL) (*Recipe, error) {
+	// Waiting for a turn counts towards the time limit as well.
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	select {
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
+	case <-ctx.Done():
+		return nil, ErrUnreachable
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, ErrBadURL
