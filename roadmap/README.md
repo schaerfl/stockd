@@ -13,7 +13,6 @@ These close the biggest gaps to other shopping-list apps.
 
 | Idea | Effort |
 |---|---|
-| Recipe URL import: paste a recipe link, ingredients land on a list | medium |
 | Barcode scanner with product data from Open Food Facts | medium |
 | Push notifications (Web Push for the installed app) | medium |
 | Expiry dates on stock and a "what's expiring" view | small |

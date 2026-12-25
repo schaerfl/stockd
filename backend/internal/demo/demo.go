@@ -122,6 +122,11 @@ func Handle(_ *httpx.Deps, r *http.Request, path, method string) (*httpx.Respons
 		return httpx.JSON(http.StatusOK, okBody{OK: true}), nil
 	}
 
+	// The demo never goes online: every link leads to the same recipe.
+	if method == http.MethodPost && path == "/api/recipes/import" {
+		return httpx.JSON(http.StatusOK, demoRecipe), nil
+	}
+
 	// Anything that mutates: accept, change nothing. The body is never read.
 	switch method {
 	case http.MethodPost, http.MethodPatch, http.MethodPut, http.MethodDelete:

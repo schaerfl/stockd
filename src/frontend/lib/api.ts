@@ -156,7 +156,7 @@ export const api = {
     request<Array<{ category: { id: string; name: string; emoji: string }; items: Array<{ id: string; name: string; quantity: number; unit: string | null; is_checked: boolean; note: string | null; store_id: string | null; store_name: string | null; price: number; added_by: string; checked_by: string | null }> }>>(`/lists/${listId}/items`),
 
   addItem: (listId: string, data: { name: string; quantity?: number; unit?: string; category_id?: string; note?: string; store_id?: string; price?: number }) =>
-    request(`/lists/${listId}/items`, { method: 'POST', body: JSON.stringify(data) }),
+    request<{ id?: string }>(`/lists/${listId}/items`, { method: 'POST', body: JSON.stringify(data) }),
 
   updateItem: (listId: string, itemId: string, data: Record<string, unknown>) =>
     request(`/lists/${listId}/items/${itemId}`, { method: 'PATCH', body: JSON.stringify(data) }),
@@ -237,6 +237,10 @@ export const api = {
       }>;
     });
   },
+
+  // Recipes: the server reads the page, because browsers may not fetch other sites.
+  importRecipe: (url: string) =>
+    request<{ title: string; servings: number | null; ingredients: string[] }>('/recipes/import', { method: 'POST', body: JSON.stringify({ url }) }),
 
   // Household settings
   updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string; currency?: string; replenish_list_id?: string | null }) =>

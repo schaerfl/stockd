@@ -25,6 +25,20 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.2.0',
+    date: '2026-12-25',
+    en: [
+      'Paste a link to a recipe, or its ingredients, and put what you need on a list: open a list, tap the plus and choose Recipe',
+      'Recipe amounts adjust to the number of servings, and things you already have in stock start out unticked',
+      'On phones where Stockd is installed, some browsers can share a recipe page straight to the app',
+    ],
+    de: [
+      'Füge den Link zu einem Rezept oder seine Zutaten ein und setze, was du brauchst, auf eine Liste: Liste öffnen, auf das Plus tippen und Rezept wählen',
+      'Die Mengen passen sich der Zahl der Portionen an, und was du schon im Vorrat hast, ist anfangs nicht angehakt',
+      'Auf Handys, auf denen Stockd installiert ist, können manche Browser eine Rezeptseite direkt mit der App teilen',
+    ],
+  },
+  {
     version: '0.1.4',
     date: '2026-12-09',
     en: [

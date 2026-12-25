@@ -566,6 +566,31 @@ never claimed, in line order.
 
 ---
 
+## 4b. Recipes: POST /api/recipes/import
+
+Added after the port, so it has no TypeScript counterpart. Tests:
+`tests/parity/recipes.test.ts`, `backend/internal/recipe/recipe_test.go`.
+
+1. No household → `400 {"error":"Join a household first"}`.
+2. Body `{url: string 1..2048}` (zod style). A missing scheme means `https://`.
+   Not http(s), credentials in the URL or a host without a dot →
+   `400 {"error":"Not a valid web address"}`.
+3. The server downloads the page, at most 3 at once for the whole server; the
+   others wait, within the same 8 s. Limits: 8 s, 4 MB, 5 redirects, ports 80 and 443,
+   public IPv4 addresses only (devices at home often have global IPv6
+   addresses, so those say nothing about being public). The address is checked
+   at connect time, after DNS and for every redirect. Any failure, including a refused address and a status
+   other than 200 → `502 {"error":"The page could not be loaded"}`, always the
+   same, so the answer does not reveal what exists in the server's network.
+4. The first schema.org `Recipe` with ingredients in the page's JSON-LD →
+   `200 {title, servings: 1..100 | null, ingredients: string[] (max. 100)}`,
+   as plain text. None → `422 {"error":"No recipe found on this page"}`.
+
+Nothing is stored and nothing is broadcast. In demo mode every request answers
+`200` with the same recipe and nothing is downloaded.
+
+---
+
 ## 5. WebSocket /api/ws
 
 Handled in `server.ts` **before the router**: for any method on both listeners

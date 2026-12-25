@@ -323,6 +323,9 @@ func (s *Server) routeAPI(r *http.Request, path, method string) (*httpx.Response
 	// Receipts
 	case is("/api/receipts", POST):
 		return routes.HandleUploadReceipt(d, r, user)
+	// Recipes
+	case is("/api/recipes/import", POST):
+		return routes.HandleImportRecipe(d, r, user)
 	}
 	if m := reStore.FindStringSubmatch(path); m != nil && method == DELETE {
 		return routes.HandleDeleteStore(d, r, user, m[1])

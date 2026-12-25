@@ -22,6 +22,7 @@ export {
   SmileyIcon as FaceSmile2,
   FileTextIcon as FileContent,
   FilesIcon as Files2,
+  ForkKnifeIcon as ForkKnife,
   FlameIcon as Flame,
   GearIcon as Gear2,
   GiftIcon as Gift,

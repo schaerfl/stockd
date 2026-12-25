@@ -14,6 +14,7 @@ optional accelerators, and demo mode uses in-memory fixtures.
 | ui-icons | Phosphor glyphs for navigation, actions and categories | [Icon mappings](src/frontend/lib/ui-icons.ts) |
 | api-client | Same-origin, cookie-authenticated HTTP requests | [API client](src/frontend/lib/api.ts) |
 | receipt-ui | Client-side OCR, receipt parsing and review before upload | [Receipt page](src/frontend/pages/Receipt.tsx), [parser](src/frontend/lib/receiptParse.ts) |
+| recipe-ui | Recipe page: reads ingredient lines, scales them and adds the chosen ones to a list | [Recipe page](src/frontend/pages/RecipeImport.tsx), [parser](src/frontend/lib/ingredientParse.ts), [shelf guesses](src/frontend/lib/foodCategory.ts) |
 | live-client | WebSocket connection and query invalidation | [WebSocket hook](src/frontend/hooks/useWebSocket.ts) |
 | server | Go HTTP/HTTPS listeners, startup and WebSocket upgrade | [Entry point](backend/cmd/stockd/main.go), [server](backend/internal/server/server.go) |
 | router | API dispatch, request guards and static app serving | [Router](backend/internal/server/router.go), [static files](backend/internal/server/static.go) |
@@ -25,6 +26,7 @@ optional accelerators, and demo mode uses in-memory fixtures.
 | stock | Inventory and auto-replenishment | [Stock routes](backend/internal/routes/stock.go), [replenishment policy](backend/internal/replenish/replenish.go) |
 | templates | Reusable lists and creation from templates | [Template routes](backend/internal/routes/templates.go) |
 | receipts | Receipt photo storage and reconciliation with list items | [Receipt routes](backend/internal/routes/receipts.go), [matching](backend/internal/receiptmatch/receiptmatch.go) |
+| recipes | Fetches a recipe page from the public internet and reads its schema.org data | [Recipe route](backend/internal/routes/recipes.go), [fetcher and reader](backend/internal/recipe) |
 | realtime | Household WebSocket broadcasts and cross-pod pub/sub | [WebSocket routes](backend/internal/routes/ws.go), [pub/sub](backend/internal/pubsub/pubsub.go) |
 | mysql | MySQL pool and durable household data | [Connection](backend/internal/db/db.go), [schema reference](docs/DATABASE.md) |
 | migrations | Schema initialization and upgrades | [Migration runner](backend/internal/db/migrate.go), [SQL migrations](backend/internal/db/migrations) |
@@ -44,6 +46,8 @@ optional accelerators, and demo mode uses in-memory fixtures.
 | frontend | loads | receipt-ui | [App](src/frontend/App.tsx) |
 | frontend | starts | live-client | [App](src/frontend/App.tsx) |
 | receipt-ui | uploads reviewed receipt via | api-client | [Receipt page](src/frontend/pages/Receipt.tsx) |
+| frontend | loads | recipe-ui | [App](src/frontend/App.tsx) |
+| recipe-ui | imports recipes and adds items via | api-client | [Recipe page](src/frontend/pages/RecipeImport.tsx) |
 | api-client | sends HTTP requests to | server | [HTTP client](src/frontend/lib/api.ts) |
 | live-client | upgrades /api/ws on | server | [WebSocket hook](src/frontend/hooks/useWebSocket.ts) |
 | server | dispatches HTTP to | router | [Request handler](backend/internal/server/server.go) |
@@ -58,6 +62,7 @@ optional accelerators, and demo mode uses in-memory fixtures.
 | router | dispatches to | stock | [Router](backend/internal/server/router.go) |
 | router | dispatches to | templates | [Router](backend/internal/server/router.go) |
 | router | dispatches to | receipts | [Router](backend/internal/server/router.go) |
+| router | dispatches to | recipes | [Router](backend/internal/server/router.go) |
 | router | uses in demo mode | demo | [Router](backend/internal/server/router.go), [static files](backend/internal/server/static.go) |
 | accounts | persists users and sessions in | mysql | [Auth routes](backend/internal/routes/auth.go), [sessions](backend/internal/auth/session.go) |
 | households | persists membership in | mysql | [Household routes](backend/internal/routes/households.go) |
