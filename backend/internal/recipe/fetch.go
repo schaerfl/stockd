@@ -88,7 +88,7 @@ func newClient(control func(network, address string, c syscall.RawConn) error) *
 	return &http.Client{
 		Timeout: fetchTimeout,
 		Transport: &http.Transport{
-			Proxy:                  nil, // a proxy would connect on our behalf, past the guard
+			Proxy: nil, // a proxy would connect on our behalf, past the guard
 			DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
 				return dialer.DialContext(ctx, "tcp4", address) // see publicAddr
 			},
