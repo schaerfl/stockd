@@ -98,6 +98,10 @@ type Config struct {
 	RedisURL    string // REDIS_URL ("" = Redis off)
 	QuickwitURL string // QUICKWIT_URL ("" = Quickwit off)
 
+	// ProductLookup is PRODUCT_LOOKUP !== 'off': ask Open Food Facts about
+	// barcodes the household has not named yet.
+	ProductLookup bool
+
 	// DistDir is the built frontend: <cwd>/dist (TS: <app>/dist).
 	DistDir string
 }
@@ -192,6 +196,7 @@ func FromLookup(lookup func(string) (string, bool), baseDir string) *Config {
 
 	c.RedisURL = str("REDIS_URL", "")
 	c.QuickwitURL = str("QUICKWIT_URL", "")
+	c.ProductLookup = str("PRODUCT_LOOKUP", "on") != "off"
 	c.DistDir = filepath.Join(baseDir, "dist")
 	return c
 }

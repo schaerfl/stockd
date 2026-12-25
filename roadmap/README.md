@@ -13,7 +13,6 @@ These close the biggest gaps to other shopping-list apps.
 
 | Idea | Effort |
 |---|---|
-| Barcode scanner with product data from Open Food Facts | medium |
 | Push notifications (Web Push for the installed app) | medium |
 | Item photos | small |
 
