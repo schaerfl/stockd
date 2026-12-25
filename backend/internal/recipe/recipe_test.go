@@ -59,7 +59,8 @@ func TestParseLimits(t *testing.T) {
 
 func TestPublicAddr(t *testing.T) {
 	for s, want := range map[string]bool{
-		"93.184.216.34": true, "2606:2800:220:1::1": true, "::ffff:93.184.216.34": true,
+		"93.184.216.34": true, "::ffff:93.184.216.34": true,
+		"2606:2800:220:1::1": false, // global, but perhaps a device behind our own router
 		"127.0.0.1": false, "10.1.2.3": false, "172.16.0.1": false, "192.168.1.1": false, "169.254.169.254": false,
 		"100.64.0.1": false, "0.0.0.0": false, "224.0.0.1": false, "255.255.255.255": false, "198.18.0.1": false,
 		"::1": false, "::": false, "fe80::1": false, "fd00::1": false, "::ffff:192.168.1.1": false,

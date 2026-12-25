@@ -44,19 +44,20 @@ var reserved = func() []netip.Prefix {
 	for _, s := range []string{
 		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15",
 		"198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
-		"2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20",
 	} {
 		out = append(out, netip.MustParsePrefix(s))
 	}
 	return out
 }()
 
-var globalV6 = netip.MustParsePrefix("2000::/3")
-
-// publicAddr reports whether ip is an ordinary address on the internet.
+// publicAddr reports whether ip is an ordinary IPv4 address on the internet.
+//
+// IPv6 is refused altogether: devices in a home network usually have global
+// IPv6 addresses, so the address does not tell whether the router's firewall
+// protects it from outside, and this server may be on the inside.
 func publicAddr(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || (ip.Is6() && !globalV6.Contains(ip)) {
+	if !ip.Is4() || !ip.IsGlobalUnicast() || ip.IsPrivate() {
 		return false
 	}
 	for _, p := range reserved {
@@ -83,11 +84,14 @@ func guardDial(_, address string, _ syscall.RawConn) error {
 
 // newClient builds the HTTP client. control is guardDial except in tests.
 func newClient(control func(network, address string, c syscall.RawConn) error) *http.Client {
+	dialer := &net.Dialer{Timeout: fetchTimeout, Control: control}
 	return &http.Client{
 		Timeout: fetchTimeout,
 		Transport: &http.Transport{
 			Proxy:                  nil, // a proxy would connect on our behalf, past the guard
-			DialContext:            (&net.Dialer{Timeout: fetchTimeout, Control: control}).DialContext,
+			DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
+				return dialer.DialContext(ctx, "tcp4", address) // see publicAddr
+			},
 			ForceAttemptHTTP2:      true,
 			MaxIdleConns:           4,
 			IdleConnTimeout:        10 * time.Second,

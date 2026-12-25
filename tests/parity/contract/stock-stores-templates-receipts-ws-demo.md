@@ -576,8 +576,9 @@ Added after the port, so it has no TypeScript counterpart. Tests:
    Not http(s), credentials in the URL or a host without a dot →
    `400 {"error":"Not a valid web address"}`.
 3. The server downloads the page: 8 s, 4 MB, 5 redirects, ports 80 and 443,
-   public addresses only. The address is checked at connect time, after DNS and
-   for every redirect. Any failure, including a refused address and a status
+   public IPv4 addresses only (devices at home often have global IPv6
+   addresses, so those say nothing about being public). The address is checked
+   at connect time, after DNS and for every redirect. Any failure, including a refused address and a status
    other than 200 → `502 {"error":"The page could not be loaded"}`, always the
    same, so the answer does not reveal what exists in the server's network.
 4. The first schema.org `Recipe` with ingredients in the page's JSON-LD →
