@@ -130,6 +130,7 @@ parityDescribe('GET /api/stock', () => {
         target_quantity: 6,
         min_quantity: 1.5,
         auto_replenish: true,
+        expires_on: null,
         unit: 'l',
         category_id: cat.id,
         category_name: 'Dairy',
@@ -150,6 +151,7 @@ parityDescribe('GET /api/stock', () => {
         target_quantity: null,
         min_quantity: null,
         auto_replenish: false,
+        expires_on: null,
         unit: null,
         category_id: null,
         category_name: null,
@@ -437,6 +439,7 @@ parityDescribe('PATCH /api/stock/:id', () => {
       target_quantity: 9,
       min_quantity: 2,
       auto_replenish: true,
+      expires_on: null,
       unit: 'l',
       category_id: cat.id,
       household_id: 'ignored',
@@ -450,6 +453,7 @@ parityDescribe('PATCH /api/stock/:id', () => {
         target_quantity: 9,
         min_quantity: 2,
         auto_replenish: true,
+        expires_on: null,
         unit: 'l',
         category_id: cat.id,
         category_name: 'Drinks',
@@ -593,6 +597,80 @@ parityDescribe('PATCH /api/stock/:id', () => {
     const missing = await client.patch(`/api/stock/${MISSING_ID}`, null);
     expect(missing.status).toBe(404);
     expect(await stockRow(client, 'Milk')).toMatchObject({ quantity: 1 });
+  });
+}, { modes: DB_MODES });
+
+// ---- expires_on ------------------------------------------------------------
+
+parityDescribe('expiry date of a stock row', () => {
+  const dateOf = async (client: ParityClient, name = 'Milk') => (await stockRow(client, name)).expires_on;
+
+  parityTest('POST stores it and GET returns the plain day', async () => {
+    const { client } = await newHouseholdUser();
+    await addStock(client, { name: 'Milk', expires_on: '2027-02-28' });
+    expect(await dateOf(client)).toBe('2027-02-28');
+  });
+
+  parityTest('anything but a real day is 400 and writes nothing', async () => {
+    const { client } = await newHouseholdUser();
+    const { id } = await addStock(client, { name: 'Milk', quantity: 2, expires_on: '2027-01-05' });
+    for (const bad of ['2027-02-29', '2027-1-5', '05.01.2027', '2027-01-05T00:00:00Z', '0000-01-01', 20270105, true, ['2027-01-05'], {}]) {
+      const patch = await client.patch(`/api/stock/${id}`, { quantity: 9, expires_on: bad });
+      expect([patch.status, patch.json]).toEqual([400, { error: 'Invalid date' }]);
+      const post = await client.post('/api/stock', { name: 'Ham', expires_on: bad });
+      expect([post.status, post.json]).toEqual([400, { error: 'Invalid date' }]);
+    }
+    expect((await client.patch(`/api/stock/${id}`, { expires_on: '' })).status).toBe(400);
+    expect(await stockRows(client)).toMatchObject([{ name: 'Milk', quantity: 2, expires_on: '2027-01-05' }]);
+  });
+
+  parityTest('PATCH changes and clears it, and leaves it alone when it is not sent', async () => {
+    const { client } = await newHouseholdUser();
+    const { id } = await addStock(client, { name: 'Milk', quantity: 3 });
+    await patchStock(client, id, { expires_on: '2027-01-05' });
+    await patchStock(client, id, { quantity: 1 });
+    expect(await dateOf(client)).toBe('2027-01-05');
+    await patchStock(client, id, { expires_on: null });
+    expect(await dateOf(client)).toBeNull();
+  });
+
+  parityTest('merging keeps the earlier date', async () => {
+    const { client } = await newHouseholdUser();
+    await addStock(client, { name: 'Milk' });
+    await addStock(client, { name: 'Milk', expires_on: '2027-01-10' });
+    expect(await dateOf(client)).toBe('2027-01-10');
+    await addStock(client, { name: 'Milk', expires_on: '2027-01-20' });
+    await addStock(client, { name: 'Milk' });
+    expect(await dateOf(client)).toBe('2027-01-10');
+    await addStock(client, { name: 'Milk', expires_on: '2027-01-03' });
+    expect(await stockRow(client, 'Milk')).toMatchObject({ quantity: 5, expires_on: '2027-01-03' });
+  });
+
+  parityTest('using an item up clears it, so a new pack does not inherit it', async () => {
+    const { client } = await newHouseholdUser();
+    const { id } = await addStock(client, { name: 'Milk', expires_on: '2027-01-03' });
+    await patchStock(client, id, { quantity: 0 });
+    expect(await dateOf(client)).toBeNull();
+    // Even a date set on an empty row gives way to the next pack.
+    await patchStock(client, id, { expires_on: '2027-01-03' });
+    await addStock(client, { name: 'Milk', expires_on: '2027-02-01' });
+    expect(await dateOf(client)).toBe('2027-02-01');
+  });
+
+  parityTest('checking an item off keeps it, unchecking down to nothing clears it', async () => {
+    const { client } = await newHouseholdUser();
+    const list = await createList(client, { name: 'Weekly' });
+    const item = await addListItem(client, list.id, { name: 'Milk', quantity: 2 });
+    const { id } = await addStock(client, { name: 'Milk', quantity: 1, expires_on: '2027-01-03' });
+    const check = (is_checked: boolean) => client.patch(`/api/lists/${list.id}/items/${item.id}`, { is_checked });
+    expect((await check(true)).status).toBe(200);
+    expect(await stockRow(client, 'Milk')).toMatchObject({ quantity: 3, expires_on: '2027-01-03' });
+    expect((await check(false)).status).toBe(200);
+    expect(await stockRow(client, 'Milk')).toMatchObject({ quantity: 1, expires_on: '2027-01-03' });
+    await check(true);
+    await patchStock(client, id, { quantity: 2 });
+    await check(false);
+    expect(await stockRow(client, 'Milk')).toMatchObject({ quantity: 0, expires_on: null });
   });
 }, { modes: DB_MODES });
 

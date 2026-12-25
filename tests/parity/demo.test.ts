@@ -123,8 +123,11 @@ const STOCK_SPEC: [string, number, number | null, string, number][] = [
   ['Pasta', 2, 4, 'kg', 6], ['WC-Papier', 8, 12, 'Rollen', 8], ['Tomaten', 3, 10, 'Stk', 1],
   ['Butter', 1, 4, 'Stk', 2], ['Schoggi', 2, null, 'Tafel', 6], ['Spülmittel', 1, 3, 'Fl', 8],
 ];
+// Days from today (UTC) on which some of the demo stock expires.
+const EXPIRES: Record<string, number> = { Vollmilch: 2, 'Gruyère': 6, Tomaten: 1, Eier: 12, Butter: 40 };
+const expiresOn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const STOCK = STOCK_SPEC.map(([name, quantity, target_quantity, unit, c], i) => ({
-  id: U(200 + i), name, quantity, target_quantity, unit, ...catRef(c), updated_at: '2026-08-03T07:00:00.000Z',
+  id: U(200 + i), name, quantity, target_quantity, ...(name in EXPIRES && { expires_on: expiresOn(EXPIRES[name]!) }), unit, ...catRef(c), updated_at: '2026-08-03T07:00:00.000Z',
 }));
 
 const HISTORY_SPEC: [string, number][] = [

@@ -15,6 +15,7 @@ export {
   CaretLeftIcon as ChevronLeft,
   CaretRightIcon as ChevronRight,
   ClipboardIcon as Clipboard,
+  ClockIcon as Clock,
   CookieIcon as Cookie,
   CircleHalfTiltIcon as DarkLight,
   EyeClosedIcon as EyeClosed,

@@ -15,7 +15,7 @@
 ## Features
 
 - **Shared lists, live.** Everyone in a household sees changes instantly, grouped by category or by store.
-- **Stock that keeps itself up to date.** Ticking an item off adds it to your stock; items running low go back on a list automatically if you want.
+- **Stock that keeps itself up to date.** Ticking an item off adds it to your stock; items running low go back on a list automatically if you want. Best-before dates show what to use first.
 - **Item catalogue** with typo-tolerant search, prices per store, and reusable templates.
 - **Recipes to lists.** Paste a link or the ingredients, pick the servings, and what is missing at home goes on a list.
 - **Receipt scanning** on the phone itself: the photo is read on-device, matching items are ticked off.

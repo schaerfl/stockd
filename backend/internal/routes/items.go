@@ -678,7 +678,7 @@ func CheckOffItem(ctx context.Context, d *httpx.Deps, user *auth.SessionUser, li
 		if _, err := d.DB.ExecContext(ctx,
 			`INSERT INTO stock (id, household_id, name, quantity, unit, category_id)
      VALUES (UUID(), ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), 999999.99), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
+     ON DUPLICATE KEY UPDATE `+stockMergeExpiry+`, quantity = LEAST(quantity + VALUES(quantity), 999999.99), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
 			hh, fuzzy.JSTrim(item.Name), itemsNumber(item.Quantity), item.Unit, item.CategoryID,
 		); err != nil {
 			return err
@@ -752,8 +752,8 @@ func HandleUpdateItem(d *httpx.Deps, r *http.Request, user *auth.SessionUser, li
 			if transitioned > 0 {
 				// subtractStock (stock.ts): never below 0.
 				if _, err := tx.ExecContext(ctx,
-					"UPDATE stock SET quantity = GREATEST(0, quantity - ?) WHERE household_id = ? AND name = ?",
-					itemsNumber(item.Quantity), hh, fuzzy.JSTrim(item.Name),
+					"UPDATE stock SET expires_on = IF(quantity <= ?, NULL, expires_on), quantity = GREATEST(0, quantity - ?) WHERE household_id = ? AND name = ?",
+					itemsNumber(item.Quantity), itemsNumber(item.Quantity), hh, fuzzy.JSTrim(item.Name),
 				); err != nil {
 					return err
 				}

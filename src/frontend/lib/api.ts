@@ -114,12 +114,12 @@ export const api = {
 
   // Stock
   getStock: () =>
-    request<Array<{ id: string; name: string; quantity: number; target_quantity: number | null; min_quantity: number | null; auto_replenish: boolean; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
+    request<Array<{ id: string; name: string; quantity: number; target_quantity: number | null; min_quantity: number | null; auto_replenish: boolean; expires_on: string | null; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
 
-  addStock: (data: { name: string; quantity?: number; unit?: string; category_id?: string }) =>
+  addStock: (data: { name: string; quantity?: number; expires_on?: string; unit?: string; category_id?: string }) =>
     request<{ id: string; name: string; quantity: number }>('/stock', { method: 'POST', body: JSON.stringify(data) }),
 
-  updateStock: (id: string, data: { quantity?: number; target_quantity?: number | null; min_quantity?: number | null; auto_replenish?: boolean; unit?: string; category_id?: string | null }) =>
+  updateStock: (id: string, data: { quantity?: number; target_quantity?: number | null; min_quantity?: number | null; auto_replenish?: boolean; expires_on?: string | null; unit?: string; category_id?: string | null }) =>
     request(`/stock/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
   deleteStock: (id: string) =>
