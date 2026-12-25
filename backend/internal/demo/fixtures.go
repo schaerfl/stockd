@@ -8,6 +8,8 @@ package demo
 
 import (
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/schaerfl/stockd/backend/internal/recipe"
 )
@@ -101,6 +103,7 @@ type stockRow struct {
 	Name           string   `json:"name"`
 	Quantity       float64  `json:"quantity"`
 	TargetQuantity *float64 `json:"target_quantity"`
+	ExpiresOn      string   `json:"expires_on,omitempty"`
 	Unit           string   `json:"unit"`
 	CategoryID     string   `json:"category_id"`
 	CategoryName   string   `json:"category_name"`
@@ -295,10 +298,25 @@ var demoStock = func() []stockRow {
 	out := make([]stockRow, len(rows))
 	for i, r := range rows {
 		c := cat(r.cat)
-		out[i] = stockRow{u(200 + i), r.name, r.quantity, r.target, r.unit, c.ID, c.Name, c.Emoji, "2026-08-03T07:00:00.000Z"}
+		out[i] = stockRow{ID: u(200 + i), Name: r.name, Quantity: r.quantity, TargetQuantity: r.target, Unit: r.unit, CategoryID: c.ID, CategoryName: c.Name, CategoryEmoji: c.Emoji, UpdatedAt: "2026-08-03T07:00:00.000Z"}
 	}
 	return out
 }()
+
+// demoStockDays is how many days from today some of the stock expires, so the
+// demo always has something to use soon.
+var demoStockDays = map[string]int{"Vollmilch": 2, "Gruyère": 6, "Tomaten": 1, "Eier": 12, "Butter": 40}
+
+// demoStockToday is demoStock with its expiry dates, counted from now.
+func demoStockToday(now time.Time) []stockRow {
+	out := slices.Clone(demoStock)
+	for i := range out {
+		if days, ok := demoStockDays[out[i].Name]; ok {
+			out[i].ExpiresOn = now.UTC().AddDate(0, 0, days).Format(time.DateOnly)
+		}
+	}
+	return out
+}
 
 var demoHistory = func() []historyRow {
 	type row struct {

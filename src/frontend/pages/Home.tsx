@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, BoxArchive, FileContent, ChevronRight, TriangleWarning, Xmark } from '../lib/ui-icons';
+import { Plus, BoxArchive, FileContent, ChevronRight, Clock, TriangleWarning, Xmark } from '../lib/ui-icons';
 import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useI18n } from '../i18n/I18nContext';
@@ -15,6 +15,7 @@ import PageHeader from '../components/PageHeader';
 import SummaryCard from '../components/SummaryCard';
 import Modal from '../components/Modal';
 import { isLowStock } from '../lib/constants';
+import { expiringFirst } from '../lib/expiry';
 import { pressable } from '../lib/a11y';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 
@@ -108,6 +109,7 @@ export default function Home() {
   const storeCount = new Set(lists.flatMap((l) => l.stores?.map((s) => s.id) ?? [])).size;
   const peopleCount = new Set(lists.flatMap((l) => l.members.map((m) => m.id))).size;
   const lowStockCount = stock.filter(isLowStock).length;
+  const expiring = expiringFirst(stock);
 
   return (
     <div className="flex flex-col h-lvh bg-warm-50 relative">
@@ -167,6 +169,19 @@ export default function Home() {
             </span>
           </button>
         </div>
+
+        {expiring.length > 0 && (
+          <button onClick={() => navigate('/stock?show=expiring')} className="lowbar text-left shrink-0">
+            <span className="lowbar-ic"><Clock size={18} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="lowbar-t block">
+                {t(expiring.length === 1 ? 'home.expiringOne' : 'home.expiringMany', { count: String(expiring.length) })}
+              </span>
+              <span className="lowbar-s block">{expiring.slice(0, 4).map((s) => s.name).join(' · ')}</span>
+            </span>
+            <ChevronRight size={16} className="text-[var(--color-label-3)] shrink-0" />
+          </button>
+        )}
 
         <p className="sh">{t('home.activeLists')}</p>
 

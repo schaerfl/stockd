@@ -48,7 +48,7 @@ Conventions used below:
 
 Table `stock(id, household_id, name VARCHAR(200), quantity DECIMAL(8,2),
 target_quantity DECIMAL(8,2) NULL, min_quantity DECIMAL(8,2) NULL,
-auto_replenish TINYINT(1) default 0, unit VARCHAR(20) NULL, category_id NULL
+auto_replenish TINYINT(1) default 0, expires_on DATE NULL, unit VARCHAR(20) NULL, category_id NULL
 FK categories ON DELETE SET NULL, updated_at ON UPDATE CURRENT_TIMESTAMP)`,
 unique `(household_id, name)`.
 
@@ -60,12 +60,13 @@ unique `(household_id, name)`.
 
   ```json
   {"id":"<uuid>","name":"Milk","quantity":2.5,"target_quantity":6,"min_quantity":null,
-   "auto_replenish":true,"unit":"l","category_id":"<uuid>|null",
+   "auto_replenish":true,"expires_on":"2027-01-05|null","unit":"l","category_id":"<uuid>|null",
    "category_name":"…|null","category_emoji":"…|null","updated_at":"<iso>"}
   ```
 
   `quantity` is always a number, `target_quantity`/`min_quantity` number or
-  `null`, `auto_replenish` boolean. Category data comes from a LEFT JOIN on the
+  `null`, `auto_replenish` boolean, `expires_on` a plain day `YYYY-MM-DD` or `null`.
+  Category data comes from a LEFT JOIN on the
   category id **without** a household filter (see quirk Q-S3).
 
 ### POST /api/stock  (lenient + sanitised)
@@ -86,12 +87,16 @@ unique `(household_id, name)`.
    household or a global default, else `400 {"error":"Invalid category"}` and
    nothing is written (fixed after the Go port, 2026-12; same rule and message
    as list items).
+   `expires_on` (since 0.3.0): falsy → NULL, otherwise it must be a string naming
+   a real calendar day as `YYYY-MM-DD`, year 1000 or later, else
+   `400 {"error":"Invalid date"}` and nothing is written.
 5. `INSERT … ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), 999999.99),
    unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`
    keyed on `(household_id, name)`. An existing row (case/accent-insensitive
    name) therefore has the quantity added, the sum capped at the column maximum
    `999999.99` (Q-S8); unit and category are replaced only when the request
-   supplies one; the stored name is never changed.
+   supplies one; the stored name is never changed. The earlier of two expiry
+   dates wins; a row whose quantity was 0 takes the date of the request.
 6. Broadcast `STOCK_UPDATED {}`; `201 {"id":"<uuid>","name":"<trimmed>","quantity":<computed number>}`.
    When the upsert merged into an existing row the answer is that row, post-merge:
    its real id, its stored name and its new total quantity (fixed after the Go
@@ -117,6 +122,9 @@ Order of checks:
      category of the household or a global default, else `400
      {"error":"Invalid category"}` (nothing written; fixed after the Go port,
      2026-12).
+   - `expires_on` present: `null` clears; anything else must be a day as in POST,
+     else `400 {"error":"Invalid date"}` (nothing written). When `quantity` is
+     sent without it and ends up 0, the date is cleared.
    - `name` and all other keys are ignored.
 4. No updatable key → `400 {"error":"No fields to update"}` (also for `[]`; invalid JSON is rejected earlier).
 5. `UPDATE stock SET … WHERE id = ?`.

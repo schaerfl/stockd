@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Plus, Xmark, Magnifier, Target, ChevronRight, Tags, BoltLightning } from '../lib/ui-icons';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
@@ -15,6 +15,7 @@ import { translateCategoryName } from '../lib/categoryNames';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import Modal from '../components/Modal';
 import { isLowStock } from '../lib/constants';
+import { expiringFirst, expiryLabel, isExpiring } from '../lib/expiry';
 import { pressable } from '../lib/a11y';
 
 type StockItem = {
@@ -26,6 +27,8 @@ type StockItem = {
   /** Restock threshold; null disables the auto-replenish rule. */
   min_quantity: number | null;
   auto_replenish: boolean;
+  /** Best-before date of the oldest pack, YYYY-MM-DD. */
+  expires_on: string | null;
   unit: string | null;
   category_id: string | null;
   category_name: string | null;
@@ -35,11 +38,12 @@ type StockItem = {
 export default function Stock() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [params] = useSearchParams();
   const { deleteWithUndo, isPendingDelete } = useUndo();
   const [search, setSearch] = useState('');
   const [showSearch, setShowSearch] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'low' | 'auto'>('all');
+  const [filter, setFilter] = useState<'all' | 'low' | 'expiring' | 'auto'>(params.get('show') === 'expiring' ? 'expiring' : 'all');
   const [view, setView] = useState<'list' | 'category'>('list');
   const [showAdd, setShowAdd] = useState(false);
   const [addTab, setAddTab] = useState<'existing' | 'new'>('existing');
@@ -48,11 +52,13 @@ export default function Stock() {
   const [newQty, setNewQty] = useState('1');
   const [newUnit, setNewUnit] = useState('');
   const [newCategoryId, setNewCategoryId] = useState<string | null>(null);
+  const [newExpiry, setNewExpiry] = useState('');
   const [editingQty, setEditingQty] = useState<string | null>(null);
   const [editQtyVal, setEditQtyVal] = useState('');
   const [targetFor, setTargetFor] = useState<StockItem | null>(null);
   const [targetVal, setTargetVal] = useState('');
   const [minVal, setMinVal] = useState('');
+  const [expiryVal, setExpiryVal] = useState('');
   const [autoOn, setAutoOn] = useState(false);
   // Items waiting for a target list (one row's +, or "Add all").
   const [listPick, setListPick] = useState<StockItem[] | null>(null);
@@ -71,8 +77,8 @@ export default function Stock() {
   });
 
   const targetMutation = useMutation({
-    mutationFn: ({ id, target_quantity, min_quantity, auto_replenish }: { id: string; target_quantity: number | null; min_quantity: number | null; auto_replenish: boolean }) =>
-      api.updateStock(id, { target_quantity, min_quantity, auto_replenish }),
+    mutationFn: ({ id, ...data }: { id: string; target_quantity: number | null; min_quantity: number | null; auto_replenish: boolean; expires_on: string | null }) =>
+      api.updateStock(id, data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['stock'] }); setTargetFor(null); },
   });
 
@@ -81,13 +87,14 @@ export default function Stock() {
     setTargetVal(item.target_quantity !== null ? String(item.target_quantity) : '');
     setMinVal(item.min_quantity !== null ? String(item.min_quantity) : '');
     setAutoOn(item.auto_replenish);
+    setExpiryVal(item.expires_on ?? '');
   }
 
   function commitTarget() {
     if (!targetFor) return;
     const val = targetVal.trim() === '' ? null : Math.max(0, Number(targetVal) || 0);
     const min = minVal.trim() === '' ? null : Math.max(0, Number(minVal) || 0);
-    targetMutation.mutate({ id: targetFor.id, target_quantity: val, min_quantity: min, auto_replenish: autoOn });
+    targetMutation.mutate({ id: targetFor.id, target_quantity: val, min_quantity: min, auto_replenish: autoOn, expires_on: expiryVal || null });
   }
 
   const addMutation = useMutation({
@@ -96,10 +103,11 @@ export default function Stock() {
       quantity: Math.max(1, Number(newQty) || 1),
       unit: newUnit || undefined,
       category_id: newCategoryId || undefined,
+      expires_on: newExpiry || undefined,
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['stock'] });
-      setShowAdd(false); setNewName(''); setNewQty('1'); setNewUnit(''); setNewCategoryId(null);
+      setShowAdd(false); setNewName(''); setNewQty('1'); setNewUnit(''); setNewCategoryId(null); setNewExpiry('');
     },
   });
 
@@ -166,9 +174,11 @@ export default function Stock() {
   const lowItems = filtered.filter(isLow);
   const wellItems = filtered.filter((s) => !isLow(s));
   const autoAddedItems = visible.filter(isAutoAdded);
+  const expiringCount = visible.filter((s) => isExpiring(s)).length;
 
   // The chip filter is a pure client-side slice of the same stock list.
   const chipItems = filter === 'low' ? filtered.filter(isLow)
+    : filter === 'expiring' ? expiringFirst(filtered)
     : filter === 'auto' ? filtered.filter(isAutoAdded)
     : filtered;
   const chipLow = chipItems.filter(isLow);
@@ -186,6 +196,19 @@ export default function Stock() {
     grouped[catKey].items.push(item);
   }
 
+  function nameCell(item: StockItem) {
+    return (
+      <div className="nm">
+        <div className="t">{item.name}</div>
+        {item.expires_on && item.quantity > 0 && (
+          <div className="s" style={isExpiring(item) ? { color: 'var(--color-low)', fontWeight: 600 } : undefined}>
+            {expiryLabel(item.expires_on, t, locale)}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // Rows are render helpers called as functions, not components defined in the
   // page: those would be a new type every render and remount every row.
   // Running-low row: name, amber amount and + to put it on a shopping list.
@@ -195,7 +218,7 @@ export default function Stock() {
       <SwipeToDelete key={item.id} onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
         <div className="row" {...pressable(() => openTargetEditor(item))}>
           <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
-          <div className="nm"><div className="t">{item.name}</div></div>
+          {nameCell(item)}
           {item.auto_replenish && <BoltLightning size={13} className="text-[var(--color-label-2)] shrink-0" />}
           <span className="text-[14px] font-semibold text-[var(--color-low)] whitespace-nowrap shrink-0">
             {item.quantity} {item.unit || 'pcs'}
@@ -216,7 +239,7 @@ export default function Stock() {
       <SwipeToDelete key={item.id} onDelete={() => deleteWithUndo({ id: item.id, message: t('undo.stockDeleted', { name: item.name }), onCommit: () => deleteMutation.mutate(item.id) })}>
         <div className="row" {...pressable(() => openTargetEditor(item))}>
           <IconTile emoji={item.category_emoji} name={item.category_name} size={32} />
-          <div className="nm"><div className="t">{item.name}</div></div>
+          {nameCell(item)}
           {item.auto_replenish && <BoltLightning size={13} className="text-[var(--color-label-2)] shrink-0" />}
           {editingQty === item.id ? (
             <input
@@ -278,9 +301,12 @@ export default function Stock() {
         )}
 
         {/* Client-side filter chips over the same stock list */}
-        <div className="flex gap-1.5">
+        <div className="flex gap-1.5 -mx-4 px-4 overflow-x-auto [scrollbar-width:none] [&>.chip]:shrink-0">
           <button className={`chip ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>{t('stock.filterAll')}</button>
           <button className={`chip ${filter === 'low' ? 'on' : ''}`} onClick={() => setFilter('low')}>{t('stock.filterLow')}</button>
+          <button className={`chip ${filter === 'expiring' ? 'on' : ''}`} onClick={() => setFilter('expiring')}>
+            {t('stock.filterExpiring')}{expiringCount > 0 && ` · ${expiringCount}`}
+          </button>
           <button className={`chip ${filter === 'auto' ? 'on' : ''}`} onClick={() => setFilter('auto')}>{t('stock.filterAuto')}</button>
         </div>
 
@@ -300,8 +326,16 @@ export default function Stock() {
       <div className="flex-1 overflow-y-auto px-4 pt-1 pb-tabbar scroll-container">
         {isLoading && <div className="text-center text-muted py-8 text-sm">{t('common.loading')}</div>}
 
+        {/* What to use first: by date, not split into low and well stocked */}
+        {view === 'list' && filter === 'expiring' && chipItems.length > 0 && (
+          <>
+            <p className="sh">{t('stock.expiringTitle')}</p>
+            <div className="grp">{chipItems.map((item) => isLow(item) ? lowRow(item) : stockRow(item))}</div>
+          </>
+        )}
+
         {/* List view */}
-        {view === 'list' && chipItems.length > 0 && (
+        {view === 'list' && filter !== 'expiring' && chipItems.length > 0 && (
           <>
             {chipLow.length > 0 && (
               <>
@@ -342,7 +376,10 @@ export default function Stock() {
           </div>
         ))}
 
-        {!isLoading && chipItems.length === 0 && !showAdd && (
+        {!isLoading && filter === 'expiring' && chipItems.length === 0 && (
+          <p className="text-muted text-sm text-center py-12">{t('stock.expiringNone')}</p>
+        )}
+        {!isLoading && filter !== 'expiring' && chipItems.length === 0 && !showAdd && (
           <div className="text-center py-12">
             <p className="text-muted text-sm">{t('stock.empty')}</p>
             <p className="text-[var(--color-label-3)] text-xs mt-1 mb-4">{t('stock.emptyHint')}</p>
@@ -401,7 +438,7 @@ export default function Stock() {
       {/* Target quantity editor — the "full" level the item is measured against */}
       {targetFor && (
         <Modal align="end" onClose={() => setTargetFor(null)}
-          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet"
+          className="bg-[var(--color-warm-100)] rounded-t-[28px] p-5 w-full max-w-lg modal-sheet max-h-[85lvh] overflow-y-auto"
           style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
             <div className="sheet-grabber" />
             <div className="flex items-center justify-between mb-3">
@@ -426,6 +463,18 @@ export default function Stock() {
                 <input type="number" value={minVal} onChange={(e) => setMinVal(e.target.value)}
                   min={0} step="any"
                   onKeyDown={(e) => { if (e.key === 'Enter') commitTarget(); }} />
+              </div>
+            </div>
+            <div className="grp mb-3">
+              <div className="field relative">
+                <label htmlFor="stock-expiry">{t('stock.expiryDate')}</label>
+                <input id="stock-expiry" type="date" value={expiryVal} onChange={(e) => setExpiryVal(e.target.value)} />
+                {expiryVal !== '' && (
+                  <button type="button" onClick={() => setExpiryVal('')} aria-label={t('stock.clearDate')}
+                    className="hbtn absolute right-2 top-1/2 -translate-y-1/2">
+                    <Xmark size={14} />
+                  </button>
+                )}
               </div>
             </div>
             {/* Auto rule and its destination are separate cards in the mockup. */}
@@ -457,7 +506,7 @@ export default function Stock() {
               );
             })()}
             <div className="flex gap-2">
-              <button onClick={() => { setTargetVal(''); setMinVal(''); setAutoOn(false); targetMutation.mutate({ id: targetFor.id, target_quantity: null, min_quantity: null, auto_replenish: false }); }}
+              <button onClick={() => { setTargetVal(''); setMinVal(''); setAutoOn(false); targetMutation.mutate({ id: targetFor.id, target_quantity: null, min_quantity: null, auto_replenish: false, expires_on: expiryVal || null }); }}
                 disabled={targetMutation.isPending}
                 className="gbtn flex-1">
                 {t('stock.noTarget')}
@@ -515,7 +564,7 @@ export default function Stock() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 flex-1 overflow-y-auto min-h-0">
                 <div className="grp">
                   <div className="field">
                     <label>{t('stock.namePlaceholder')}</label>
@@ -532,6 +581,11 @@ export default function Stock() {
                       <label>{t('addItem.unit')}</label>
                       <input type="text" value={newUnit} onChange={(e) => setNewUnit(e.target.value)} placeholder={t('stock.unitPlaceholder')} />
                     </div>
+                  </div>
+                  <div className="h-px bg-[var(--color-separator)] mx-3.5" />
+                  <div className="field">
+                    <label htmlFor="new-expiry">{t('stock.expiryDate')}</label>
+                    <input id="new-expiry" type="date" value={newExpiry} onChange={(e) => setNewExpiry(e.target.value)} />
                   </div>
                 </div>
 

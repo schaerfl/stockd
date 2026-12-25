@@ -55,7 +55,7 @@ The server connects with at most 10 connections, session time zone UTC.
 | Table | Columns | Notes |
 |---|---|---|
 | `item_history` | `id`, `household_id`, `user_id`, `name`, `description`, `category_id`, `quantity`, `unit`, `store_id`, `price`, `bought_count`, `last_bought_at` | The item catalogue: one row per household and name (unique). Feeds search and suggestions |
-| `stock` | `id`, `household_id`, `name`, `quantity`, `target_quantity`, `min_quantity`, `auto_replenish`, `unit`, `category_id`, `updated_at` | One row per household and name (unique) |
+| `stock` | `id`, `household_id`, `name`, `quantity`, `target_quantity`, `min_quantity`, `auto_replenish`, `expires_on`, `unit`, `category_id`, `updated_at` | One row per household and name (unique). `expires_on`: best-before date of the oldest pack; cleared when the quantity reaches 0 |
 | `templates` | `id`, `household_id`, `name`, `emoji`, `created_by`, `created_at` | |
 | `template_items` | `id`, `template_id`, `name`, `quantity`, `unit`, `category_id`, `sort_order` | `category_id` has no foreign key |
 | `receipts` | `id`, `household_id`, `list_id`, `uploaded_by`, `image_ext`, `total`, `items` (JSON), `created_at` | The photo is a file, `UPLOAD_DIR/receipts/<id>.<image_ext>` |

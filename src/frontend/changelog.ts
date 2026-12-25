@@ -25,6 +25,20 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.3.0',
+    date: '2026-12-25',
+    en: [
+      'Stock items can have a best-before date: tap an item in your stock to set it',
+      'The new Expiring filter shows what to use first, and the home screen tells you when something expires within a week',
+      'Buying more of an item keeps the date of the older pack, and using it up clears the date',
+    ],
+    de: [
+      'Artikel im Vorrat können ein Haltbarkeitsdatum haben: Tippe im Vorrat auf einen Artikel, um es einzutragen',
+      'Der neue Filter „Läuft ab“ zeigt, was zuerst verbraucht werden sollte, und die Startseite meldet, wenn etwas innerhalb einer Woche abläuft',
+      'Kaufst du nach, bleibt das Datum der älteren Packung stehen, und ist ein Artikel aufgebraucht, verschwindet es',
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-12-25',
     en: [

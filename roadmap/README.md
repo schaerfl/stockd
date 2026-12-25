@@ -15,7 +15,6 @@ These close the biggest gaps to other shopping-list apps.
 |---|---|
 | Barcode scanner with product data from Open Food Facts | medium |
 | Push notifications (Web Push for the installed app) | medium |
-| Expiry dates on stock and a "what's expiring" view | small |
 | Custom aisle order per store | small |
 | Item photos | small |
 

@@ -84,8 +84,8 @@ are lower-case UUIDs.
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/api/stock` | household | Stock entries |
-| POST | `/api/stock` | household | Add or merge a stock entry |
-| PATCH | `/api/stock/:id` | household | Change quantity, target, minimum or auto-replenish |
+| POST | `/api/stock` | household | Add or merge a stock entry, optionally with an expiry date |
+| PATCH | `/api/stock/:id` | household | Change quantity, target, minimum, auto-replenish or expiry date |
 | DELETE | `/api/stock/:id` | household | Delete a stock entry |
 | GET | `/api/stores` | household | Stores |
 | POST | `/api/stores` | household | Create a store |

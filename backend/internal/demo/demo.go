@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/schaerfl/stockd/backend/internal/httpx"
 )
@@ -40,7 +41,6 @@ var gets = map[string]any{
 	"GET /api/stores":                demoStores,
 	"GET /api/lists":                 nil,
 	"GET /api/lists/archived":        demoArchivedLists,
-	"GET /api/stock":                 demoStock,
 	"GET /api/templates":             demoTemplates,
 	"GET /api/search/items":          demoSearchItems,
 }
@@ -95,6 +95,10 @@ func Handle(_ *httpx.Deps, r *http.Request, path, method string) (*httpx.Respons
 		}
 		state.mu.Unlock()
 		return httpx.JSON(http.StatusOK, okDemoBody{OK: true, Demo: true}), nil
+	}
+
+	if method == http.MethodGet && path == "/api/stock" {
+		return httpx.JSON(http.StatusOK, demoStockToday(time.Now())), nil
 	}
 
 	if fixture, ok := gets[method+" "+path]; ok {
