@@ -239,7 +239,7 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
             </div>
 
             {!using && (
-              <div className="grp mb-3">
+              <div className="grp my-3">
                 <div className="row" style={{ cursor: 'default' }}>
                   <span className="nm"><span className="t">{t('addItem.qty')}</span></span>
                   <Stepper value={qty} onDec={() => setQty(Math.max(1, qty - 1))} onInc={() => setQty(Math.min(999, qty + 1))} decLabel={t('common.decrease')} incLabel={t('common.increase')} />
