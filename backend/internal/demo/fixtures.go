@@ -6,7 +6,11 @@ package demo
 // Shapes mirror the real handler responses; struct field order is the JSON
 // key order of the TS object literals.
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/schaerfl/stockd/backend/internal/recipe"
+)
 
 // u is U(n) of fixtures.ts: n padded to 8 digits + a fixed UUID v4 tail.
 func u(n int) string { return fmt.Sprintf("%08d-0000-4000-8000-000000000000", n) }
@@ -185,6 +189,16 @@ var demoStores = []store{
 	{u(43), "Denner"},
 	{u(44), "Müller"},
 }
+
+// demoRecipe is what importing any link answers. Pasta, Gruyère and Vollmilch
+// are in the demo stock.
+var demoRecipe = func() recipe.Recipe {
+	servings := 4
+	return recipe.Recipe{Title: "Älplermagronen", Servings: &servings, Ingredients: []string{
+		"400 g Kartoffeln, festkochend", "300 g Pasta", "200 g Gruyère, gerieben", "2 dl Vollmilch", "2 dl Rahm",
+		"2 Zwiebeln, in Ringen", "2 EL Butter", "3 Äpfel", "1 Prise Muskatnuss", "Salz und Pfeffer",
+	}}
+}()
 
 var demoUser = user{
 	ID:          u(31),

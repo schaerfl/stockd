@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Xmark, Magnifier, Check } from '../lib/ui-icons';
+import { Plus, Xmark, Magnifier, Check, ForkKnife } from '../lib/ui-icons';
 import { api } from '../lib/api';
 import { IconTile, CategoryGlyph } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
@@ -197,12 +197,16 @@ export default function AddItem() {
       />
 
       {/* Mode switch */}
-      <div className="px-4 pt-2 flex gap-1.5 shrink-0">
+      <div className="px-4 pt-2 flex flex-wrap gap-1.5 shrink-0">
         <button className={`chip ${mode === 'pick' ? 'on' : ''}`} onClick={() => setMode('pick')}>
           {t('addItem.tabExisting')}
         </button>
         <button className={`chip ${mode === 'new' ? 'on' : ''}`} onClick={switchToNew}>
           {t('addItem.tabNew')}
+        </button>
+        <button className="chip" onClick={() => navigate(`/recipe?list=${listId}`)}>
+          <ForkKnife size={15} />
+          <span>{t('recipe.chip')}</span>
         </button>
       </div>
 

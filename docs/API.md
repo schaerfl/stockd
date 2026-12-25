@@ -79,7 +79,7 @@ are lower-case UUIDs.
 | GET | `/api/categories/defaults` | session | The built-in default categories |
 | POST | `/api/categories/setup` | household | Copy chosen defaults into the household |
 
-## Stock, stores, templates, receipts
+## Stock, stores, templates, receipts, recipes
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -96,6 +96,7 @@ are lower-case UUIDs.
 | DELETE | `/api/templates/:id` | household | Delete a template |
 | POST | `/api/templates/:id/create-list` | household | Create a list from a template |
 | POST | `/api/receipts` | household | Store a receipt photo (multipart `image`, max 8 MB) with the lines read on the device (`items`, `total`); with `list_id`, ticks off matching items |
+| POST | `/api/recipes/import` | household | Read the recipe behind `url` from the page's schema.org data: `{title, servings, ingredients[]}`. Stores nothing. `422` when the page has no recipe, `502` when it cannot be loaded |
 
 ## Other
 

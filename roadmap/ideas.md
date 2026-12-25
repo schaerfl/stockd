@@ -25,7 +25,7 @@ Where Stockd already stands relative to the field:
 | Templates / reusable lists | ✅ | partial | ✅ | ❌ |
 | Receipt entry | ✅ manual | ❌ | ❌ | ❌ |
 | 2FA | ✅ | ❌ | ❌ | ❌ |
-| **Recipe import (URL)** | ❌ | ✅ | ✅ | ❌ |
+| Recipe import (URL) | ✅ | ✅ | ✅ | ❌ |
 | **Meal planning calendar** | ❌ | partial | ✅ | partial |
 | **Barcode scanning** | ❌ | ❌ | ❌ | ✅ |
 | **Item photos** | ❌ | ❌ | ✅ | ✅ |
@@ -37,7 +37,7 @@ Where Stockd already stands relative to the field:
 | **Loyalty cards** | ❌ | ✅ | ❌ | ❌ |
 
 Stockd's clear differentiators: stock + lists + templates + 2FA in one app.
-Clear gaps: barcode scanning, recipes, meal planning, voice, watch, push.
+Clear gaps: barcode scanning, meal planning, voice, watch, push.
 
 [Bring! features](https://www.getbring.com/en/home) ·
 [AnyList features](https://www.anylist.com/features) ·

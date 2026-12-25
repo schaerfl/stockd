@@ -21,6 +21,9 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
+        // "Share" in a phone's browser offers the installed app; the shared
+        // link opens the recipe page.
+        share_target: { action: '/recipe', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         theme_color: '#4a7c59',
         background_color: '#f4f2ee',
         icons: [

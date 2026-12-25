@@ -25,6 +25,7 @@ const Stock = lazy(() => import('./pages/Stock'));
 const Templates = lazy(() => import('./pages/Templates'));
 const TemplateDetail = lazy(() => import('./pages/TemplateDetail'));
 const Receipt = lazy(() => import('./pages/Receipt'));
+const RecipeImport = lazy(() => import('./pages/RecipeImport'));
 const CategorySetup = lazy(() => import('./pages/CategorySetup'));
 const Register = lazy(() => import('./pages/Register'));
 const Setup = lazy(() => import('./pages/Setup'));
@@ -114,6 +115,7 @@ function AppShell() {
             <Route path="/templates" element={<Templates />} />
             <Route path="/templates/:id" element={<TemplateDetail />} />
             <Route path="/receipt" element={<Receipt />} />
+            <Route path="/recipe" element={<RecipeImport />} />
             <Route path="/account" element={<Account />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

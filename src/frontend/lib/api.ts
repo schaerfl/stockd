@@ -238,6 +238,10 @@ export const api = {
     });
   },
 
+  // Recipes: the server reads the page, because browsers may not fetch other sites.
+  importRecipe: (url: string) =>
+    request<{ title: string; servings: number | null; ingredients: string[] }>('/recipes/import', { method: 'POST', body: JSON.stringify({ url }) }),
+
   // Household settings
   updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string; currency?: string; replenish_list_id?: string | null }) =>
     request('/households/me', { method: 'PATCH', body: JSON.stringify(data) }),
