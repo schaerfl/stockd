@@ -141,11 +141,20 @@ export function parseIngredient(line: string): Ingredient | null {
   return { name: name[0].toUpperCase() + name.slice(1), quantity, unit, measure, note: notes.filter(Boolean).join(', ') };
 }
 
+// Foods the plural rule below would tear apart.
+const IRREGULAR: Record<string, string> = { eier: 'ei', lachs: 'lachs', kurbis: 'kurbis', kurbisse: 'kurbis', chicken: 'chicken' };
+
 /** A key that is equal for singular and plural of most German and English nouns. */
 export function stem(name: string): string {
   return name.toLowerCase().trim().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .split(/[\s-]+/)
-    .map((w) => w.replace(/^(.{3,}?)(?:ern|er|en|es|e|n|s)$/, '$1'))
+    .map((w) => {
+      if (Object.hasOwn(IRREGULAR, w)) return IRREGULAR[w];
+      // A lone "n" is a plural only after l or r (Kartoffeln), not in "Champignon";
+      // an "s" after another s belongs to the word (Nuss, Nüsse).
+      const m = w.match(/^(.{3,}?)(?:ern|er|en|es|e)$/) ?? w.match(/^(.{2,}[^s])s$/) ?? w.match(/^(.{2,}[lr])n$/);
+      return m ? m[1] : w;
+    })
     .join(' ');
 }
 

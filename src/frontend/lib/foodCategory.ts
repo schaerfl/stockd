@@ -5,17 +5,17 @@
 import { stem } from './ingredientParse';
 
 const FOODS: Record<string, string> = {
-  Produce: `Apfel Äpfel Aubergine Avocado Banane Basilikum Birne Blumenkohl Bohnen Brokkoli Champignon Chili Chilischote Dill Erbsen Erdbeere
+  Produce: `Ananas Apfel Äpfel Aubergine Avocado Banane Basilikum Birne Blumenkohl Bohnen Brokkoli Champignon Chili Chilischote Dill Erbsen Erdbeere
     Feldsalat Fenchel Frühlingszwiebel Gurke Himbeere Ingwer Karotte Kartoffel Kirsche Knoblauch Kohl Kohlrabi Koriander Kürbis Lauch Limette
     Mango Minze Möhre Orange Paprika Paprikaschote Petersilie Pilze Porree Radieschen Rosmarin Rucola Rübe Salat Salbei Schalotte Schnittlauch Sellerie
     Spargel Spinat Suppengrün Thymian Tomate Traube Wirsing Zitrone Zucchini Zwiebel Suppengemüse Beeren Pfirsich Zwetschge Pflaume Aprikose
     apple aubergine eggplant avocado banana basil beans broccoli cabbage carrot cauliflower celery chilli cilantro coriander courgette cucumber
     garlic ginger grape herbs leek lemon lettuce lime mint mushroom onion parsley pear pea pepper bell-pepper potato pumpkin raspberry
     rosemary sage scallion shallot spinach squash strawberry thyme tomato zucchini`,
-  'Dairy & Eggs': `Butter Buttermilch Camembert Crème-fraîche Ei Eier Eigelb Eiweiß Eidotter Eiklar Emmentaler Feta Frischkäse Gouda Gruyère Halloumi Joghurt Käse Mascarpone
+  'Dairy & Eggs': `Butter Buttermilch Camembert Crème-fraîche Ei Eier Eigelb Eiweiß Eidotter Eiklar Emmentaler Feta Frischkäse Gorgonzola Gouda Gruyère Halloumi Joghurt Käse Käsescheiben Mascarpone
     Milch Mozzarella Parmesan Quark Rahm Ricotta Sahne Schmand Skyr Bergkäse Schafskäse
     cheddar cheese cream egg milk yogurt yoghurt`,
-  'Meat & Fish': `Bacon Bratwurst Fisch Filet Fleisch Forelle Garnelen Gulasch Hackfleisch Hähnchen Hähnchenbrust Huhn Hühnerbrust Kabeljau Lachs Pute Putenbrust
+  'Meat & Fish': `Bacon Bratwurst Fisch Filet Fleisch Forelle Garnelen Gulasch Hackfleisch Hähnchen Hähnchenbrust Huhn Hühnerbrust Kabeljau Lachs Leberkäse Fleischkäse Pute Putenbrust
     Rinderhack Rindfleisch Salami Schinken Schnitzel Schweinefleisch Speck Steak Thunfisch Wurst Würstchen
     beef chicken fish ham lamb mince pork prawn salmon sausage shrimp tuna turkey`,
   Bakery: 'Baguette Brot Brötchen Ciabatta Toast Toastbrot bread bun roll',
@@ -29,6 +29,8 @@ const NOT = `Kokosmilch Kondensmilch Erdnussbutter Kakaobutter Apfelmus Muskatnu
 const words = (s: string) => s.trim().split(/\s+/).map((w) => stem(w.replace(/-/g, ' ')));
 const SHELF = new Map(Object.entries(FOODS).flatMap(([cat, list]) => words(list).map((w) => [w, cat] as const)));
 const ELSEWHERE = new Set(words(NOT));
+// Too short for the general rule below, but safe at the end of a word.
+const CHEESE = stem('Käse');
 
 /** The default category's name, or undefined rather than a wild guess. */
 export function guessCategory(name: string): string | undefined {
@@ -45,5 +47,6 @@ export function guessCategory(name: string): string | undefined {
     const end = last.slice(i);
     if (SHELF.has(end)) return SHELF.get(end);
   }
+  if (last.endsWith(CHEESE)) return SHELF.get(CHEESE);
   return undefined;
 }

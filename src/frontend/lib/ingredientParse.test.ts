@@ -99,7 +99,8 @@ test('the same ingredient twice becomes one entry, another measure stays apart',
 });
 
 test('stem joins singular and plural but not different things', () => {
-  for (const [a, b] of [['Zwiebel', 'Zwiebeln'], ['Tomate', 'Tomaten'], ['Möhre', 'möhren'], ['egg', 'eggs'], ['tomato', 'tomatoes'], ['Rote Zwiebel', 'rote Zwiebeln']]) {
+  for (const [a, b] of [['Champignon', 'Champignons'], ['Lachs', 'Lachse'], ['Ei', 'Eier'], ['Walnuss', 'Walnüsse'], ['Kürbis', 'Kürbisse'], ['Huhn', 'Hühner'], ['Onion', 'onions'], ['Lemon', 'lemons'], ['Prawn', 'prawns'], ['Chicken', 'chickens'], ['Kartoffel', 'Kartoffeln'],
+    ['Zwiebel', 'Zwiebeln'], ['Tomate', 'Tomaten'], ['Möhre', 'möhren'], ['egg', 'eggs'], ['tomato', 'tomatoes'], ['Rote Zwiebel', 'rote Zwiebeln']]) {
     expect(stem(a)).toBe(stem(b));
   }
   for (const [a, b] of [['Reis', 'Ei'], ['Milch', 'Mehl'], ['Salz', 'Salat'], ['Butter', 'Buttermilch']]) {
