@@ -87,8 +87,9 @@ are lower-case UUIDs.
 | POST | `/api/stock` | household | Add or merge a stock entry, optionally with an expiry date |
 | PATCH | `/api/stock/:id` | household | Change quantity, target, minimum, auto-replenish or expiry date |
 | DELETE | `/api/stock/:id` | household | Delete a stock entry |
-| GET | `/api/stores` | household | Stores |
+| GET | `/api/stores` | household | Stores, each with its own category order |
 | POST | `/api/stores` | household | Create a store |
+| PUT | `/api/stores/:id/category-order` | household | Set the order of categories in a store |
 | DELETE | `/api/stores/:id` | household | Delete a store |
 | GET | `/api/templates` | household | Templates with their items |
 | POST | `/api/templates` | household | Create a template |

@@ -25,6 +25,18 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.4.0',
+    date: '2026-12-25',
+    en: [
+      'Lists can follow the aisles of your store: assign a store to a list, then tap “Arrange aisles” on the list',
+      'If a list belongs to several stores, tap the one you are in and the categories line up for it',
+    ],
+    de: [
+      'Listen können sich nach den Gängen in deinem Geschäft richten: Ordne der Liste ein Geschäft zu und tippe in der Liste auf „Gänge sortieren“',
+      'Gehört eine Liste zu mehreren Geschäften, tippe auf das, in dem du gerade bist, und die Kategorien stehen passend dazu',
+    ],
+  },
+  {
     version: '0.3.0',
     date: '2026-12-25',
     en: [

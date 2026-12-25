@@ -14,7 +14,7 @@ func resetState(t *testing.T) {
 	t.Helper()
 	reset := func() {
 		state.mu.Lock()
-		state.lists, state.listItems = newDemoLists(), newDemoListItems()
+		state.lists, state.listItems, state.stores = newDemoLists(), newDemoListItems(), newDemoStoreRows()
 		state.mu.Unlock()
 	}
 	reset()
@@ -46,7 +46,7 @@ func TestFixturesExactJSON(t *testing.T) {
 	expectJSON(t, call(t, "GET", "/api/auth/me", ""), 200,
 		`{"id":"00000031-0000-4000-8000-000000000000","username":"Demo","email":"demo@stockd.local","avatar_url":null,"household_id":"00000070-0000-4000-8000-000000000000","household_role":"admin","totp_enabled":false}`)
 	expectJSON(t, call(t, "GET", "/api/stores", ""), 200,
-		`[{"id":"00000041-0000-4000-8000-000000000000","name":"Migros"},{"id":"00000042-0000-4000-8000-000000000000","name":"Coop"},{"id":"00000043-0000-4000-8000-000000000000","name":"Denner"},{"id":"00000044-0000-4000-8000-000000000000","name":"Müller"}]`)
+		`[{"id":"00000041-0000-4000-8000-000000000000","name":"Migros","category_order":["00000004-0000-4000-8000-000000000000","00000001-0000-4000-8000-000000000000","00000002-0000-4000-8000-000000000000","00000003-0000-4000-8000-000000000000","00000005-0000-4000-8000-000000000000","00000006-0000-4000-8000-000000000000","00000007-0000-4000-8000-000000000000","00000008-0000-4000-8000-000000000000"]},{"id":"00000042-0000-4000-8000-000000000000","name":"Coop","category_order":null},{"id":"00000043-0000-4000-8000-000000000000","name":"Denner","category_order":null},{"id":"00000044-0000-4000-8000-000000000000","name":"Müller","category_order":null}]`)
 
 	body := string(call(t, "GET", "/api/lists/whatever/items", "").Body)
 	for _, want := range []string{

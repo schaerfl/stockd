@@ -127,10 +127,14 @@ export const api = {
 
   // Stores
   getStores: () =>
-    request<Array<{ id: string; name: string }>>('/stores'),
+    request<Array<{ id: string; name: string; category_order: string[] | null }>>('/stores'),
 
   createStore: (data: { name: string }) =>
     request<{ id: string; name: string }>('/stores', { method: 'POST', body: JSON.stringify(data) }),
+
+  /** Categories in the order of the store's aisles. An empty list restores the usual order. */
+  setStoreOrder: (id: string, ids: string[]) =>
+    request(`/stores/${id}/category-order`, { method: 'PUT', body: JSON.stringify({ ids }) }),
 
   deleteStore: (id: string) =>
     request(`/stores/${id}`, { method: 'DELETE' }),

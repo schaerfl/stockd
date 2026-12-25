@@ -48,7 +48,7 @@ The server connects with at most 10 connections, session time zone UTC.
 | `list_stores` | `list_id`, `store_id` | Stores a list is for |
 | `items` | `id`, `list_id`, `category_id`, `added_by`, `checked_by`, `name`, `quantity`, `unit`, `note`, `store_id`, `price`, `is_checked`, `checked_at`, `sort_order`, `created_at`, `updated_at` | `store_id` has no foreign key |
 | `categories` | `id`, `household_id`, `name`, `emoji`, `sort_order` | `household_id IS NULL`: the built-in defaults, which a household copies during setup |
-| `stores` | `id`, `household_id`, `name`, `created_at` | Name unique per household |
+| `stores` | `id`, `household_id`, `name`, `category_order` (JSON), `created_at` | Name unique per household. `category_order`: category ids in the order of the aisles, `NULL` for the usual order; ids of deleted categories are ignored |
 
 ### Catalogue, stock, templates, receipts
 

@@ -36,6 +36,12 @@ type store struct {
 	Name string `json:"name"`
 }
 
+// storeRow is a store as GET /api/stores lists it.
+type storeRow struct {
+	store
+	CategoryOrder []string `json:"category_order"`
+}
+
 type user struct {
 	ID            string  `json:"id"`
 	Username      string  `json:"username"`
@@ -191,6 +197,19 @@ var demoStores = []store{
 	{u(42), "Coop"},
 	{u(43), "Denner"},
 	{u(44), "Müller"},
+}
+
+// newDemoStoreRows gives the first store its own order, so the demo shows it:
+// bakery, produce, dairy, meat, then the rest.
+func newDemoStoreRows() []storeRow {
+	rows := make([]storeRow, len(demoStores))
+	for i, s := range demoStores {
+		rows[i].store = s
+	}
+	for _, i := range []int{4, 1, 2, 3, 5, 6, 7, 8} {
+		rows[0].CategoryOrder = append(rows[0].CategoryOrder, cat(i).ID)
+	}
+	return rows
 }
 
 // demoRecipe is what importing any link answers. Pasta, Gruyère and Vollmilch
