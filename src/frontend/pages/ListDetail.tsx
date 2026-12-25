@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Pen3, BoxArchive, Refresh2, FileContent, Camera, ImageIcon, Shop } from '../lib/ui-icons';
+import { Check, Pen3, BoxArchive, Refresh2, FileContent, Camera, ImageIcon, Route, Shop } from '../lib/ui-icons';
 import { api } from '../lib/api';
 import SwipeToDelete from '../components/SwipeToDelete';
 import Reorderable from '../components/Reorderable';
@@ -16,6 +16,8 @@ import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 import { CategoryGlyph, resolveTone } from '../lib/icons';
 import Modal from '../components/Modal';
+import AisleSheet from '../components/AisleSheet';
+import { sortByAisle } from '../lib/aisles';
 import { UNITS } from '../lib/constants';
 import { useCurrency } from '../hooks/useCurrency';
 
@@ -41,6 +43,9 @@ export default function ListDetail() {
   const [grouping, setGrouping] = useState<'category' | 'store'>(() =>
     localStorage.getItem('listGrouping') === 'store' ? 'store' : 'category'
   );
+  // The store the list is being shopped in, for lists with several stores.
+  const [pickedStore, setPickedStore] = useState<string | null>(() => localStorage.getItem(`listStore:${id}`));
+  const [aislesFor, setAislesFor] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const prevAllChecked = useRef<boolean | null>(null);
 
@@ -59,6 +64,12 @@ export default function ListDetail() {
     queryFn: () => api.getItems(id!),
     enabled: !!id,
   });
+
+  const { data: stores = [] } = useQuery({ queryKey: ['stores'], queryFn: api.getStores });
+  const listStores = list?.stores ?? [];
+  const activeStore = listStores.length === 1 ? listStores[0] : listStores.find((s) => s.id === pickedStore);
+  const aislesOf = (storeId: string | null | undefined) => stores.find((s) => s.id === storeId)?.category_order;
+  const categoryId = (g: (typeof groups)[number]) => g.category.id;
 
   const toggleMutation = useMutation({
     mutationFn: ({ itemId, checked }: { itemId: string; checked: boolean }) =>
@@ -173,10 +184,18 @@ export default function ListDetail() {
     localStorage.setItem('listGrouping', mode);
   };
 
+  const pickStore = (storeId: string) => {
+    const next = storeId === pickedStore ? null : storeId;
+    setPickedStore(next);
+    if (next) localStorage.setItem(`listStore:${id}`, next);
+    else localStorage.removeItem(`listStore:${id}`);
+  };
+
   type ListItem = (typeof groups)[number]['items'][number];
 
   // Store grouping — a pure re-grouping of the already loaded items.
-  // Stores sorted alphabetically, items without a store ("No store") last.
+  // Stores sorted alphabetically, items without a store ("No store") last;
+  // within a store the items follow its aisles.
   const storeGroups: { key: string; name: string | null; items: ListItem[] }[] = [];
   if (grouping === 'store') {
     const byStore = new Map<string, { key: string; name: string | null; items: ListItem[] }>();
@@ -191,6 +210,7 @@ export default function ListDetail() {
         sg.items.push(item);
       }
     }
+    for (const [key, sg] of byStore) sg.items = sortByAisle(groups, aislesOf(key), categoryId).flatMap((g) => g.items.filter((i) => (i.store_id ?? 'none') === key));
     storeGroups.push(...[...byStore.values()].sort((a, b) => {
       if (a.name === null) return 1;
       if (b.name === null) return -1;
@@ -329,10 +349,26 @@ export default function ListDetail() {
           </button>
         </div>
 
+        {/* Whose aisles the categories follow. With one store there is nothing to pick. */}
+        {grouping === 'category' && listStores.length > 0 && groups.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {listStores.length > 1 && listStores.map((s) => (
+              <button key={s.id} className={`chip ${s.id === activeStore?.id ? 'on' : ''}`} aria-pressed={s.id === activeStore?.id} onClick={() => pickStore(s.id)}>
+                <Shop size={14} /> {s.name}
+              </button>
+            ))}
+            {activeStore && (
+              <button className="chip" aria-label={t('aisles.arrangeIn', { store: activeStore.name })} onClick={() => setAislesFor(activeStore.id)}>
+                <Route size={14} /> {listStores.length > 1 ? t('aisles.arrange') : t('aisles.arrangeIn', { store: activeStore.name })}
+              </button>
+            )}
+          </div>
+        )}
+
         {isLoading && <div className="text-center text-muted py-8">{t('home.loading')}</div>}
 
         {grouping === 'category'
-          ? groups.map((group) => (
+          ? sortByAisle(groups, aislesOf(activeStore?.id), categoryId).map((group) => (
             <div key={group.category.id}>
               {/* Tone-coloured group heading, matched to the item tiles */}
               <div className="flex items-center gap-2 px-1 pt-1.5 pb-2 text-[13.5px] font-bold"
@@ -354,6 +390,12 @@ export default function ListDetail() {
               <div className="flex items-center gap-2 px-1 pt-1.5 pb-2 text-[13.5px] font-bold text-[var(--color-label-2)]">
                 <Shop size={15} />
                 {sg.name ?? t('listDetail.noStore')}
+                {sg.name !== null && (
+                  <button onClick={() => setAislesFor(sg.key)} aria-label={t('aisles.arrangeIn', { store: sg.name })}
+                    className="ml-auto -my-3 w-11 h-11 flex items-center justify-center text-[var(--color-tint)]">
+                    <Route size={18} />
+                  </button>
+                )}
               </div>
               <div className="grp">
                 {sg.items.filter((i) => !isPendingDelete(i.id)).map((item) => (
@@ -524,6 +566,7 @@ export default function ListDetail() {
         </Modal>
       )}
 
+      {aislesFor && <AisleSheet storeId={aislesFor} onClose={() => setAislesFor(null)} />}
 
       <TabBar />
     </div>

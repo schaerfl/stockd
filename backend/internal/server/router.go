@@ -163,6 +163,7 @@ var (
 	reHistoryItem   = regexp.MustCompile(`^/api/items/history/` + idParam + `$`)
 	reStock         = regexp.MustCompile(`^/api/stock/` + idParam + `$`)
 	reStore         = regexp.MustCompile(`^/api/stores/` + idParam + `$`)
+	reStoreOrder    = regexp.MustCompile(`^/api/stores/` + idParam + `/category-order$`)
 	reTemplate      = regexp.MustCompile(`^/api/templates/` + idParam + `$`)
 	reTemplateList  = regexp.MustCompile(`^/api/templates/` + idParam + `/create-list$`)
 	reListArchive   = regexp.MustCompile(`^/api/lists/` + idParam + `/archive$`)
@@ -329,6 +330,9 @@ func (s *Server) routeAPI(r *http.Request, path, method string) (*httpx.Response
 	}
 	if m := reStore.FindStringSubmatch(path); m != nil && method == DELETE {
 		return routes.HandleDeleteStore(d, r, user, m[1])
+	}
+	if m := reStoreOrder.FindStringSubmatch(path); m != nil && method == PUT {
+		return routes.HandleSetStoreOrder(d, r, user, m[1])
 	}
 
 	switch {

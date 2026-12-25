@@ -16,6 +16,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,12 +24,14 @@ import (
 	"github.com/schaerfl/stockd/backend/internal/httpx"
 )
 
-// state is the only mutable demo data: the list order and the basket order.
+// state is the only mutable demo data: the order of the lists, the basket and
+// each store's categories.
 var state = struct {
 	mu        sync.Mutex
 	lists     []list
 	listItems []itemGroup
-}{lists: newDemoLists(), listItems: newDemoListItems()}
+	stores    []storeRow
+}{lists: newDemoLists(), listItems: newDemoListItems(), stores: newDemoStoreRows()}
 
 // gets are the static GET responses keyed by "METHOD /path" (GETS); nil
 // entries are the reorderable fixtures, read under the state lock.
@@ -38,7 +41,6 @@ var gets = map[string]any{
 	"GET /api/households/me/history": demoHistory,
 	"GET /api/categories":            demoCategories,
 	"GET /api/categories/defaults":   demoCategories,
-	"GET /api/stores":                demoStores,
 	"GET /api/lists":                 nil,
 	"GET /api/lists/archived":        demoArchivedLists,
 	"GET /api/templates":             demoTemplates,
@@ -48,6 +50,7 @@ var gets = map[string]any{
 var (
 	itemsOrderPath = regexp.MustCompile(`^/api/lists/[^/]+/items/order$`)
 	listItemsPath  = regexp.MustCompile(`^/api/lists/[^/]+/items$`)
+	storeOrderPath = regexp.MustCompile(`^/api/stores/([^/]+)/category-order$`)
 )
 
 type okBody struct {
@@ -70,7 +73,8 @@ func Handle(_ *httpx.Deps, r *http.Request, path, method string) (*httpx.Respons
 		return nil, nil
 	}
 
-	if method == http.MethodPut && (path == "/api/lists/order" || itemsOrderPath.MatchString(path)) {
+	storeOrder := storeOrderPath.FindStringSubmatch(path)
+	if method == http.MethodPut && (path == "/api/lists/order" || itemsOrderPath.MatchString(path) || storeOrder != nil) {
 		// const { ids } = await req.json().catch(() => ({}))
 		var body any = map[string]any{}
 		if v, errRes := httpx.ReadJSON(r); errRes == nil {
@@ -87,6 +91,12 @@ func Handle(_ *httpx.Deps, r *http.Request, path, method string) (*httpx.Respons
 		state.mu.Lock()
 		if path == "/api/lists/order" {
 			state.lists = applyOrder(state.lists, func(l list) string { return l.ID }, ids)
+		} else if storeOrder != nil {
+			for i := range state.stores {
+				if state.stores[i].ID == storeOrder[1] {
+					state.stores[i].CategoryOrder = categoryOrder(ids)
+				}
+			}
 		} else {
 			// Every list shares the one basket, so this reorders it for all of them.
 			for i := range state.listItems {
@@ -99,6 +109,12 @@ func Handle(_ *httpx.Deps, r *http.Request, path, method string) (*httpx.Respons
 
 	if method == http.MethodGet && path == "/api/stock" {
 		return httpx.JSON(http.StatusOK, demoStockToday(time.Now())), nil
+	}
+
+	if method == http.MethodGet && path == "/api/stores" {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return httpx.JSON(http.StatusOK, state.stores), nil
 	}
 
 	if fixture, ok := gets[method+" "+path]; ok {
@@ -139,6 +155,19 @@ func Handle(_ *httpx.Deps, r *http.Request, path, method string) (*httpx.Respons
 
 	// Unknown GET under /api — an empty list keeps the UI from throwing.
 	return httpx.JSON(http.StatusOK, []any{}), nil
+}
+
+// categoryOrder keeps the ids of demo categories, each once. nil when none is left.
+func categoryOrder(ids []any) []string {
+	var order []string
+	for _, v := range ids {
+		id, _ := v.(string)
+		known := slices.ContainsFunc(demoCategories, func(c category) bool { return c.ID == id })
+		if known && !slices.Contains(order, id) {
+			order = append(order, id)
+		}
+	}
+	return order
 }
 
 // applyOrder is applyOrder from demo/index.ts: rows named in ids take that

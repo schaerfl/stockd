@@ -217,14 +217,15 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
 
 ## 2. Stores
 
-Table `stores(id, household_id, name VARCHAR(100), created_at)`, unique
+Table `stores(id, household_id, name VARCHAR(100), category_order JSON NULL, created_at)`, unique
 `(household_id, name)` (ci). `list_stores` rows cascade with the store;
 `items.store_id` has **no** foreign key (index only).
 
 ### GET /api/stores
 
 - No household → `200 []` (JSON with charset).
-- Else `200` array `[{"id","name","created_at"}]` ordered by `name`.
+- Else `200` array `[{"id","name","category_order","created_at"}]` ordered by `name`.
+  `category_order` (since 0.4.0) is an array of category ids or `null`.
   **Content-Type is `application/json` without charset** (plus the security
   headers), with and without Redis (Q-ST1). With Redis the body is cached per
   household as the exact response body string for 60 s (Redis key
@@ -232,7 +233,7 @@ Table `stores(id, household_id, name VARCHAR(100), created_at)`, unique
   stored, so a change made to the row behind the API (SQL, another pod without
   the invalidation) is **stale for up to 60 s**. The key is dropped, together with
   every other `cache:<household id>:*` key (e.g. `…:categories`, same prefix
-  `SCAN`/`DEL`), by: a store created (201), any store delete, and a receipt that
+  `SCAN`/`DEL`), by: a store created (201), any store delete, a category order set, and a receipt that
   ticked at least one item (`receipts.ts:109`); a duplicate-name POST (200) and a
   receipt that ticked nothing leave it. Other households' keys are never touched.
   Without Redis every read queries the database (always fresh).
@@ -256,6 +257,19 @@ Table `stores(id, household_id, name VARCHAR(100), created_at)`, unique
    no write, **no broadcast**, no cache invalidation.
 5. Else insert; invalidate the household's query cache; broadcast
    `STORES_UPDATED {}`; `201 {"id":"<uuid>","name":"<sanitised name>"}`.
+
+### PUT /api/stores/:id/category-order  (zod style, since 0.4.0)
+
+1. No household → `403 {"error":"Forbidden"}`; a store that is unknown or of
+   another household → `404 {"error":"Not found"}`.
+2. Schema `{ ids: string[] }`, each 1..36 chars, at most 500; may be empty.
+3. Ids are kept in the given order if they name a category of the household or a
+   built-in one; others and repeated ids are dropped silently. Nothing left →
+   `category_order = NULL`.
+4. Invalidate the household's query cache; broadcast `STORES_UPDATED {}`;
+   `200 {"ok":true}`.
+
+Deleting a category leaves its id in the order; clients skip ids they do not know.
 
 ### DELETE /api/stores/:id
 
@@ -774,7 +788,9 @@ this handler (section 5: `503`).
 All answers are JSON with the security headers; no cookie is ever set; the request
 session/cookie is ignored. Decision order inside the handler:
 
-1. `PUT` to `/api/lists/order` or to `/api/lists/<non-empty segment without "/">/items/order`
+1. `PUT` to `/api/lists/order`, to `/api/stores/<segment>/category-order` (since 0.4.0; sets that
+   store's `category_order` to the known category ids, each once, or `null`)
+   or to `/api/lists/<non-empty segment without "/">/items/order`
    (the segment is not validated): body read leniently (`json().catch(() => ({}))`);
    `ids` not an array (missing, `null`, string, object, invalid JSON, `[]` body) →
    `400 {"error":"Invalid body"}`. Else reorder in memory, answer
@@ -826,5 +842,5 @@ Ids are `<n padded to 8 digits>-0000-4000-8000-000000000000`. Summary (`U(n)`):
 - **Q-D2** `GET /api/categories/defaults` and `/api/categories` return the same array; `search/items` ignores `q` and `category_id`.
 - **Q-D3** `POST /api/auth/logout` answers without `demo:true`; every other write has it.
 - **Q-D4** The 404 for avatars is `application/octet-stream`.
-- **Q-D5** Reordering lists/items is the only state; item order applies to all lists.
+- **Q-D5** Reordering lists/items and a store's categories is the only state; item order applies to all lists.
 - **Q-D6** A JSON `null` body on the order routes throws before the router's try/catch (not asserted; unspecified behavior).

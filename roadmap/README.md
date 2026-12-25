@@ -15,7 +15,6 @@ These close the biggest gaps to other shopping-list apps.
 |---|---|
 | Barcode scanner with product data from Open Food Facts | medium |
 | Push notifications (Web Push for the installed app) | medium |
-| Custom aisle order per store | small |
 | Item photos | small |
 
 ## Lists and shopping
