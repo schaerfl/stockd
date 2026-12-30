@@ -91,6 +91,8 @@
   "scan.toStock": "In den Vorrat",
   "scan.toList": "Auf die Liste",
   "scan.useOne": "1 verbraucht",
+  "scan.takeOut": "Entnehmen",
+  "scan.amountHint": "Wie viel ist es?",
   "scan.notInStock": "„{{name}}“ ist nicht im Vorrat.",
   "scan.onList": "Steht schon auf der Liste.",
   "scan.again": "Überspringen",

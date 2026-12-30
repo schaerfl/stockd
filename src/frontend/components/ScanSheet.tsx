@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { loadReader, productCode } from '../lib/barcode';
+import { isMeasured, loadReader, packSize, productCode } from '../lib/barcode';
 import { guessCategory } from '../lib/foodCategory';
 import { suggestNames } from '../lib/productNames';
 import { Check, Xmark } from '../lib/ui-icons';
@@ -29,6 +29,8 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
   const [product, setProduct] = useState<Lookup | null>(null);
   const [name, setName] = useState('');
   const [qty, setQty] = useState(1);
+  // Stock kept in grams or litres: what was typed, or null for the size of the pack.
+  const [typedAmount, setTypedAmount] = useState<string | null>(null);
   const [expiry, setExpiry] = useState('');
   const [done, setDone] = useState('');
 
@@ -38,7 +40,10 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
   const { data: groups = [] } = useQuery({ queryKey: ['items', listId], queryFn: () => api.getItems(listId!), enabled: !!listId });
 
   const inStock = stock.find((s) => same(s.name, name));
-  const onList = groups.some((g) => g.items.some((i) => same(i.name, name)));
+  const onList = groups.some((g) => g.items.some((i) => !i.is_checked && same(i.name, name)));
+  const measured = !listId && isMeasured(inStock?.unit);
+  const amountText = typedAmount ?? String((measured && product && packSize(product.amount, inStock!.unit!)) || '');
+  const amount = measured ? Math.round(Number(amountText.replace(',', '.')) * 100) / 100 : using ? 1 : qty;
 
   // ---- Camera: runs as long as the sheet is open, reads only while no product is shown.
   const reading = useRef(true);
@@ -108,7 +113,7 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
     current.current = c;
     reading.current = false;
     save.reset();
-    setCode(c); setProduct(null); setDone(''); setBadCode(false); setTyped(''); setQty(1); setExpiry('');
+    setCode(c); setProduct(null); setDone(''); setBadCode(false); setTyped(''); setQty(1); setTypedAmount(null); setExpiry('');
     let p: Lookup;
     try {
       p = await api.getBarcode(c, locale);
@@ -134,18 +139,19 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
         const shelf = guessCategory(label) ?? guessCategory(product!.generic);
         return inStock?.category_id ?? history.find((h) => same(h.name, label))?.category_id ?? categories.find((c) => c.name === shelf)?.id;
       };
+      const withUnit = (n: number) => (measured ? `${n} ${inStock!.unit}` : String(n));
       let message: string;
       if (listId) {
         await api.addItem(listId, { name: label, quantity: qty, unit: 'pcs', category_id: category() ?? undefined });
         message = t('scan.doneList', { name: label });
       } else if (using) {
-        const left = Math.max(0, Math.round((inStock!.quantity - 1) * 100) / 100);
+        const left = Math.max(0, Math.round((inStock!.quantity - amount) * 100) / 100);
         await api.updateStock(inStock!.id, { quantity: left });
-        message = t('scan.doneOut', { name: label, qty: String(left) });
+        message = t('scan.doneOut', { name: label, qty: withUnit(left) });
       } else {
-        const now = await api.addStock({ name: label, quantity: qty, category_id: category() ?? undefined, expires_on: expiry || undefined });
+        const now = await api.addStock({ name: label, quantity: amount, category_id: category() ?? undefined, expires_on: expiry || undefined });
         // The demo stores nothing and names no quantity.
-        message = t('scan.doneIn', { name: label, qty: String(now.quantity ?? (inStock?.quantity ?? 0) + qty) });
+        message = t('scan.doneIn', { name: label, qty: withUnit(now.quantity ?? (inStock?.quantity ?? 0) + amount) });
       }
       // Only a convenience for the next time, so it must not fail the scan.
       if (product!.source !== 'household' || !same(product!.name, label)) await api.nameBarcode(code!, label).catch(() => {});
@@ -167,6 +173,7 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
   const details = product ? [product.brand, product.amount].filter(Boolean).join(' · ') : '';
   const atHome = (inStock?.quantity ?? 0) > 0;
   const missing = using && !atHome;
+  const ready = !!name.trim() && !missing && !(listId && onList) && amount > 0 && !save.isPending;
   const live = camera === 'starting' || camera === 'on';
 
   return (
@@ -214,7 +221,7 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
         {code !== null && !product && <p role="status" className="text-center text-muted text-[15px] py-10">{t('scan.looking')}</p>}
 
         {code !== null && product && (
-          <form onSubmit={(e) => { e.preventDefault(); if (name.trim() && !missing && !(listId && onList) && !save.isPending) save.mutate(); }}>
+          <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate(); }}>
             {product.source !== 'household' && (
               <p className="text-[14px] text-[var(--color-label-2)] mb-3">
                 {t(product.source === 'openfoodfacts' ? 'scan.new' : product.source === 'unknown' ? 'scan.unknown' : 'scan.lookupFailed')}
@@ -238,13 +245,20 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
                 : missing && name.trim() ? t('scan.notInStock', { name: name.trim() }) : ''}
             </div>
 
-            {!using && (
+            {(!using || (measured && !missing)) && (
               <div className="grp my-3">
+                {measured ? (
+                  <div className="field">
+                    <label htmlFor="scan-amount">{t('addItem.qty')} ({inStock!.unit})</label>
+                    <input id="scan-amount" inputMode="decimal" autoComplete="off" value={amountText} placeholder={t('scan.amountHint')} onChange={(e) => setTypedAmount(e.target.value)} />
+                  </div>
+                ) : (
                 <div className="row" style={{ cursor: 'default' }}>
                   <span className="nm"><span className="t">{t('addItem.qty')}</span></span>
                   <Stepper value={qty} onDec={() => setQty(Math.max(1, qty - 1))} onInc={() => setQty(Math.min(999, qty + 1))} decLabel={t('common.decrease')} incLabel={t('common.increase')} />
                 </div>
-                {!listId && (
+                )}
+                {!listId && !using && (
                   <>
                     <div className="h-px bg-[var(--color-separator)] mx-3.5" />
                     <div className="field">
@@ -257,9 +271,9 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
             )}
             {save.isError && <p role="alert" className="text-[13px] text-[var(--color-warn)] mb-2">{t('scan.error')}</p>}
             <div className="flex gap-2">
-              <button type="button" onClick={next} className="gbtn flex-1">{t('scan.again')}</button>
-              <button type="submit" className="cta flex-1" disabled={!name.trim() || missing || (!!listId && onList) || save.isPending}>
-                {t(listId ? 'scan.toList' : using ? 'scan.useOne' : 'scan.toStock')}
+              <button type="button" onClick={next} disabled={save.isPending} className="gbtn flex-1">{t('scan.again')}</button>
+              <button type="submit" className="cta flex-1" disabled={!ready}>
+                {t(listId ? 'scan.toList' : using ? (measured ? 'scan.takeOut' : 'scan.useOne') : 'scan.toStock')}
               </button>
             </div>
           </form>

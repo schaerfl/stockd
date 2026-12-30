@@ -143,7 +143,10 @@ names. So that it cannot be used to reach your own network:
 - At most 5 redirects, 4 MiB, 8 seconds and 3 downloads at once. Nothing is
   stored, and no cookies or user data are sent along.
 
-The site sees your server's address. To rule these requests out completely, block
+Scanning a barcode the household has not named asks `world.openfoodfacts.org`,
+unless `PRODUCT_LOOKUP=off`. Only the barcode is sent.
+
+The site sees your server's address. To rule all these requests out completely, block
 outgoing traffic from the container.
 
 ## HTTP headers

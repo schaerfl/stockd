@@ -9,6 +9,23 @@ export function productCode(raw: string): string | null {
   return sum % 10 === 0 ? code : null;
 }
 
+const GRAMS_OR_ML: Record<string, [kind: 'g' | 'ml', factor: number]> = {
+  g: ['g', 1], kg: ['g', 1000], ml: ['ml', 1], cl: ['ml', 10], dl: ['ml', 100], l: ['ml', 1000],
+};
+
+/** Stock in one of these units is weighed or measured, so a pack of it is not "one". */
+export const isMeasured = (unit?: string | null): boolean => !!unit && Object.hasOwn(GRAMS_OR_ML, unit.toLowerCase());
+
+/** What a pack labelled "500 g" or "6 x 1,5 l" adds to stock kept in `unit`; null if the label does not say. */
+export function packSize(label: string, unit: string): number | null {
+  const m = label.match(/(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|dl|l)\b/i);
+  const to = GRAMS_OR_ML[unit.toLowerCase()];
+  if (!m || !to) return null;
+  const [kind, factor] = GRAMS_OR_ML[m[3].toLowerCase()];
+  if (kind !== to[0]) return null;
+  return Math.round((Number(m[1] ?? 1) * Number(m[2].replace(',', '.')) * factor) / to[1] * 100) / 100 || null;
+}
+
 type Frame = Pick<ImageData, 'data' | 'width' | 'height'>;
 export type FrameReader = (frame: ImageData) => Promise<string | null>;
 
@@ -63,6 +80,9 @@ export function clarify({ data, width, height }: Frame): Frame {
   return { data: out, width, height: h };
 }
 
+// The same object every time: with new overrides the reader is loaded again.
+const overrides = { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) };
+
 /**
  * Loads the barcode reader (~1 MB, once). It is used even where the browser has
  * a BarcodeDetector of its own: iPhones have none, and this way every phone
@@ -70,10 +90,7 @@ export function clarify({ data, width, height }: Frame): Frame {
  */
 export async function loadReader(): Promise<FrameReader> {
   const { prepareZXingModule, readBarcodes } = await import('zxing-wasm/reader');
-  await prepareZXingModule({
-    overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) },
-    fireImmediately: true,
-  });
+  await prepareZXingModule({ overrides, fireImmediately: true });
   const read = async (frame: Frame, binarizer: 'FixedThreshold' | 'LocalAverage') => {
     const found = await readBarcodes(frame as ImageData, { formats: ['EAN13', 'EAN8', 'UPCA'], tryHarder: true, maxNumberOfSymbols: 1, binarizer });
     return found[0]?.isValid ? productCode(found[0].text) : null;
