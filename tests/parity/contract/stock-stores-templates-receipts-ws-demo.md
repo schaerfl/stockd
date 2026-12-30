@@ -718,7 +718,7 @@ Rejected writes (4xx/5xx) send nothing. JSON key order is not part of the contra
 | `LIST_UPDATED` | `{id, cleared:true}` then `ITEM_UPDATED {listId}` | list clear |
 | `LIST_UPDATED` | `{id}` | template create-list |
 | `LIST_DELETED` | `{id}` | list delete |
-| `STORES_UPDATED` | `{}` | store created (201 only) / deleted (any id) |
+| `STORES_UPDATED` | `{}` | store created (201 only) / deleted (any id) / its category order set |
 | `TEMPLATES_UPDATED` | `{}` | template POST / PATCH (even a no-op) / DELETE (any id) |
 | `CATEGORIES_UPDATED` | `{}` | category create / setup (even with an empty selection) / update |
 | `HOUSEHOLD_UPDATED` | `{}` | join (to the existing members), settings PATCH, member role change, kick, leave (unless the leaver was the last member) |

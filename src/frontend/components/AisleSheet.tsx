@@ -31,9 +31,15 @@ export default function AisleSheet({ storeId, onClose }: { storeId: string; onCl
     onMutate: async (ids) => {
       setDraft(ids);
       await qc.cancelQueries({ queryKey: ['stores'] });
+      const before = qc.getQueryData<Stores>(['stores'])?.find((s) => s.id === storeId)?.category_order ?? null;
       qc.setQueryData<Stores>(['stores'], (old) => old?.map((s) => (s.id === storeId ? { ...s, category_order: ids.length ? ids : null } : s)));
+      return { before };
     },
-    onError: () => setDraft(null),
+    onError: (_err, _ids, saved) => {
+      setDraft(null);
+      // Refetching is no way back when the server cannot be reached.
+      if (saved) qc.setQueryData<Stores>(['stores'], (old) => old?.map((s) => (s.id === storeId ? { ...s, category_order: saved.before } : s)));
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: ['stores'] }),
   });
 
