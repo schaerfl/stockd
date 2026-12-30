@@ -49,24 +49,34 @@ const FRACTIONS: Record<string, number> = {
   '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8, '⅕': 1 / 5,
 };
 const FRACTION_CHARS = Object.keys(FRACTIONS).join('');
-// 1 1/2 · 1/2 · 1 ½ · ½ · 1.000 · 1,5 · 2
-const NUM = `(?:\\d+\\s+\\d+\\s*/\\s*\\d+|\\d+\\s*/\\s*\\d+|\\d*\\s?[${FRACTION_CHARS}]|\\d{1,3}(?:\\.\\d{3})+(?!\\d)|\\d+(?:[.,]\\d+)?)`;
+// 1 1/2 · 1/2 · 1 ½ · ½ · 1.000 · 1,000 · 1,5 · 2
+const NUM = `(?:\\d+\\s+\\d+\\s*/\\s*\\d+|\\d+\\s*/\\s*\\d+|\\d*\\s?[${FRACTION_CHARS}]|\\d{1,3}(?:\\.\\d{3})+(?!\\d)|\\d{1,3}(?:,\\d{3})+(?!\\d)|\\d+(?:[.,]\\d+)?)`;
 const AMOUNT = new RegExp(`^(${NUM})(?:\\s*(?:-|–|—|bis|to|or|oder)\\s*(${NUM}))?\\s*(?:x\\s+|×\\s*)?`, 'i');
 const LEAD = /^(?:[-–•*·▢☐]+\s*|(?:ca|etwa|circa|ungefähr|about|approx|approximately|evtl|optional)\b\.?:?\s*)+/i;
 
+/** "1 and 1/4 cups" */
+const ONE_AND_A_HALF = new RegExp(`^(\\d+)\\s+(?:and|und|&)\\s+(?=\\d+\\s*/|[${FRACTION_CHARS}])`, 'i');
 /** "2 x 400g tins": the size of each, not another amount. */
 const SIZE = /^(\d+(?:[.,]\d+)?\s?(?:g|kg|ml|cl|dl|l|oz))\b\s+(?=\p{L})/iu;
 /** English recipes describe the cutting without a comma: "onions finely chopped". */
 const PREPARED = /\s+((?:(?:very|finely|roughly|coarsely|thinly|thickly|freshly|lightly|and|or)\s+)*(?:chopped|sliced|diced|grated|minced|crushed|trimmed|peeled|deseeded|drained|rinsed|halved|quartered|beaten|softened|melted|leaves picked|to serve|to taste|for (?:serving|garnish|dusting|greasing))\b.*)$/i;
 
-/** One number as recipes write it. A dot before three digits groups thousands. */
-export function parseNumber(raw: string): number {
+/** Bought or measured in such small numbers that "1.250 kg" cannot mean thousands. */
+const isLarge = (u?: Unit) => u !== undefined && (u === 'measure' || u.unit === 'kg' || u.unit === 'L' || u.factor > 1);
+
+/**
+ * One number as recipes write it. Three digits after a dot or comma are
+ * ambiguous: "1.000 g" and "1,000 g" are thousands, "1.250 kg" and "0.125 l"
+ * are not.
+ */
+export function parseNumber(raw: string, unit?: Unit): number {
   const s = raw.trim();
   const frac = s.match(/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/);
   if (frac) return Number(frac[1] ?? 0) + (Number(frac[3]) ? Number(frac[2]) / Number(frac[3]) : 0);
   const last = s.slice(-1);
   if (FRACTIONS[last] !== undefined) return Number(s.slice(0, -1).trim() || 0) + FRACTIONS[last];
-  if (/^\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
+  const groups = s.split(/[.,]/).length;
+  if (/^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(s) && (groups > 2 || !isLarge(unit))) return Number(s.replace(/[.,]/g, ''));
   return Number(s.replace(',', '.'));
 }
 
@@ -74,23 +84,21 @@ const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s,;:.–-]+|[\s,;
 
 /** Reads one line. Null for blank lines and headings ("Für den Teig:"). */
 export function parseIngredient(line: string): Ingredient | null {
-  let rest = line.replace(/\s+/g, ' ').trim();
+  let rest = line.replace(/\u2044/g, '/').replace(/\s+/g, ' ').trim();
   if (!rest || /:$/.test(rest)) return null;
   const notes: string[] = [];
 
-  // "Zwiebel(n)" is a plural, "(gehackt)" a remark.
-  rest = rest.replace(/(\p{L})\((?:n|e|en|er|r|s|es)\)/giu, '$1');
-  rest = rest.replace(/\s*\(([^()]*)\)/g, (_, inner: string) => { if (inner.trim()) notes.push(inner.trim()); return ' '; });
+  // "Zwiebel(n)" and "Zwiebel/n" are plurals, "(gehackt)" a remark, which may
+  // have brackets of its own.
+  rest = rest.replace(/(\p{L})\((?:n|e|en|er|r|s|es)\)/giu, '$1').replace(/(\p{L}{3})\/(?:n|e|en|er|r|s|es)(?=[\s,(]|$)/giu, '$1');
+  rest = rest.replace(/\s*\(((?:[^()]|\([^()]*\))*)\)/g, (_, inner: string) => { if (inner.trim()) notes.push(inner.trim()); return ' '; });
   rest = rest.replace(/\s+/g, ' ').trim().replace(LEAD, '');
+  rest = rest.replace(ONE_AND_A_HALF, '$1 ');
 
   let quantity: number | null = null;
   const m = rest.match(AMOUNT);
-  if (m) {
-    // A range is bought at its upper end.
-    const n = parseNumber(m[2] ?? m[1]);
-    if (Number.isFinite(n) && n > 0) quantity = n;
-    rest = rest.slice(m[0].length);
-  } else {
+  if (m) rest = rest.slice(m[0].length);
+  else {
     const one = rest.match(/^(?:an?|eine?n?)\s+(?=\S)/i);
     if (one) { quantity = 1; rest = rest.slice(one[0].length); }
   }
@@ -103,6 +111,11 @@ export function parseIngredient(line: string): Ingredient | null {
   const word = rest.match(/^(\p{L}+)\.?(?=[\s/]|$)/u);
   const key = word?.[1].toLowerCase() ?? '';
   const known = Object.hasOwn(UNITS, key) ? UNITS[key] : undefined;
+  if (m) {
+    // A range is bought at its upper end.
+    const n = parseNumber(m[2] ?? m[1], known);
+    if (Number.isFinite(n) && n > 0) quantity = n;
+  }
   const after = word ? tidy(rest.slice(word[0].length).replace(/^\s*\/\s*[\d.,]+\s*\p{L}+\.?/u, '')) : '';
   // Without an amount only the vague measures count ("etwas Salz"): "Dose
   // Tomaten" is one can, but "Glas" alone would be the thing itself.
@@ -112,6 +125,8 @@ export function parseIngredient(line: string): Ingredient | null {
     else {
       unit = known.unit;
       quantity = (quantity ?? 1) * known.factor;
+      // "400g can chickpeas": the weight says it all.
+      if (/^(g|kg|ml|L)$/.test(unit)) rest = rest.replace(/^(?:can|tin|pack|packet|bag|bottle|jar)s?\s+(?:of\s+)?(?=\p{L})/iu, '');
     }
   } else if (known && known !== 'measure' && /^(g|kg|ml|L)$/.test(known.unit)) {
     return null; // "250 g" of nothing

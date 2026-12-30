@@ -131,6 +131,21 @@ address (or `none` without a proxy) if LAN clients are not trusted.
   `<userId>.<jpg|png|webp>`, receipts as `<uuid>.<ext>`; client file names are
   never used as paths.
 
+## Requests to other sites
+
+`POST /api/recipes/import` makes the server download a page a signed-in user
+names. So that it cannot be used to reach your own network:
+
+- Only `http`/`https` on ports 80 and 443, and only public IPv4 addresses. The
+  check runs on the resolved address right before each connection, so redirects
+  and names that point into the network are refused too.
+- A refused address gives the same error as a page that does not load.
+- At most 5 redirects, 4 MiB, 8 seconds and 3 downloads at once. Nothing is
+  stored, and no cookies or user data are sent along.
+
+The site sees your server's address. To rule these requests out completely, block
+outgoing traffic from the container.
+
 ## HTTP headers
 
 Every routed response carries:
