@@ -23,6 +23,10 @@ function findLink(text: string): string | null {
   return urls?.length === 1 && s.split('\n').filter((l) => l.trim()).length <= 3 ? urls[0] : null;
 }
 
+// Not an HTTP status: the pasted text holds no ingredients. 0 already means that
+// the server was not reached.
+const NOTHING_READ = -1;
+
 // Paste a link or the ingredients, check the result, add it to a list.
 // Query: ?list=<id> from a list; ?url= / ?text= from the phone's share sheet.
 export default function RecipeImport() {
@@ -57,7 +61,7 @@ export default function RecipeImport() {
       const link = findLink(text);
       const raw = link ? await api.importRecipe(link) : { title: '', servings: null, ingredients: text.split('\n') };
       const ingredients = parseIngredients(raw.ingredients);
-      if (ingredients.length === 0) throw { status: link ? 422 : 0 };
+      if (ingredients.length === 0) throw { status: link ? 422 : NOTHING_READ };
       return { ...raw, ingredients };
     },
     onMutate: () => setError(''),
@@ -67,7 +71,7 @@ export default function RecipeImport() {
       setTicks({});
     },
     onError: (err: { status?: number }) => setError(t(
-      err.status === 0 ? 'recipe.errorText' : err.status === 400 ? 'recipe.errorUrl' : err.status === 422 ? 'recipe.errorNone' : 'recipe.errorLoad',
+      err.status === NOTHING_READ ? 'recipe.errorText' : err.status === 400 ? 'recipe.errorUrl' : err.status === 422 ? 'recipe.errorNone' : 'recipe.errorLoad',
     )),
   });
 

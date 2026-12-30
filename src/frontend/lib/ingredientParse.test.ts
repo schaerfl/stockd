@@ -11,12 +11,27 @@ const buy = (line: string, scale = 1) => {
 
 describe('parseNumber', () => {
   test.each([
-    ['2', 2], ['1,5', 1.5], ['1.5', 1.5], ['1/2', 0.5], ['1 1/2', 1.5], ['½', 0.5], ['1½', 1.5], ['1 ¾', 1.75], ['1.000', 1000], ['1/0', 0],
+    ['2', 2], ['1,5', 1.5], ['1.5', 1.5], ['1/2', 0.5], ['1 1/2', 1.5], ['½', 0.5], ['1½', 1.5], ['1 ¾', 1.75], ['1.000', 1000], ['1,000', 1000], ['0.125', 0.125], ['0,125', 0.125], ['1/0', 0],
   ])('%s', (raw, n) => expect(parseNumber(raw)).toBeCloseTo(n));
+});
+
+describe('three digits after a dot or comma', () => {
+  test.each([
+    ['0.125 Liter Milch', '125 ml Milch'],
+    ['1.250 kg Mehl', '1.25 kg Mehl'],
+    ['1,250 kg Mehl', '1.25 kg Mehl'],
+    ['1.125 l Milch', '1.13 L Milch'],
+    ['1.000 g Mehl', '1000 g Mehl'],
+    ['1,000 g beef', '1000 g Beef'],
+    ['2,500 ml water', '2500 ml Water'],
+    ['1.333 cups milk', '1 pcs Milk (1.33 cups)'],
+  ])('%s', (line, want) => expect(buy(line)).toBe(want));
 });
 
 describe('lines from German recipes', () => {
   test.each([
+    ['2 Zwiebel/n', '2 pcs Zwiebel'],
+    ['2 Dosen Tomaten (à 400 g (Abtropfgewicht 240 g))', '2 can Tomaten (à 400 g (Abtropfgewicht 240 g))'],
     ['500 g Mehl', '500 g Mehl'],
     ['500g Mehl', '500 g Mehl'],
     ['0,5 kg Kartoffeln, festkochend', '500 g Kartoffeln (festkochend)'],
@@ -51,6 +66,9 @@ describe('lines from German recipes', () => {
 
 describe('lines from English recipes', () => {
   test.each([
+    ['1 and 1/4 cups milk', '1 pcs Milk (1.25 cups)'],
+    ['1 1\u20442 cups milk', '1 pcs Milk (1.5 cups)'],
+    ['800 g / 28 oz can chopped tomatoes', '800 g Chopped tomatoes'],
     ['1 1/2 cups all-purpose flour, sifted', '1 pcs All-purpose flour (1.5 cups, sifted)'],
     ['8 oz cream cheese', '227 g Cream cheese'],
     ['1 lb ground beef', '454 g Ground beef'],
