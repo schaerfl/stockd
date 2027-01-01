@@ -6,7 +6,14 @@ package demo
 // Shapes mirror the real handler responses; struct field order is the JSON
 // key order of the TS object literals.
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/schaerfl/stockd/backend/internal/product"
+	"github.com/schaerfl/stockd/backend/internal/recipe"
+)
 
 // u is U(n) of fixtures.ts: n padded to 8 digits + a fixed UUID v4 tail.
 func u(n int) string { return fmt.Sprintf("%08d-0000-4000-8000-000000000000", n) }
@@ -28,6 +35,12 @@ type member struct {
 type store struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// storeRow is a store as GET /api/stores lists it.
+type storeRow struct {
+	store
+	CategoryOrder []string `json:"category_order"`
 }
 
 type user struct {
@@ -97,6 +110,7 @@ type stockRow struct {
 	Name           string   `json:"name"`
 	Quantity       float64  `json:"quantity"`
 	TargetQuantity *float64 `json:"target_quantity"`
+	ExpiresOn      string   `json:"expires_on,omitempty"`
 	Unit           string   `json:"unit"`
 	CategoryID     string   `json:"category_id"`
 	CategoryName   string   `json:"category_name"`
@@ -185,6 +199,36 @@ var demoStores = []store{
 	{u(43), "Denner"},
 	{u(44), "Müller"},
 }
+
+// newDemoStoreRows gives the first store its own order, so the demo shows it:
+// bakery, produce, dairy, meat, then the rest.
+func newDemoStoreRows() []storeRow {
+	rows := make([]storeRow, len(demoStores))
+	for i, s := range demoStores {
+		rows[i].store = s
+	}
+	for _, i := range []int{4, 1, 2, 3, 5, 6, 7, 8} {
+		rows[0].CategoryOrder = append(rows[0].CategoryOrder, cat(i).ID)
+	}
+	return rows
+}
+
+// demoRecipe is what importing any link answers. Pasta, Gruyère and Vollmilch
+// are in the demo stock.
+var demoRecipe = func() recipe.Recipe {
+	servings := 4
+	return recipe.Recipe{Title: "Älplermagronen", Servings: &servings, Ingredients: []string{
+		"400 g Kartoffeln, festkochend", "300 g Pasta", "200 g Gruyère, gerieben", "2 dl Vollmilch", "2 dl Rahm",
+		"2 Zwiebeln, in Ringen", "2 EL Butter", "3 Äpfel", "1 Prise Muskatnuss", "Salz und Pfeffer",
+	}}
+}()
+
+// demoProduct is what every barcode answers. Vollmilch is in the demo stock.
+var demoProduct = struct {
+	Code   string `json:"code"`
+	Source string `json:"source"`
+	product.Product
+}{"7612345678900", "openfoodfacts", product.Product{Name: "Bio Vollmilch", Generic: "Milch", Amount: "1 l"}}
 
 var demoUser = user{
 	ID:          u(31),
@@ -281,10 +325,25 @@ var demoStock = func() []stockRow {
 	out := make([]stockRow, len(rows))
 	for i, r := range rows {
 		c := cat(r.cat)
-		out[i] = stockRow{u(200 + i), r.name, r.quantity, r.target, r.unit, c.ID, c.Name, c.Emoji, "2026-08-03T07:00:00.000Z"}
+		out[i] = stockRow{ID: u(200 + i), Name: r.name, Quantity: r.quantity, TargetQuantity: r.target, Unit: r.unit, CategoryID: c.ID, CategoryName: c.Name, CategoryEmoji: c.Emoji, UpdatedAt: "2026-08-03T07:00:00.000Z"}
 	}
 	return out
 }()
+
+// demoStockDays is how many days from today some of the stock expires, so the
+// demo always has something to use soon.
+var demoStockDays = map[string]int{"Vollmilch": 2, "Gruyère": 6, "Tomaten": 1, "Eier": 12, "Butter": 40}
+
+// demoStockToday is demoStock with its expiry dates, counted from now.
+func demoStockToday(now time.Time) []stockRow {
+	out := slices.Clone(demoStock)
+	for i := range out {
+		if days, ok := demoStockDays[out[i].Name]; ok {
+			out[i].ExpiresOn = now.UTC().AddDate(0, 0, days).Format(time.DateOnly)
+		}
+	}
+	return out
+}
 
 var demoHistory = func() []historyRow {
 	type row struct {

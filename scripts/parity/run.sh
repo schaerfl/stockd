@@ -153,7 +153,7 @@ backend_env=(
   SMTP_PORT="$SMTP_PORT"
   SMTP_SECURE=false
   # Explicitly empty: optional integrations that must stay off in the suite.
-  SMTP_USER= SMTP_PASS= QUICKWIT_URL= TLS_CERT_PATH= TLS_KEY_PATH=
+  SMTP_USER= SMTP_PASS= QUICKWIT_URL= PRODUCT_LOOKUP=off TLS_CERT_PATH= TLS_KEY_PATH=
   DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_NAME="$DB_NAME"
   DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD"
 )

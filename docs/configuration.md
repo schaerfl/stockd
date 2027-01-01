@@ -63,6 +63,7 @@ Sessions are random IDs stored in MySQL; `SESSION_SECRET` does not sign them.
 |---|---|---|
 | `REDIS_URL` | (unset) | `redis://[:password@]host:6379/0`. Session and query cache, shared rate limits, WebSocket fan-out across replicas. Unset or unreachable: in-memory and MySQL fallbacks |
 | `QUICKWIT_URL` | (unset) | `http://host:7280`. Quickwit narrows search candidates; MySQL still supplies the data. Unset or unreachable: MySQL-only search. Run `stockd reindex-quickwit` once after enabling it |
+| `PRODUCT_LOOKUP` | `on` | Scanned barcodes the household has not named yet are looked up at `world.openfoodfacts.org`, which sees the barcode and the server's address. `off`: never ask, users type the name themselves |
 
 ## Email
 

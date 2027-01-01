@@ -217,7 +217,7 @@ the `Redis query cache keys` block in `items.test.ts` runs in `redis` mode only.
      `bought_count + 1`, `last_bought_at = NOW()` (category is **not** updated);
   3. stock upsert by `(household, TRIM(old name))`: `quantity += old quantity`,
      `unit = COALESCE(new, old)`, `category_id = COALESCE(new, old)`; new stock
-     ids are MySQL UUID v1.
+     ids are MySQL UUID v1. The row keeps its `expires_on`, unless its quantity was 0.
   Step 1 is conditional (`… WHERE id = ? AND is_checked = 0`) and step 3 runs
   only when it changed the row, i.e. for a real unchecked → checked transition
   (fixed after the Go port, 2026-12). Checking an already checked item leaves
@@ -226,8 +226,10 @@ the `Redis query cache keys` block in `items.test.ts` runs in `redis` mode only.
 - **`is_checked: false`**: in one transaction, `is_checked=0, checked_by=NULL,
   checked_at=NULL` is applied with `WHERE id = ? AND is_checked = 1`; only when
   that changed the row, `subtractStock(old name, old quantity)` =
-  `UPDATE stock SET quantity = GREATEST(0, quantity - ?)` follows (fixed after
+  `UPDATE stock SET quantity = GREATEST(0, quantity - ?)` follows, with g/kg and
+  ml/L converted to the unit of the stock since 0.5.0 (fixed after
   the Go port, 2026-12: it used to subtract even if the item was not checked);
+  `expires_on` is cleared when that leaves nothing;
   the other fields of the body are written in the same transaction. Then
   auto-replenish (always, also when nothing changed) for the old name (errors swallowed): if the stock row
   has `auto_replenish = 1`, `min_quantity` set, `quantity <= min_quantity`, the

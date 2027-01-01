@@ -48,6 +48,9 @@ const STORES = [
   { id: U(44), name: 'Müller' },
 ];
 
+/** GET /api/stores: the first store has its own aisle order. */
+const STORE_ROWS = STORES.map((s, i) => ({ ...s, category_order: i === 0 ? [4, 1, 2, 3, 5, 6, 7, 8].map(U) : null }));
+
 const USER = {
   id: U(31),
   username: 'Demo',
@@ -123,8 +126,11 @@ const STOCK_SPEC: [string, number, number | null, string, number][] = [
   ['Pasta', 2, 4, 'kg', 6], ['WC-Papier', 8, 12, 'Rollen', 8], ['Tomaten', 3, 10, 'Stk', 1],
   ['Butter', 1, 4, 'Stk', 2], ['Schoggi', 2, null, 'Tafel', 6], ['Spülmittel', 1, 3, 'Fl', 8],
 ];
+// Days from today (UTC) on which some of the demo stock expires.
+const EXPIRES: Record<string, number> = { Vollmilch: 2, 'Gruyère': 6, Tomaten: 1, Eier: 12, Butter: 40 };
+const expiresOn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const STOCK = STOCK_SPEC.map(([name, quantity, target_quantity, unit, c], i) => ({
-  id: U(200 + i), name, quantity, target_quantity, unit, ...catRef(c), updated_at: '2026-08-03T07:00:00.000Z',
+  id: U(200 + i), name, quantity, target_quantity, ...(name in EXPIRES && { expires_on: expiresOn(EXPIRES[name]!) }), unit, ...catRef(c), updated_at: '2026-08-03T07:00:00.000Z',
 }));
 
 const HISTORY_SPEC: [string, number][] = [
@@ -187,7 +193,7 @@ parityDescribe('demo GET fixtures', () => {
     ['/api/households/me/history', HISTORY],
     ['/api/categories', CATEGORIES],
     ['/api/categories/defaults', CATEGORIES],
-    ['/api/stores', STORES],
+    ['/api/stores', STORE_ROWS],
     ['/api/lists', LISTS],
     ['/api/lists/archived', ARCHIVED],
     ['/api/stock', STOCK],
@@ -372,7 +378,7 @@ parityDescribe('demo writes', () => {
     expect((await c.post('/api/lists', { name: 'New' })).json).toEqual(OK_DEMO);
     expect((await c.delete(`/api/lists/${U(51)}`)).json).toEqual(OK_DEMO);
     expect((await c.patch('/api/households/me', { name: 'Renamed' })).json).toEqual(OK_DEMO);
-    expect(await getJson('/api/stores', c)).toEqual(STORES);
+    expect(await getJson('/api/stores', c)).toEqual(STORE_ROWS);
     expect(await getJson('/api/stock', c)).toEqual(STOCK);
     expect(await getJson('/api/lists', c)).toEqual(LISTS);
     expect(await getJson('/api/households/me', c)).toEqual(HOUSEHOLD);
@@ -456,9 +462,27 @@ parityDescribe('demo reordering', () => {
     }
   }, { modes: ['demo'] });
 
+  parityTest('PUT /api/stores/:id/category-order sets the order of that store', async () => {
+    const c = client();
+    const path = `/api/stores/${U(41)}/category-order`;
+    try {
+      const res = await c.put(path, { ids: [U(3), 'nope', U(1), U(3), 5] });
+      expect(res.status).toBe(200);
+      expect(res.json).toEqual(OK_DEMO);
+      expect(await getJson('/api/stores', c)).toEqual([{ ...STORES[0], category_order: [U(3), U(1)] }, ...STORE_ROWS.slice(1)]);
+      await c.put(path, { ids: [] });
+      expect((await getJson('/api/stores', c))[0].category_order).toBeNull();
+      await c.put('/api/stores/unknown/category-order', { ids: [U(1)] });
+      expect((await getJson('/api/stores', c)).map((s: any) => s.category_order)).toEqual([null, null, null, null]);
+    } finally {
+      await c.put(path, { ids: STORE_ROWS[0].category_order });
+    }
+    expect(await getJson('/api/stores', c)).toEqual(STORE_ROWS);
+  }, { modes: ['demo'] });
+
   parityTest('ids that are missing or not an array are 400 "Invalid body" (invalid JSON too)', async () => {
     const c = client();
-    for (const path of ['/api/lists/order', '/api/lists/any/items/order']) {
+    for (const path of ['/api/lists/order', '/api/lists/any/items/order', '/api/stores/any/category-order']) {
       for (const body of [{}, { ids: 'abc' }, { ids: null }, { ids: { 0: 'a' } }, { ids: 5 }, []]) {
         const res = await c.put(path, body);
         expect(res.status).toBe(400);

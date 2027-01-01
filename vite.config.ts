@@ -21,6 +21,9 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
+        // "Share" in a phone's browser offers the installed app; the shared
+        // link opens the recipe page.
+        share_target: { action: '/recipe', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         theme_color: '#4a7c59',
         background_color: '#f4f2ee',
         icons: [
@@ -64,6 +67,13 @@ export default defineConfig({
             urlPattern: /^\/tesseract\/.*/,
             handler: 'CacheFirst',
             options: { cacheName: 'tesseract-cache' },
+          },
+          {
+            // The barcode reader (~1 MB), loaded with the first scan. Its name
+            // carries a hash, so one copy is enough.
+            urlPattern: ({ url }) => url.pathname.startsWith('/assets/') && url.pathname.endsWith('.wasm'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'wasm-cache', expiration: { maxEntries: 1 } },
           },
         ],
       },

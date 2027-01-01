@@ -131,6 +131,24 @@ address (or `none` without a proxy) if LAN clients are not trusted.
   `<userId>.<jpg|png|webp>`, receipts as `<uuid>.<ext>`; client file names are
   never used as paths.
 
+## Requests to other sites
+
+`POST /api/recipes/import` makes the server download a page a signed-in user
+names. So that it cannot be used to reach your own network:
+
+- Only `http`/`https` on ports 80 and 443, and only public IPv4 addresses. The
+  check runs on the resolved address right before each connection, so redirects
+  and names that point into the network are refused too.
+- A refused address gives the same error as a page that does not load.
+- At most 5 redirects, 4 MiB, 8 seconds and 3 downloads at once. Nothing is
+  stored, and no cookies or user data are sent along.
+
+Scanning a barcode the household has not named asks `world.openfoodfacts.org`,
+unless `PRODUCT_LOOKUP=off`. Only the barcode is sent.
+
+The site sees your server's address. To rule all these requests out completely, block
+outgoing traffic from the container.
+
 ## HTTP headers
 
 Every routed response carries:
@@ -141,12 +159,13 @@ Every routed response carries:
 | `X-Frame-Options` | `DENY` |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `no-referrer` |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
+| `Permissions-Policy` | `camera=(self), microphone=(), geolocation=()` |
 | `Access-Control-Allow-Origin` | the fixed `CORS_ORIGIN`, never the request's `Origin` |
 
-`'wasm-unsafe-eval'` is needed by the on-device receipt OCR (tesseract.js).
-`camera=()` does not affect receipt photos: the app takes them through a file
-input, not the camera API.
+`'wasm-unsafe-eval'` is needed by the on-device receipt OCR (tesseract.js)
+and by the barcode reader (zxing-wasm).
+`camera=(self)` lets the app itself, but no embedded page, ask for the camera.
+Only the barcode scanner does. Pictures are read on the device and never sent.
 
 ## TLS
 
