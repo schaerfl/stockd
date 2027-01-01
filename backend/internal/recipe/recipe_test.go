@@ -58,6 +58,14 @@ func TestParseLimits(t *testing.T) {
 	if r == nil || len(r.Ingredients) != maxIngredients || len([]rune(r.Ingredients[0])) != maxLineRunes || r.Servings != nil {
 		t.Fatalf("limits not applied: %+v", r)
 	}
+	// A huge block is not decoded, a normal one after it still is.
+	huge := page(`{"@type":"Recipe","recipeIngredient":["1 egg"],"x":"` + strings.Repeat("x", maxBlockBytes) + `"}`)
+	if r := Parse(huge); r != nil {
+		t.Errorf("huge block: got %+v, want nil", r)
+	}
+	if r := Parse(huge + page(`{"@type":"Recipe","recipeIngredient":["2 eggs"]}`)); r == nil || r.Ingredients[0] != "2 eggs" {
+		t.Errorf("block after a huge one: got %+v", r)
+	}
 }
 
 func TestPublicAddr(t *testing.T) {
