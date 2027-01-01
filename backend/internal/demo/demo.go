@@ -147,6 +147,11 @@ func Handle(_ *httpx.Deps, r *http.Request, path, method string) (*httpx.Respons
 		return httpx.JSON(http.StatusOK, demoRecipe), nil
 	}
 
+	// So does every barcode.
+	if method == http.MethodGet && strings.HasPrefix(path, "/api/barcodes/") {
+		return httpx.JSON(http.StatusOK, demoProduct), nil
+	}
+
 	// Anything that mutates: accept, change nothing. The body is never read.
 	switch method {
 	case http.MethodPost, http.MethodPatch, http.MethodPut, http.MethodDelete:

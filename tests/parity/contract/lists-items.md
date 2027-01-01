@@ -226,7 +226,8 @@ the `Redis query cache keys` block in `items.test.ts` runs in `redis` mode only.
 - **`is_checked: false`**: in one transaction, `is_checked=0, checked_by=NULL,
   checked_at=NULL` is applied with `WHERE id = ? AND is_checked = 1`; only when
   that changed the row, `subtractStock(old name, old quantity)` =
-  `UPDATE stock SET quantity = GREATEST(0, quantity - ?)` follows (fixed after
+  `UPDATE stock SET quantity = GREATEST(0, quantity - ?)` follows, with g/kg and
+  ml/L converted to the unit of the stock since 0.5.0 (fixed after
   the Go port, 2026-12: it used to subtract even if the item was not checked);
   `expires_on` is cleared when that leaves nothing;
   the other fields of the body are written in the same transaction. Then

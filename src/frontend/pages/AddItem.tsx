@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Xmark, Magnifier, Check, ForkKnife } from '../lib/ui-icons';
+import { Barcode, Plus, Xmark, Magnifier, Check, ForkKnife } from '../lib/ui-icons';
 import { api } from '../lib/api';
 import { IconTile, CategoryGlyph } from '../lib/icons';
 import { useI18n } from '../i18n/I18nContext';
@@ -12,6 +12,7 @@ import { pressable } from '../lib/a11y';
 import PageHeader from '../components/PageHeader';
 import Stepper from '../components/Stepper';
 import Modal from '../components/Modal';
+import ScanSheet from '../components/ScanSheet';
 import { useCurrency } from '../hooks/useCurrency';
 
 export default function AddItem() {
@@ -23,6 +24,7 @@ export default function AddItem() {
 
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState('');
+  const [scanning, setScanning] = useState(false);
   // ?new=1 opens straight on the form: an empty list has no catalogue to pick
   // from, so its "add the first item" button skips that step.
   const [mode, setMode] = useState<'pick' | 'new'>(searchParams.get('new') ? 'new' : 'pick');
@@ -208,6 +210,10 @@ export default function AddItem() {
           <ForkKnife size={15} />
           <span>{t('recipe.chip')}</span>
         </button>
+        <button className="chip" onClick={() => setScanning(true)}>
+          <Barcode size={16} />
+          <span>{t('scan.chip')}</span>
+        </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-6 scroll-container flex flex-col gap-3">
@@ -372,6 +378,8 @@ export default function AddItem() {
           </button>
         </div>
       )}
+
+      {scanning && <ScanSheet listId={listId} onClose={() => setScanning(false)} />}
 
       {/* Quick add: quantity + unit for an existing item */}
       {quickAddItem && (

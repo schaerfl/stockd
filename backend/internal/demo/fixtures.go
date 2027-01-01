@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/schaerfl/stockd/backend/internal/product"
 	"github.com/schaerfl/stockd/backend/internal/recipe"
 )
 
@@ -221,6 +222,13 @@ var demoRecipe = func() recipe.Recipe {
 		"2 Zwiebeln, in Ringen", "2 EL Butter", "3 Äpfel", "1 Prise Muskatnuss", "Salz und Pfeffer",
 	}}
 }()
+
+// demoProduct is what every barcode answers. Vollmilch is in the demo stock.
+var demoProduct = struct {
+	Code   string `json:"code"`
+	Source string `json:"source"`
+	product.Product
+}{"7612345678900", "openfoodfacts", product.Product{Name: "Bio Vollmilch", Generic: "Milch", Amount: "1 l"}}
 
 var demoUser = user{
 	ID:          u(31),

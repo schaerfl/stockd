@@ -246,6 +246,12 @@ export const api = {
   importRecipe: (url: string) =>
     request<{ title: string; servings: number | null; ingredients: string[] }>('/recipes/import', { method: 'POST', body: JSON.stringify({ url }) }),
 
+  // Barcodes: a name the household chose, else one from Open Food Facts.
+  getBarcode: (code: string, lang: string) =>
+    request<{ code: string; source: 'household' | 'openfoodfacts'; name: string; brand: string; generic: string; amount: string }>(`/barcodes/${code}?lang=${lang}`),
+  nameBarcode: (code: string, name: string) =>
+    request(`/barcodes/${code}`, { method: 'PUT', body: JSON.stringify({ name }) }),
+
   // Household settings
   updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string; currency?: string; replenish_list_id?: string | null }) =>
     request('/households/me', { method: 'PATCH', body: JSON.stringify(data) }),

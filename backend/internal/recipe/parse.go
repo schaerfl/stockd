@@ -21,6 +21,9 @@ const (
 	maxLineRunes   = 300
 	maxTitleRunes  = 200
 	maxServings    = 100
+	// Decoding takes many times the size of the text. Real recipes have a few
+	// kilobytes, so a larger block is skipped instead of filling the memory.
+	maxBlockBytes = 512 << 10
 )
 
 var (
@@ -34,6 +37,9 @@ var (
 // blocks, or nil.
 func Parse(page string) *Recipe {
 	for _, m := range ldScript.FindAllStringSubmatch(page, -1) {
+		if len(m[1]) > maxBlockBytes {
+			continue
+		}
 		v, ok := decode(m[1])
 		if !ok {
 			continue

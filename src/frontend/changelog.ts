@@ -25,6 +25,20 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-25',
+    en: [
+      'Scan barcodes with the camera to put groceries into stock, take them out when they are used up, or add them to a list',
+      'Stockd looks up new products in Open Food Facts and remembers what you call them for the whole household',
+      'Grams and kilos, and millilitres and litres, now add up correctly in your stock: 1 kg plus 500 g is 1.5 kg',
+    ],
+    de: [
+      'Scanne Barcodes mit der Kamera: Einkäufe in den Vorrat räumen, Verbrauchtes austragen oder etwas auf die Liste setzen',
+      'Neue Produkte schlägt Stockd bei Open Food Facts nach und merkt sich für den ganzen Haushalt, wie ihr sie nennt',
+      'Gramm und Kilo sowie Milliliter und Liter werden im Vorrat jetzt richtig zusammengezählt: 1 kg plus 500 g sind 1,5 kg',
+    ],
+  },
+  {
     version: '0.4.0',
     date: '2026-12-25',
     en: [

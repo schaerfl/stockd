@@ -336,6 +336,36 @@ parityDescribe('POST /api/stock', () => {
     expect(await stockRow(client, 'Flour')).toMatchObject({ quantity: 4.5, unit: 'kg', category_id: cat.id });
   });
 
+  parityTest('an amount in another unit of weight or volume is converted to the unit of the stock', async () => {
+    const { client } = await newHouseholdUser();
+    for (const [name, have, unit, add, addUnit, sum] of [
+      ['Flour', 1, 'kg', 500, 'g', 1.5],
+      ['Sugar', 250, 'g', 1, 'kg', 1250],
+      ['Milk', 1, 'L', 250, 'ml', 1.25],
+      ['Oil', 500, 'ml', 1, 'l', 1500],
+    ] as const) {
+      await addStock(client, { name, quantity: have, unit });
+      await addStock(client, { name, quantity: add, unit: addUnit });
+      expect(await stockRow(client, name)).toMatchObject({ quantity: sum, unit });
+    }
+    // Nothing to convert: the numbers are added and the new unit is kept, as before.
+    await addStock(client, { name: 'Eggs', quantity: 6, unit: 'pcs' });
+    await addStock(client, { name: 'Eggs', quantity: 1, unit: 'pack' });
+    expect(await stockRow(client, 'Eggs')).toMatchObject({ quantity: 7, unit: 'pack' });
+  });
+
+  parityTest('checking an item off in another unit and taking it back leaves the stock as it was', async () => {
+    const { client } = await newHouseholdUser();
+    await addStock(client, { name: 'Flour', quantity: 1, unit: 'kg' });
+    const list = (await client.post('/api/lists', { name: 'Shop' })).json;
+    const item = await addListItem(client, list.id, { name: 'Flour', quantity: 500, unit: 'g' });
+    const url = `/api/lists/${list.id}/items/${item.id}`;
+    expect((await client.patch(url, { is_checked: true })).status).toBe(200);
+    expect(await stockRow(client, 'Flour')).toMatchObject({ quantity: 1.5, unit: 'kg' });
+    expect((await client.patch(url, { is_checked: false })).status).toBe(200);
+    expect(await stockRow(client, 'Flour')).toMatchObject({ quantity: 1, unit: 'kg' });
+  });
+
   parityTest('a household name that differs only by accents or case is the same row; another household is independent', async () => {
     const a = await newHouseholdUser();
     const b = await newHouseholdUser();

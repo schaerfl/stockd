@@ -8,6 +8,7 @@ export {
   LightningIcon as BoltLightning,
   ArrowUpIcon as ArrowUp,
   ArrowDownIcon as ArrowDown,
+  BarcodeIcon as Barcode,
   ArchiveBoxIcon as BoxArchive,
   PackageIcon as Box,
   CameraIcon as Camera,
