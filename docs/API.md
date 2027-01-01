@@ -79,7 +79,7 @@ are lower-case UUIDs.
 | GET | `/api/categories/defaults` | session | The built-in default categories |
 | POST | `/api/categories/setup` | household | Copy chosen defaults into the household |
 
-## Stock, stores, templates, receipts, recipes
+## Stock, stores, templates, receipts, recipes, barcodes
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -87,8 +87,9 @@ are lower-case UUIDs.
 | POST | `/api/stock` | household | Add or merge a stock entry, optionally with an expiry date |
 | PATCH | `/api/stock/:id` | household | Change quantity, target, minimum, auto-replenish or expiry date |
 | DELETE | `/api/stock/:id` | household | Delete a stock entry |
-| GET | `/api/stores` | household | Stores |
+| GET | `/api/stores` | household | Stores, each with its own category order |
 | POST | `/api/stores` | household | Create a store |
+| PUT | `/api/stores/:id/category-order` | household | Set the order of categories in a store |
 | DELETE | `/api/stores/:id` | household | Delete a store |
 | GET | `/api/templates` | household | Templates with their items |
 | POST | `/api/templates` | household | Create a template |
@@ -97,6 +98,8 @@ are lower-case UUIDs.
 | POST | `/api/templates/:id/create-list` | household | Create a list from a template |
 | POST | `/api/receipts` | household | Store a receipt photo (multipart `image`, max 8 MB) with the lines read on the device (`items`, `total`); with `list_id`, ticks off matching items |
 | POST | `/api/recipes/import` | household | Read the recipe behind `url` from the page's schema.org data: `{title, servings, ingredients[]}`. Stores nothing. `422` when the page has no recipe, `502` when it cannot be loaded |
+| GET | `/api/barcodes/:code` | household | Name of the product behind an EAN-13, EAN-8 or UPC-A: the household's own, else from Open Food Facts (`?lang=de`): `{code, source, name, brand, generic, amount}`. `404` when unknown, `502` when the lookup fails |
+| PUT | `/api/barcodes/:code` | household | Remember the household's `name` for the product |
 
 ## Other
 

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/schaerfl/stockd/backend/internal/product"
 	"github.com/schaerfl/stockd/backend/internal/recipe"
 )
 
@@ -34,6 +35,12 @@ type member struct {
 type store struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// storeRow is a store as GET /api/stores lists it.
+type storeRow struct {
+	store
+	CategoryOrder []string `json:"category_order"`
 }
 
 type user struct {
@@ -193,6 +200,19 @@ var demoStores = []store{
 	{u(44), "Müller"},
 }
 
+// newDemoStoreRows gives the first store its own order, so the demo shows it:
+// bakery, produce, dairy, meat, then the rest.
+func newDemoStoreRows() []storeRow {
+	rows := make([]storeRow, len(demoStores))
+	for i, s := range demoStores {
+		rows[i].store = s
+	}
+	for _, i := range []int{4, 1, 2, 3, 5, 6, 7, 8} {
+		rows[0].CategoryOrder = append(rows[0].CategoryOrder, cat(i).ID)
+	}
+	return rows
+}
+
 // demoRecipe is what importing any link answers. Pasta, Gruyère and Vollmilch
 // are in the demo stock.
 var demoRecipe = func() recipe.Recipe {
@@ -202,6 +222,13 @@ var demoRecipe = func() recipe.Recipe {
 		"2 Zwiebeln, in Ringen", "2 EL Butter", "3 Äpfel", "1 Prise Muskatnuss", "Salz und Pfeffer",
 	}}
 }()
+
+// demoProduct is what every barcode answers. Vollmilch is in the demo stock.
+var demoProduct = struct {
+	Code   string `json:"code"`
+	Source string `json:"source"`
+	product.Product
+}{"7612345678900", "openfoodfacts", product.Product{Name: "Bio Vollmilch", Generic: "Milch", Amount: "1 l"}}
 
 var demoUser = user{
 	ID:          u(31),

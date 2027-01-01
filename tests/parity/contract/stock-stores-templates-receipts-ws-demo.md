@@ -95,7 +95,9 @@ unique `(household_id, name)`.
    keyed on `(household_id, name)`. An existing row (case/accent-insensitive
    name) therefore has the quantity added, the sum capped at the column maximum
    `999999.99` (Q-S8); unit and category are replaced only when the request
-   supplies one; the stored name is never changed. The earlier of two expiry
+   supplies one; the stored name is never changed. Since 0.5.0 an amount in g
+   for a row in kg, or the other way round, and the same for ml and L, is
+   converted to the unit of the row, which then stays. The earlier of two expiry
    dates wins; a row whose quantity was 0 takes the date of the request.
 6. Broadcast `STOCK_UPDATED {}`; `201 {"id":"<uuid>","name":"<trimmed>","quantity":<computed number>}`.
    When the upsert merged into an existing row the answer is that row, post-merge:
@@ -178,9 +180,10 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
 - Checking an item off: `INSERT … ON DUPLICATE KEY` into stock for `(household,
   item name trimmed)` adding the **item's** quantity, the resulting stock total
   capped at `999999.99` (`LEAST(quantity + VALUES(quantity), 999999.99)`, Q-S8),
-  unit/category via COALESCE. No `STOCK_UPDATED` is broadcast for it.
-- Unchecking: `quantity = GREATEST(0, quantity - item.quantity)` for the stock
-  row of that name (name match is exact-ci via the collation), then the
+  unit/category via COALESCE, g/kg and ml/L converted as in `POST /api/stock`
+  (since 0.5.0). No `STOCK_UPDATED` is broadcast for it.
+- Unchecking: `quantity = GREATEST(0, quantity - item.quantity)`, converted the
+  same way, for the stock row of that name (name match is exact-ci via the collation), then the
   replenish rule.
 - Stock follows real state transitions only (fixed after the Go port, 2026-12):
   checking adds only when the item really moved from unchecked to checked,
@@ -217,14 +220,15 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
 
 ## 2. Stores
 
-Table `stores(id, household_id, name VARCHAR(100), created_at)`, unique
+Table `stores(id, household_id, name VARCHAR(100), category_order JSON NULL, created_at)`, unique
 `(household_id, name)` (ci). `list_stores` rows cascade with the store;
 `items.store_id` has **no** foreign key (index only).
 
 ### GET /api/stores
 
 - No household → `200 []` (JSON with charset).
-- Else `200` array `[{"id","name","created_at"}]` ordered by `name`.
+- Else `200` array `[{"id","name","category_order","created_at"}]` ordered by `name`.
+  `category_order` (since 0.4.0) is an array of category ids or `null`.
   **Content-Type is `application/json` without charset** (plus the security
   headers), with and without Redis (Q-ST1). With Redis the body is cached per
   household as the exact response body string for 60 s (Redis key
@@ -232,7 +236,7 @@ Table `stores(id, household_id, name VARCHAR(100), created_at)`, unique
   stored, so a change made to the row behind the API (SQL, another pod without
   the invalidation) is **stale for up to 60 s**. The key is dropped, together with
   every other `cache:<household id>:*` key (e.g. `…:categories`, same prefix
-  `SCAN`/`DEL`), by: a store created (201), any store delete, and a receipt that
+  `SCAN`/`DEL`), by: a store created (201), any store delete, a category order set, and a receipt that
   ticked at least one item (`receipts.ts:109`); a duplicate-name POST (200) and a
   receipt that ticked nothing leave it. Other households' keys are never touched.
   Without Redis every read queries the database (always fresh).
@@ -256,6 +260,19 @@ Table `stores(id, household_id, name VARCHAR(100), created_at)`, unique
    no write, **no broadcast**, no cache invalidation.
 5. Else insert; invalidate the household's query cache; broadcast
    `STORES_UPDATED {}`; `201 {"id":"<uuid>","name":"<sanitised name>"}`.
+
+### PUT /api/stores/:id/category-order  (zod style, since 0.4.0)
+
+1. No household → `403 {"error":"Forbidden"}`; a store that is unknown or of
+   another household → `404 {"error":"Not found"}`.
+2. Schema `{ ids: string[] }`, each 1..36 chars, at most 500; may be empty.
+3. Ids are kept in the given order if they name a category of the household or a
+   built-in one; others and repeated ids are dropped silently. Nothing left →
+   `category_order = NULL`.
+4. Invalidate the household's query cache; broadcast `STORES_UPDATED {}`;
+   `200 {"ok":true}`.
+
+Deleting a category leaves its id in the order; clients skip ids they do not know.
 
 ### DELETE /api/stores/:id
 
@@ -599,6 +616,32 @@ Nothing is stored and nothing is broadcast. In demo mode every request answers
 
 ---
 
+## 4c. Barcodes: /api/barcodes/:code
+
+Added after the port (0.5.0). Tests: `tests/parity/barcodes.test.ts`,
+`backend/internal/product/product_test.go`. Table `barcodes(household_id, code
+VARCHAR(13), name VARCHAR(200), updated_at)`, primary key `(household_id, code)`.
+
+`:code` is 8 to 13 digits, anything else is no route (`404`). 12 digits get a
+leading zero. Not 8 or 13 digits then, a wrong check digit or only zeros →
+`400 {"error":"Not a product barcode"}`. No household → `403 {"error":"Forbidden"}`,
+before the code is checked.
+
+- `GET` (`?lang=de`, anything else means `en`): the name this household gave the
+  code → `200 {code, source:"household", name, brand:"", generic:"", amount:""}`
+  with the normalised code. Without one, Open Food Facts is asked (6 s, only
+  the code and the language are sent) → the same with `source:"openfoodfacts"`
+  and what is known, each at most 200 characters of plain text. Not in there,
+  or `PRODUCT_LOOKUP=off` as in this suite → `404 {"error":"Unknown barcode"}`.
+  No usable answer → `502 {"error":"The product lookup is not available"}`.
+- `PUT` body `{name: string 1..200}` (zod style, then sanitised; nothing left →
+  `400 {"error":"Name is required"}`): sets or replaces the household's name →
+  `200 {"ok":true}`. Nothing is broadcast.
+
+In demo mode every `GET` answers `200` with the same product.
+
+---
+
 ## 5. WebSocket /api/ws
 
 Handled in `server.ts` **before the router**: for any method on both listeners
@@ -704,7 +747,7 @@ Rejected writes (4xx/5xx) send nothing. JSON key order is not part of the contra
 | `LIST_UPDATED` | `{id, cleared:true}` then `ITEM_UPDATED {listId}` | list clear |
 | `LIST_UPDATED` | `{id}` | template create-list |
 | `LIST_DELETED` | `{id}` | list delete |
-| `STORES_UPDATED` | `{}` | store created (201 only) / deleted (any id) |
+| `STORES_UPDATED` | `{}` | store created (201 only) / deleted (any id) / its category order set |
 | `TEMPLATES_UPDATED` | `{}` | template POST / PATCH (even a no-op) / DELETE (any id) |
 | `CATEGORIES_UPDATED` | `{}` | category create / setup (even with an empty selection) / update |
 | `HOUSEHOLD_UPDATED` | `{}` | join (to the existing members), settings PATCH, member role change, kick, leave (unless the leaver was the last member) |
@@ -774,7 +817,9 @@ this handler (section 5: `503`).
 All answers are JSON with the security headers; no cookie is ever set; the request
 session/cookie is ignored. Decision order inside the handler:
 
-1. `PUT` to `/api/lists/order` or to `/api/lists/<non-empty segment without "/">/items/order`
+1. `PUT` to `/api/lists/order`, to `/api/stores/<segment>/category-order` (since 0.4.0; sets that
+   store's `category_order` to the known category ids, each once, or `null`)
+   or to `/api/lists/<non-empty segment without "/">/items/order`
    (the segment is not validated): body read leniently (`json().catch(() => ({}))`);
    `ids` not an array (missing, `null`, string, object, invalid JSON, `[]` body) →
    `400 {"error":"Invalid body"}`. Else reorder in memory, answer
@@ -826,5 +871,5 @@ Ids are `<n padded to 8 digits>-0000-4000-8000-000000000000`. Summary (`U(n)`):
 - **Q-D2** `GET /api/categories/defaults` and `/api/categories` return the same array; `search/items` ignores `q` and `category_id`.
 - **Q-D3** `POST /api/auth/logout` answers without `demo:true`; every other write has it.
 - **Q-D4** The 404 for avatars is `application/octet-stream`.
-- **Q-D5** Reordering lists/items is the only state; item order applies to all lists.
+- **Q-D5** Reordering lists/items and a store's categories is the only state; item order applies to all lists.
 - **Q-D6** A JSON `null` body on the order routes throws before the router's try/catch (not asserted; unspecified behavior).

@@ -17,6 +17,7 @@
 - **Shared lists, live.** Everyone in a household sees changes instantly, grouped by category or by store.
 - **Stock that keeps itself up to date.** Ticking an item off adds it to your stock; items running low go back on a list automatically if you want. Best-before dates show what to use first.
 - **Item catalogue** with typo-tolerant search, prices per store, and reusable templates.
+- **Barcode scanner.** Scan groceries into stock, out of it or onto a list; names come from Open Food Facts and from what your household calls them.
 - **Recipes to lists.** Paste a link or the ingredients, pick the servings, and what is missing at home goes on a list.
 - **Receipt scanning** on the phone itself: the photo is read on-device, matching items are ticked off.
 - **Accounts** with optional two-factor login, invites by link, English and German, light and dark mode.
@@ -55,7 +56,7 @@ Details, TLS, backups and Kubernetes: [docs/install.md](docs/install.md).
 
 ## Built with
 
-Go · React · TypeScript · Vite · MySQL · optional Redis and Quickwit · tesseract.js
+Go · React · TypeScript · Vite · MySQL · optional Redis and Quickwit · tesseract.js · zxing-wasm
 
 ## License
 

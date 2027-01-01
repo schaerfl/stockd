@@ -68,6 +68,13 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: { cacheName: 'tesseract-cache' },
           },
+          {
+            // The barcode reader (~1 MB), loaded with the first scan. Its name
+            // carries a hash, so one copy is enough.
+            urlPattern: ({ url }) => url.pathname.startsWith('/assets/') && url.pathname.endsWith('.wasm'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'wasm-cache', expiration: { maxEntries: 1 } },
+          },
         ],
       },
     }),

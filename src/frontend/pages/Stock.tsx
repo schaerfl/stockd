@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Plus, Xmark, Magnifier, Target, ChevronRight, Tags, BoltLightning } from '../lib/ui-icons';
+import { Barcode, Plus, Xmark, Magnifier, Target, ChevronRight, Tags, BoltLightning } from '../lib/ui-icons';
 import { api } from '../lib/api';
 import TabBar from '../components/TabBar';
 import Fab from '../components/Fab';
@@ -14,6 +14,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { translateCategoryName } from '../lib/categoryNames';
 import { IconTile, CategoryGlyph, resolveTone } from '../lib/icons';
 import Modal from '../components/Modal';
+import ScanSheet from '../components/ScanSheet';
 import { isLowStock } from '../lib/constants';
 import { expiringFirst, expiryLabel, isExpiring } from '../lib/expiry';
 import { pressable } from '../lib/a11y';
@@ -46,6 +47,7 @@ export default function Stock() {
   const [filter, setFilter] = useState<'all' | 'low' | 'expiring' | 'auto'>(params.get('show') === 'expiring' ? 'expiring' : 'all');
   const [view, setView] = useState<'list' | 'category'>('list');
   const [showAdd, setShowAdd] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [addTab, setAddTab] = useState<'existing' | 'new'>('existing');
   const [existingSearch, setExistingSearch] = useState('');
   const [newName, setNewName] = useState('');
@@ -391,6 +393,14 @@ export default function Stock() {
       </div>
 
       <Fab onClick={() => setShowAdd(true)} label={t('fab.addStock')} />
+      {/* Too many buttons for the header, where the title needs the room. */}
+      <button onClick={() => setScanning(true)} aria-label={t('scan.open')} title={t('scan.open')}
+        className="fab absolute right-[23px] z-20"
+        style={{ width: 52, height: 52, bottom: 'calc(178px + env(safe-area-inset-bottom))', background: 'var(--color-warm-100)', color: 'var(--color-label)', border: '1px solid var(--color-separator)' }}>
+        <Barcode size={24} />
+      </button>
+
+      {scanning && <ScanSheet onClose={() => setScanning(false)} />}
 
       {/* Pick the shopping list low items go on */}
       {listPick && (

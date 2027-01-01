@@ -336,6 +336,36 @@ parityDescribe('POST /api/stock', () => {
     expect(await stockRow(client, 'Flour')).toMatchObject({ quantity: 4.5, unit: 'kg', category_id: cat.id });
   });
 
+  parityTest('an amount in another unit of weight or volume is converted to the unit of the stock', async () => {
+    const { client } = await newHouseholdUser();
+    for (const [name, have, unit, add, addUnit, sum] of [
+      ['Flour', 1, 'kg', 500, 'g', 1.5],
+      ['Sugar', 250, 'g', 1, 'kg', 1250],
+      ['Milk', 1, 'L', 250, 'ml', 1.25],
+      ['Oil', 500, 'ml', 1, 'l', 1500],
+    ] as const) {
+      await addStock(client, { name, quantity: have, unit });
+      await addStock(client, { name, quantity: add, unit: addUnit });
+      expect(await stockRow(client, name)).toMatchObject({ quantity: sum, unit });
+    }
+    // Nothing to convert: the numbers are added and the new unit is kept, as before.
+    await addStock(client, { name: 'Eggs', quantity: 6, unit: 'pcs' });
+    await addStock(client, { name: 'Eggs', quantity: 1, unit: 'pack' });
+    expect(await stockRow(client, 'Eggs')).toMatchObject({ quantity: 7, unit: 'pack' });
+  });
+
+  parityTest('checking an item off in another unit and taking it back leaves the stock as it was', async () => {
+    const { client } = await newHouseholdUser();
+    await addStock(client, { name: 'Flour', quantity: 1, unit: 'kg' });
+    const list = (await client.post('/api/lists', { name: 'Shop' })).json;
+    const item = await addListItem(client, list.id, { name: 'Flour', quantity: 500, unit: 'g' });
+    const url = `/api/lists/${list.id}/items/${item.id}`;
+    expect((await client.patch(url, { is_checked: true })).status).toBe(200);
+    expect(await stockRow(client, 'Flour')).toMatchObject({ quantity: 1.5, unit: 'kg' });
+    expect((await client.patch(url, { is_checked: false })).status).toBe(200);
+    expect(await stockRow(client, 'Flour')).toMatchObject({ quantity: 1, unit: 'kg' });
+  });
+
   parityTest('a household name that differs only by accents or case is the same row; another household is independent', async () => {
     const a = await newHouseholdUser();
     const b = await newHouseholdUser();
@@ -1006,10 +1036,10 @@ parityDescribe('GET /api/stores', () => {
     expect(res.status).toBe(200);
     expectHeaders(res, storesHeaders());
     expect(res.json).toEqual([
-      { id: uuidV4(), name: 'aldi', created_at: isoTimestamp() },
-      { id: uuidV4(), name: 'Edeka', created_at: isoTimestamp() },
-      { id: uuidV4(), name: 'Lidl', created_at: isoTimestamp() },
-      { id: uuidV4(), name: 'Rewe', created_at: isoTimestamp() },
+      { id: uuidV4(), name: 'aldi', category_order: null, created_at: isoTimestamp() },
+      { id: uuidV4(), name: 'Edeka', category_order: null, created_at: isoTimestamp() },
+      { id: uuidV4(), name: 'Lidl', category_order: null, created_at: isoTimestamp() },
+      { id: uuidV4(), name: 'Rewe', category_order: null, created_at: isoTimestamp() },
     ]);
   });
 
@@ -1124,6 +1154,72 @@ parityDescribe('POST /api/stores', () => {
     expect(ra.status).toBe(201);
     expect(rb.status).toBe(201);
     expect(ra.json.id).not.toBe(rb.json.id);
+  });
+}, { modes: DB_MODES });
+
+parityDescribe('PUT /api/stores/:id/category-order', () => {
+  const orderOf = async (client: ParityClient, id: string) => (await client.get('/api/stores')).json.find((s: any) => s.id === id).category_order;
+
+  parityTest('requires a session and a household', async () => {
+    expect((await new ParityClient().put(`/api/stores/${MISSING_ID}/category-order`, { ids: [] })).status).toBe(401);
+    const { client } = await newUser();
+    const res = await client.put(`/api/stores/${MISSING_ID}/category-order`, { ids: [] });
+    expect(res.status).toBe(403);
+    expect(res.json).toEqual({ error: 'Forbidden' });
+  });
+
+  parityTest('a new store has none; the order is kept as sent, for the whole household, and an empty one clears it', async () => {
+    const a = await newHouseholdUser();
+    const m = await newMember(a.household);
+    const store = (await a.client.post('/api/stores', { name: 'Aldi' })).json;
+    const other = (await a.client.post('/api/stores', { name: 'Coop' })).json;
+    expect(await orderOf(a.client, store.id)).toBeNull();
+    const [x, y, z] = [await mkCategory(a.client, 'X'), await mkCategory(a.client, 'Y'), await mkCategory(a.client, 'Z')].map((c) => c.id);
+    const res = await m.client.put(`/api/stores/${store.id}/category-order`, { ids: [z, x, y] });
+    expect(res.status).toBe(200);
+    expectHeaders(res, jsonHeaders());
+    expect(res.json).toEqual({ ok: true });
+    // Read right after a cached read, so the cache was dropped.
+    expect(await orderOf(a.client, store.id)).toEqual([z, x, y]);
+    expect(await orderOf(a.client, other.id)).toBeNull();
+    expect((await a.client.put(`/api/stores/${store.id}/category-order`, { ids: [] })).status).toBe(200);
+    expect(await orderOf(a.client, store.id)).toBeNull();
+  });
+
+  parityTest('unknown, foreign and repeated ids are dropped, built-in categories are allowed', async () => {
+    const a = await newHouseholdUser();
+    const b = await newHouseholdUser();
+    const store = (await a.client.post('/api/stores', { name: 'Aldi' })).json;
+    const mine = await mkCategory(a.client, 'Mine');
+    const theirs = await mkCategory(b.client, 'Theirs');
+    const put = (ids: string[]) => a.client.put(`/api/stores/${store.id}/category-order`, { ids });
+    expect((await put([theirs.id, 'cat-dairy', mine.id, 'cat-dairy', MISSING_ID])).status).toBe(200);
+    expect(await orderOf(a.client, store.id)).toEqual(['cat-dairy', mine.id]);
+    expect((await put([theirs.id])).status).toBe(200);
+    expect(await orderOf(a.client, store.id)).toBeNull();
+  });
+
+  parityTest('another household\'s store is 404 and stays as it is', async () => {
+    const a = await newHouseholdUser();
+    const b = await newHouseholdUser();
+    const store = (await b.client.post('/api/stores', { name: 'Theirs' })).json;
+    for (const id of [store.id, MISSING_ID]) {
+      const res = await a.client.put(`/api/stores/${id}/category-order`, { ids: ['cat-dairy'] });
+      expect(res.status).toBe(404);
+      expect(res.json).toEqual({ error: 'Not found' });
+    }
+    expect(await orderOf(b.client, store.id)).toBeNull();
+  });
+
+  parityTest('validation: ids must be an array of short strings', async () => {
+    const { client } = await newHouseholdUser();
+    const store = (await client.post('/api/stores', { name: 'Aldi' })).json;
+    for (const body of [{}, { ids: null }, { ids: 'cat-dairy' }, { ids: [1] }, { ids: [''] }, { ids: ['x'.repeat(37)] }, { ids: Array(501).fill('cat-dairy') }, []]) {
+      const res = await client.put(`/api/stores/${store.id}/category-order`, body);
+      expect(res.status).toBe(400);
+      expect(res.json.error).toBe('Validation failed');
+    }
+    expect(await orderOf(client, store.id)).toBeNull();
   });
 }, { modes: DB_MODES });
 
