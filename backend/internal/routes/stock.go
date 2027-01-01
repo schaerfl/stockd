@@ -317,6 +317,19 @@ type stockAdded struct {
 const stockMergeExpiry = `expires_on = IF(quantity <= 0, VALUES(expires_on),
        LEAST(COALESCE(expires_on, VALUES(expires_on)), COALESCE(VALUES(expires_on), expires_on)))`
 
+// stockUnitFactor is SQL for the number that turns an amount in the unit `from`
+// into the unit the stock row is kept in: 500 g are 0.5 of a stock in kg. It is
+// NULL for units that do not convert into each other.
+func stockUnitFactor(from string) string {
+	return "CASE CONCAT(LOWER(" + from + "), '>', LOWER(unit)) WHEN 'g>kg' THEN 0.001 WHEN 'ml>l' THEN 0.001 WHEN 'kg>g' THEN 1000 WHEN 'l>ml' THEN 1000 END"
+}
+
+// stockMergeAmount is the quantity and unit part of the stock upserts. An amount
+// that converts leaves the unit as it is, since the minimum and the target are in
+// it too. The quantity comes first: MySQL assigns from left to right.
+var stockMergeAmount = "quantity = LEAST(quantity + VALUES(quantity) * COALESCE(" + stockUnitFactor("VALUES(unit)") + ", 1), 999999.99), " +
+	"unit = IF(" + stockUnitFactor("VALUES(unit)") + " IS NULL, COALESCE(VALUES(unit), unit), unit)"
+
 // HandleAddStock is handleAddStock: POST /api/stock (session required).
 func HandleAddStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*httpx.Response, error) {
 	if !user.HasHousehold() {
@@ -371,7 +384,7 @@ func HandleAddStock(d *httpx.Deps, r *http.Request, user *auth.SessionUser) (*ht
 		if _, err := tx.ExecContext(r.Context(),
 			`INSERT INTO stock (id, household_id, name, quantity, expires_on, unit, category_id)
      VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE `+stockMergeExpiry+`, quantity = LEAST(quantity + VALUES(quantity), 999999.99), unit = COALESCE(VALUES(unit), unit), category_id = COALESCE(VALUES(category_id), category_id)`,
+     ON DUPLICATE KEY UPDATE `+stockMergeExpiry+`, `+stockMergeAmount+`, category_id = COALESCE(VALUES(category_id), category_id)`,
 			id, hh, name, quantity, expiresOn, unit, categoryID,
 		); err != nil {
 			return err

@@ -42,7 +42,8 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
   const inStock = stock.find((s) => same(s.name, name));
   const onList = groups.some((g) => g.items.some((i) => !i.is_checked && same(i.name, name)));
   const measured = !listId && isMeasured(inStock?.unit);
-  const amountText = typedAmount ?? String((measured && product && packSize(product.amount, inStock!.unit!)) || '');
+  const pack = product && isMeasured(inStock?.unit) ? packSize(product.amount, inStock!.unit!) : null;
+  const amountText = typedAmount ?? String((measured && pack) || '');
   const amount = measured ? Math.round(Number(amountText.replace(',', '.')) * 100) / 100 : using ? 1 : qty;
 
   // ---- Camera: runs as long as the sheet is open, reads only while no product is shown.
@@ -142,7 +143,9 @@ export default function ScanSheet({ listId, onClose }: { listId?: string; onClos
       const withUnit = (n: number) => (measured ? `${n} ${inStock!.unit}` : String(n));
       let message: string;
       if (listId) {
-        await api.addItem(listId, { name: label, quantity: qty, unit: 'pcs', category_id: category() ?? undefined });
+        // Ticked off, it is added to the stock: in grams if that is how the stock is kept.
+        const wanted = pack ? { quantity: Math.round(pack * qty * 100) / 100, unit: inStock!.unit! } : { quantity: qty, unit: 'pcs' };
+        await api.addItem(listId, { name: label, ...wanted, category_id: category() ?? undefined });
         message = t('scan.doneList', { name: label });
       } else if (using) {
         const left = Math.max(0, Math.round((inStock!.quantity - amount) * 100) / 100);

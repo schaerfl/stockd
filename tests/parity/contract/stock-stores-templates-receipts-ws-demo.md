@@ -95,7 +95,9 @@ unique `(household_id, name)`.
    keyed on `(household_id, name)`. An existing row (case/accent-insensitive
    name) therefore has the quantity added, the sum capped at the column maximum
    `999999.99` (Q-S8); unit and category are replaced only when the request
-   supplies one; the stored name is never changed. The earlier of two expiry
+   supplies one; the stored name is never changed. Since 0.5.0 an amount in g
+   for a row in kg, or the other way round, and the same for ml and L, is
+   converted to the unit of the row, which then stays. The earlier of two expiry
    dates wins; a row whose quantity was 0 takes the date of the request.
 6. Broadcast `STOCK_UPDATED {}`; `201 {"id":"<uuid>","name":"<trimmed>","quantity":<computed number>}`.
    When the upsert merged into an existing row the answer is that row, post-merge:
@@ -178,9 +180,10 @@ Changing only min/target/switch never triggers it; it needs a `quantity` update.
 - Checking an item off: `INSERT … ON DUPLICATE KEY` into stock for `(household,
   item name trimmed)` adding the **item's** quantity, the resulting stock total
   capped at `999999.99` (`LEAST(quantity + VALUES(quantity), 999999.99)`, Q-S8),
-  unit/category via COALESCE. No `STOCK_UPDATED` is broadcast for it.
-- Unchecking: `quantity = GREATEST(0, quantity - item.quantity)` for the stock
-  row of that name (name match is exact-ci via the collation), then the
+  unit/category via COALESCE, g/kg and ml/L converted as in `POST /api/stock`
+  (since 0.5.0). No `STOCK_UPDATED` is broadcast for it.
+- Unchecking: `quantity = GREATEST(0, quantity - item.quantity)`, converted the
+  same way, for the stock row of that name (name match is exact-ci via the collation), then the
   replenish rule.
 - Stock follows real state transitions only (fixed after the Go port, 2026-12):
   checking adds only when the item really moved from unchecked to checked,
