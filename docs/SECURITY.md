@@ -143,7 +143,10 @@ names. So that it cannot be used to reach your own network:
 - At most 5 redirects, 4 MiB, 8 seconds and 3 downloads at once. Nothing is
   stored, and no cookies or user data are sent along.
 
-The site sees your server's address. To rule these requests out completely, block
+Scanning a barcode the household has not named asks `world.openfoodfacts.org`,
+unless `PRODUCT_LOOKUP=off`. Only the barcode is sent.
+
+The site sees your server's address. To rule all these requests out completely, block
 outgoing traffic from the container.
 
 ## HTTP headers
@@ -156,12 +159,13 @@ Every routed response carries:
 | `X-Frame-Options` | `DENY` |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `no-referrer` |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
+| `Permissions-Policy` | `camera=(self), microphone=(), geolocation=()` |
 | `Access-Control-Allow-Origin` | the fixed `CORS_ORIGIN`, never the request's `Origin` |
 
-`'wasm-unsafe-eval'` is needed by the on-device receipt OCR (tesseract.js).
-`camera=()` does not affect receipt photos: the app takes them through a file
-input, not the camera API.
+`'wasm-unsafe-eval'` is needed by the on-device receipt OCR (tesseract.js)
+and by the barcode reader (zxing-wasm).
+`camera=(self)` lets the app itself, but no embedded page, ask for the camera.
+Only the barcode scanner does. Pictures are read on the device and never sent.
 
 ## TLS
 

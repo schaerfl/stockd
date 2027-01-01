@@ -25,6 +25,46 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-25',
+    en: [
+      'Scan barcodes with the camera to put groceries into stock, take them out when they are used up, or add them to a list',
+      'Stockd looks up new products in Open Food Facts and remembers what you call them for the whole household',
+      'Grams and kilos, and millilitres and litres, now add up correctly in your stock: 1 kg plus 500 g is 1.5 kg',
+    ],
+    de: [
+      'Scanne Barcodes mit der Kamera: Einkäufe in den Vorrat räumen, Verbrauchtes austragen oder etwas auf die Liste setzen',
+      'Neue Produkte schlägt Stockd bei Open Food Facts nach und merkt sich für den ganzen Haushalt, wie ihr sie nennt',
+      'Gramm und Kilo sowie Milliliter und Liter werden im Vorrat jetzt richtig zusammengezählt: 1 kg plus 500 g sind 1,5 kg',
+    ],
+  },
+  {
+    version: '0.4.0',
+    date: '2026-12-25',
+    en: [
+      'Lists can follow the aisles of your store: assign a store to a list, then tap “Arrange aisles” on the list',
+      'If a list belongs to several stores, tap the one you are in and the categories line up for it',
+    ],
+    de: [
+      'Listen können sich nach den Gängen in deinem Geschäft richten: Ordne der Liste ein Geschäft zu und tippe in der Liste auf „Gänge sortieren“',
+      'Gehört eine Liste zu mehreren Geschäften, tippe auf das, in dem du gerade bist, und die Kategorien stehen passend dazu',
+    ],
+  },
+  {
+    version: '0.3.0',
+    date: '2026-12-25',
+    en: [
+      'Stock items can have a best-before date: tap an item in your stock to set it',
+      'The new Expiring filter shows what to use first, and the home screen tells you when something expires within a week',
+      'Buying more of an item keeps the date of the older pack, and using it up clears the date',
+    ],
+    de: [
+      'Artikel im Vorrat können ein Haltbarkeitsdatum haben: Tippe im Vorrat auf einen Artikel, um es einzutragen',
+      'Der neue Filter „Läuft ab“ zeigt, was zuerst verbraucht werden sollte, und die Startseite meldet, wenn etwas innerhalb einer Woche abläuft',
+      'Kaufst du nach, bleibt das Datum der älteren Packung stehen, und ist ein Artikel aufgebraucht, verschwindet es',
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-12-25',
     en: [

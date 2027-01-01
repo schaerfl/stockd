@@ -114,12 +114,12 @@ export const api = {
 
   // Stock
   getStock: () =>
-    request<Array<{ id: string; name: string; quantity: number; target_quantity: number | null; min_quantity: number | null; auto_replenish: boolean; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
+    request<Array<{ id: string; name: string; quantity: number; target_quantity: number | null; min_quantity: number | null; auto_replenish: boolean; expires_on: string | null; unit: string | null; category_id: string | null; category_name: string | null; category_emoji: string | null; updated_at: string }>>('/stock'),
 
-  addStock: (data: { name: string; quantity?: number; unit?: string; category_id?: string }) =>
+  addStock: (data: { name: string; quantity?: number; expires_on?: string; unit?: string; category_id?: string }) =>
     request<{ id: string; name: string; quantity: number }>('/stock', { method: 'POST', body: JSON.stringify(data) }),
 
-  updateStock: (id: string, data: { quantity?: number; target_quantity?: number | null; min_quantity?: number | null; auto_replenish?: boolean; unit?: string; category_id?: string | null }) =>
+  updateStock: (id: string, data: { quantity?: number; target_quantity?: number | null; min_quantity?: number | null; auto_replenish?: boolean; expires_on?: string | null; unit?: string; category_id?: string | null }) =>
     request(`/stock/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
   deleteStock: (id: string) =>
@@ -127,10 +127,14 @@ export const api = {
 
   // Stores
   getStores: () =>
-    request<Array<{ id: string; name: string }>>('/stores'),
+    request<Array<{ id: string; name: string; category_order: string[] | null }>>('/stores'),
 
   createStore: (data: { name: string }) =>
     request<{ id: string; name: string }>('/stores', { method: 'POST', body: JSON.stringify(data) }),
+
+  /** Categories in the order of the store's aisles. An empty list restores the usual order. */
+  setStoreOrder: (id: string, ids: string[]) =>
+    request(`/stores/${id}/category-order`, { method: 'PUT', body: JSON.stringify({ ids }) }),
 
   deleteStore: (id: string) =>
     request(`/stores/${id}`, { method: 'DELETE' }),
@@ -241,6 +245,12 @@ export const api = {
   // Recipes: the server reads the page, because browsers may not fetch other sites.
   importRecipe: (url: string) =>
     request<{ title: string; servings: number | null; ingredients: string[] }>('/recipes/import', { method: 'POST', body: JSON.stringify({ url }) }),
+
+  // Barcodes: a name the household chose, else one from Open Food Facts.
+  getBarcode: (code: string, lang: string) =>
+    request<{ code: string; source: 'household' | 'openfoodfacts'; name: string; brand: string; generic: string; amount: string }>(`/barcodes/${code}?lang=${lang}`),
+  nameBarcode: (code: string, name: string) =>
+    request(`/barcodes/${code}`, { method: 'PUT', body: JSON.stringify({ name }) }),
 
   // Household settings
   updateHouseholdSettings: (data: { list_mode?: string; archive_days?: number; name?: string; currency?: string; replenish_list_id?: string | null }) =>
